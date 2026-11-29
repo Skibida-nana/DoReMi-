@@ -202,40 +202,85 @@ export interface ParsedServePortInspection {
   handlers: Record<string, { proxy?: string; otherType?: boolean }>;
 }
 
-export function inspectServeConfigPorts(
+export type StrictServeConfigParseResult =
+  | { ok: true; ports: Record<443 | 8443 | 10000, ParsedServePortInspection> }
+  | { ok: false; reason: string };
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function parseServeConfigPortsStrict(
   rawJson: string,
   dnsName: string,
-): Record<443 | 8443 | 10000, ParsedServePortInspection> {
+): StrictServeConfigParseResult {
   const cleanDns = dnsName.replace(/\.$/, '').toLowerCase();
   const baseResult: Record<443 | 8443 | 10000, ParsedServePortInspection> = {
-    443: { port: 443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
-    8443: { port: 8443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
-    10000: { port: 10000, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
+    443: { port: 443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
+    8443: { port: 8443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
+    10000: { port: 10000, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
   };
 
-  if (!rawJson.trim()) {
-    return baseResult;
+  const trimmed = rawJson.trim();
+  // Tailscale uses JSON null for a missing ServeConfig.
+  if (trimmed === 'null' || trimmed === 'No serve config') {
+    return { ok: true, ports: baseResult };
   }
 
   let parsed: Record<string, unknown>;
   try {
-    const p = JSON.parse(rawJson);
-    if (!p || typeof p !== 'object' || Array.isArray(p)) {
-      return baseResult;
+    const p = JSON.parse(trimmed);
+    if (!isJsonObject(p)) {
+      return { ok: false, reason: 'Tailscale serve/funnel status JSON is not an object.' };
     }
     parsed = p as Record<string, unknown>;
   } catch {
-    return baseResult;
+    return { ok: false, reason: 'Malformed Tailscale serve/funnel status JSON.' };
   }
 
-  const tcpMap =
-    parsed.TCP && typeof parsed.TCP === 'object' ? (parsed.TCP as Record<string, unknown>) : {};
-  const webMap =
-    parsed.Web && typeof parsed.Web === 'object' ? (parsed.Web as Record<string, unknown>) : {};
-  const allowFunnelMap =
-    parsed.AllowFunnel && typeof parsed.AllowFunnel === 'object'
-      ? (parsed.AllowFunnel as Record<string, unknown>)
-      : {};
+  const { TCP: tcpMap = {}, Web: webMap = {}, AllowFunnel: allowFunnelMap = {}, Foreground = {} } = parsed;
+  if (!isJsonObject(tcpMap) || !isJsonObject(webMap) || !isJsonObject(allowFunnelMap) ||
+      !isJsonObject(Foreground) || Object.keys(Foreground).length > 0 ||
+      Object.keys(parsed).some((key) => !['TCP', 'Web', 'AllowFunnel', 'Foreground', 'Services'].includes(key)) ||
+      (parsed.Services !== undefined && !isJsonObject(parsed.Services))) {
+    return { ok: false, reason: 'Unsupported Serve/Funnel configuration shape.' };
+  }
+
+  const isCanonicalPort = (port: string) => /^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535;
+  for (const [port, tcp] of Object.entries(tcpMap)) {
+    if (!isCanonicalPort(port) || !isJsonObject(tcp) || ['HTTPS', 'HTTP'].some((key) =>
+      tcp[key] !== undefined && typeof tcp[key] !== 'boolean') ||
+      (tcp.TCPForward !== undefined && typeof tcp.TCPForward !== 'string')) {
+      return { ok: false, reason: 'Invalid TCP handler in Tailscale status JSON.' };
+    }
+  }
+  const normalizeHostPort = (key: string) => key.replace(/\.:/, ':').toLowerCase();
+  for (const map of [webMap, allowFunnelMap]) {
+    const hosts = Object.keys(map).map(normalizeHostPort);
+    if (new Set(hosts).size !== hosts.length || hosts.some((key) => {
+      const match = /^[^\s:]+:(\d+)$/.exec(key);
+      return !match || !isCanonicalPort(match[1]);
+    })) {
+      return { ok: false, reason: 'Invalid or ambiguous host and port in Tailscale status JSON.' };
+    }
+  }
+  if (Object.values(allowFunnelMap).some((value) => typeof value !== 'boolean')) {
+    return { ok: false, reason: 'Invalid AllowFunnel value in Tailscale status JSON.' };
+  }
+  const handlerTypes = ['Proxy', 'Path', 'Text', 'Redirect'];
+  for (const web of Object.values(webMap)) {
+    if (!isJsonObject(web) || !isJsonObject(web.Handlers)) {
+      return { ok: false, reason: 'Invalid Web handlers in Tailscale status JSON.' };
+    }
+    for (const [mount, handler] of Object.entries(web.Handlers)) {
+      if (!mount.startsWith('/') || !isJsonObject(handler) ||
+          handlerTypes.some((key) => handler[key] !== undefined &&
+            (typeof handler[key] !== 'string' || !handler[key])) ||
+          handlerTypes.filter((key) => handler[key] !== undefined).length !== 1) {
+        return { ok: false, reason: 'Invalid Web handler in Tailscale status JSON.' };
+      }
+    }
+  }
 
   for (const port of [443, 8443, 10000] as const) {
     const entry = baseResult[port];
@@ -253,14 +298,19 @@ export function inspectServeConfigPorts(
 
     // Match exact hostPortKey or case-insensitive trailing dot variants
     for (const [k, val] of Object.entries(allowFunnelMap)) {
-      const normK = k.replace(/\.:/, ':').toLowerCase();
+      const normK = normalizeHostPort(k);
       if (normK === hostPortKey && val === true) {
         entry.allowFunnel = true;
       }
     }
 
     for (const [k, val] of Object.entries(webMap)) {
-      const normK = k.replace(/\.:/, ':').toLowerCase();
+      const normK = normalizeHostPort(k);
+      // Multiple hostnames can share the listener. Treat other hostnames on
+      // this port as occupied even if the current DNS name has no Web entry.
+      if (normK !== hostPortKey && normK.endsWith(`:${port}`)) {
+        entry.hasRawTcpNonHttp = true;
+      }
       if (normK === hostPortKey && val && typeof val === 'object') {
         entry.hasAnyConfig = true;
         const handlersObj = (val as Record<string, unknown>).Handlers;
@@ -280,7 +330,22 @@ export function inspectServeConfigPorts(
     }
   }
 
-  return baseResult;
+  return { ok: true, ports: baseResult };
+}
+
+export function inspectServeConfigPorts(
+  rawJson: string,
+  dnsName: string,
+): Record<443 | 8443 | 10000, ParsedServePortInspection> {
+  const strict = parseServeConfigPortsStrict(rawJson, dnsName);
+  if (strict.ok) {
+    return strict.ports;
+  }
+  return {
+    443: { port: 443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
+    8443: { port: 8443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
+    10000: { port: 10000, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
+  };
 }
 
 /**
@@ -304,6 +369,9 @@ export class SafeTailscaleCliExecutor implements TailscaleCommandExecutor {
     args: readonly string[],
     options?: { timeoutMs?: number; signal?: AbortSignal },
   ): Promise<TailscaleCliExecResult> {
+    if (options?.signal?.aborted) {
+      return { ok: false, exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: true, errorCode: 'ABORTED' };
+    }
     const exePath = this.findExecutable();
     if (!exePath) {
       return {
@@ -342,6 +410,7 @@ export class SafeTailscaleCliExecutor implements TailscaleCommandExecutor {
       const stderrChunks: Buffer[] = [];
       let stdoutLen = 0;
       let stderrLen = 0;
+      let outputTruncated = false;
 
       const child = spawn(exePath, [...args], {
         shell: false,
@@ -349,7 +418,7 @@ export class SafeTailscaleCliExecutor implements TailscaleCommandExecutor {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
-      const finish = (exitCode: number | null, errorCode?: string) => {
+      const finish = (exitCode: number | null, errorCode = outputTruncated ? 'OUTPUT_LIMIT' : undefined) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -380,22 +449,14 @@ export class SafeTailscaleCliExecutor implements TailscaleCommandExecutor {
         killChild();
       };
 
-      if (options?.signal) {
-        if (options.signal.aborted) {
-          aborted = true;
-          killChild();
-          finish(null, 'ABORTED');
-          return;
-        }
-        options.signal.addEventListener('abort', onAbort, { once: true });
-      }
-
       const timer = setTimeout(() => {
         timedOut = true;
         killChild();
       }, timeoutMs);
+      options?.signal?.addEventListener('abort', onAbort, { once: true });
 
       child.stdout?.on('data', (chunk: Buffer) => {
+        if (stdoutLen + chunk.length > MAX_CLI_OUTPUT_BYTES) outputTruncated = true;
         if (stdoutLen < MAX_CLI_OUTPUT_BYTES) {
           const slice = chunk.subarray(0, MAX_CLI_OUTPUT_BYTES - stdoutLen);
           stdoutChunks.push(slice);
@@ -404,6 +465,7 @@ export class SafeTailscaleCliExecutor implements TailscaleCommandExecutor {
       });
 
       child.stderr?.on('data', (chunk: Buffer) => {
+        if (stderrLen + chunk.length > MAX_CLI_OUTPUT_BYTES) outputTruncated = true;
         if (stderrLen < MAX_CLI_OUTPUT_BYTES) {
           const slice = chunk.subarray(0, MAX_CLI_OUTPUT_BYTES - stderrLen);
           stderrChunks.push(slice);

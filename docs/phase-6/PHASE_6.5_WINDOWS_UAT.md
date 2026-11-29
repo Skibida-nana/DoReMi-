@@ -114,3 +114,68 @@ Nếu bạn muốn kiểm tra nhanh trong khoảng **15–20 phút**, hãy thự
 - [ ] **G-06**: Xác nhận `UI-BACKLOG-03` (đồng hồ đo tài nguyên Host trực quan trên giao diện) chỉ mới có API nền, chưa vẽ đồng hồ UI (dành cho Phase 7.4).
 - [ ] **G-07**: Xác nhận `UI-BACKLOG-04` (thiết kế lại trang Server tối giản kèm mục Nâng cao) chưa tự ý làm lại toàn trang (dành cho Phase 7.4).
 - [ ] **G-08**: Xác nhận `UI-BACKLOG-05` (điều tra chuyên sâu đồng bộ lời bài hát *Love Option* vs *DNA*) giữ nguyên trong sổ theo dõi Phase 7.3 để rà soát có kiểm soát.
+
+---
+
+## PHẦN 3 — CHECKLIST RE-UAT VẬT LÝ SAU KHI SỬA LỖI PHASE 6.5 (`release/v1.0.0-rc.9-uat-fix/`)
+
+Sử dụng bộ cài mới tại `release/v1.0.0-rc.9-uat-fix/` trên cả **Máy A (Host)** và **Máy B (Client)**, đảm bảo đóng hoàn toàn mọi phiên `DoReMi.exe` hoặc `npm run dev` cũ trước khi mở (`OBS-UAT-002`).
+
+### 3.1. Máy A — Host & Tailscale Funnel (`v1.104.7`)
+- [ ] **UAT-A01**: Mở `DoReMi` trên Máy A (không chạy song song bản dev), bật **Host Server** -> lắng nghe thành công trên cổng LAN `48620`.
+- [ ] **UAT-A02**: Bật **Remote HTTPS (Tailscale Funnel)** trực tiếp bằng nút trên giao diện trang **Server** (tích xác nhận phơi bày công cộng) -> trạng thái chuyển qua `VERIFYING_ENDPOINT` sang **`READY`** (`readinessStage = application_endpoint_verified`) và **duy trì ổn định > 60 giây**, không tự tắt sau 1–2 giây (`BUG-UAT-001`, `BUG-UAT-007`).
+- [ ] **UAT-A03**: Chạy `tailscale funnel status` trên Máy A -> xác nhận tuyến `/doremi-connect proxy http://127.0.0.1:<GatewayPort>` đang bật `Funnel on`.
+- [ ] **UAT-A04**: Chạy `curl.exe -i "https://<ten-may>.<tailnet>.ts.net/doremi-connect/api/v1/capabilities"` -> trả về **`HTTP/1.1 200 OK`** kèm JSON của `DoReMi` khớp `hostId` và `hostFingerprintSha256` (`BUG-UAT-006`).
+- [ ] **UAT-A05**: Bấm chủ động nút **Tắt Remote HTTPS** -> trạng thái về `DISABLED`, mục Chẩn đoán ghi `remoteLastShutdownReason: user_action`, `tailscale funnel status` sạch tuyến `/doremi-connect`; bật lại lần nữa -> lên `READY` bình thường.
+
+### 3.2. Máy B — Client (Cùng mạng LAN & Khác mạng qua Hotspot 4G/5G)
+- [ ] **UAT-B01**: Trong cùng mạng LAN, tạo mã ghép nối trên Máy A -> dán chuỗi JSON Pairing Payload (kể cả tên tiếng Việt có dấu) và/hoặc quét ảnh QR trên Máy B -> xem trước thành công **không còn lỗi `ReferenceError: Buffer is not defined`** (`BUG-UAT-003`) và hoàn tất ghép nối.
+- [ ] **UAT-B02**: Trên Máy A bật quyền **Cho phép truy cập từ xa** cho thiết bị Máy B -> trên Máy B bấm **Đồng bộ cấu hình Remote qua LAN** -> nhận `RemoteEndpointDescriptorV1` mà không cần ghép nối lại hay xoay chứng chỉ (`UAT-005`).
+- [ ] **UAT-B03**: Chuyển Máy B sang mạng ngoài hoàn toàn (**Hotspot 4G/5G điện thoại**, không bật Tailscale trên Máy B), chọn chế độ **Chỉ Remote (`Remote Only`)** -> kết nối thành công (`CONNECTED_REMOTE`), duyệt Thư viện, xem Ảnh bìa, xem Lời bài hát, phát và tua (`HTTP 206`) mượt mà các tệp `FLAC`, `ALAC`, `WAV`, `AAC`.
+- [ ] **UAT-B04**: Đổi Máy B sang chế độ **Tự động (`Automatic`)**, đang phát nhạc trên Hotspot 4G/5G thì kết nối lại Wi-Fi nhà (và ngược lại) -> tự động bàn giao giữa `Remote HTTPS` ↔ `LAN Direct` không đứt nhạc, giữ nguyên trạng thái Play/Pause.
+
+### 3.3. Kiểm tra Bảo mật & Tài nguyên Thực tế
+- [ ] **UAT-S01**: Từ mạng ngoài, thử gọi `curl.exe -i "https://<ten-may>.<tailnet>.ts.net/doremi-connect/api/v1/enrollment/submit"` hoặc đường dẫn có `..` / `%2e%2e` -> bị chặn cứng (`403 PUBLIC_ROUTE_FORBIDDEN` / `400 INVALID_REQUEST_URL`).
+- [ ] **UAT-S02**: Trên Máy A mở Admin CMD chạy `powercfg /requests` kiểm tra 3 chế độ nguồn điện (`Theo hệ thống`, `Giữ thức khi đang phát từ xa`, `Giữ thức khi bật Host`) và thử **Sleep → Resume** vật lý.
+
+---
+
+## PHẦN 4 — BIÊN BẢN NGHIỆM THU VẬT LÝ CHÍNH THỨC (`2026-11-30`)
+
+### 4.1. Tóm tắt Lịch sử Đợt 1 (Trước bản vá `RC9 UAT-fix` — Bảo toàn Lịch sử)
+Trong đợt kiểm thử vật lý đầu tiên trên bản `v1.0.0-rc.9` gốc, người dùng đã phát hiện và cung cấp log thực tế cho 4 lỗi chặn/quan trọng (`BUG-UAT-006` Funnel `404` do cắt prefix `/doremi-connect`, `BUG-UAT-007` báo `READY` giả, `BUG-UAT-003` `Buffer is not defined` khi dán Pairing Payload, `BUG-UAT-001` Remote HTTPS tắt sau 1–2s khi bật từ UI) cùng 3 quan sát môi trường/thiết kế (`OBS-UAT-002` trùng cổng `48620` khi mở song song 2 bản, `OBS-UAT-004` chặn chứng chỉ Host thay đổi đúng thiết kế, `UAT-005` đồng bộ Remote phụ thuộc trạng thái `READY`).
+
+### 4.2. Kết quả Nghiệm thu Đợt 2 trên Bản `RC9 UAT-fix` (`USER_CONFIRMED_PHYSICAL_UAT`)
+- **Build**: `RC9 UAT-fix` (`release/v1.0.0-rc.9-uat-fix/`)
+- **Evidence Source**: `USER_CONFIRMED_PHYSICAL_UAT` (do chính người dùng kiểm thử và xác nhận)
+- **Physical Environment**: Hai máy tính Windows vật lý (`TWO_PHYSICAL_WINDOWS_MACHINES`)
+- **External Internet**: Xác nhận qua **Hotspot di động 4G/5G** (`CONFIRMED`)
+- **Client Tailscale Requirement**: **Không yêu cầu** — máy B tắt hoàn toàn Tailscale (`CONFIRMED`)
+- **Tổng kết Checklist Cốt lõi**: **`16 / 16 PASS`** (kế thừa kết nối & duyệt thư viện LAN của Phase 6.1)
+
+| Nhóm Phase | Hạng mục người dùng đã xác nhận thực tế | Kết quả |
+|---|---|---|
+| **Phase 6.2 — Secure Pairing (`2/2 PASS`)** | 1. Dán mã ghép nối (Pairing Payload) không còn lỗi `Buffer` | `PASS` |
+| | 2. Quét mã QR và ghép nối thiết bị thành công | `PASS` |
+| **Phase 6.3 — Remote HTTPS (`7/7 PASS`)** | 3. Bật Remote HTTPS trực tiếp bằng giao diện UI | `PASS` |
+| | 4. Duy trì trạng thái `READY` ổn định trên 60 giây | `PASS` |
+| | 5. Đồng bộ cấu hình Remote trên máy B thành công | `PASS` |
+| | 6. Kết nối thành công ở chế độ **Chỉ Remote (`Remote Only`)** | `PASS` |
+| | 7. Máy B sử dụng **Hotspot 4G/5G** và **tắt Tailscale** | `PASS` |
+| | 8. Phát nhạc lossless **FLAC** từ xa qua Internet thật | `PASS` |
+| | 9. Tua bài, chuyển bài, tạm dừng và tiếp tục phát mượt mà | `PASS` |
+| **Phase 6.4 — Smart Connection (`4/4 PASS`)** | 10. Chế độ **Tự động (`Automatic`)** ưu tiên kết nối LAN | `PASS` |
+| | 11. Tự động chuyển từ `LAN → Remote` khi đổi sang mạng ngoài | `PASS` |
+| | 12. Tự động chuyển từ `Remote → LAN` khi quay lại mạng nội bộ | `PASS` |
+| | 13. Giữ nguyên trạng thái **Pause**, không tự phát nhạc ngoài ý muốn | `PASS` |
+| **Phase 6.5 — Power & Resource (`3/3 PASS`)** | 14. Giữ thức máy Host khi đang phát nhạc từ xa | `PASS` |
+| | 15. Hoạt động ổn định qua chu kỳ **Sleep → Resume** | `PASS` |
+| | 16. Tắt Host và xác nhận tuyến Tailscale Funnel được dọn dẹp sạch | `PASS` |
+
+### 4.3. Phạm vi Mở rộng Chưa Xác nhận Riêng (`NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`)
+Các hạng mục kiểm tra thủ công chuyên sâu dưới đây chưa được người dùng xác nhận riêng trong đợt checklist 16 mục (không đánh dấu `FAIL`, đã có bộ kiểm thử tự động `237/237 PASS` bao phủ logic tương ứng):
+- Ma trận kiểm thử bảo mật âm tính thủ công đầy đủ và thử gửi raw malformed path trực tiếp qua Internet thật.
+- Kiểm tra chi tiết đầu ra lệnh `powercfg /requests` trong cửa sổ Administrator và bấm giờ chính xác thời điểm nhả Power Blocker.
+- Chạy ngâm phát nhạc liên tục nhiều giờ qua đường truyền Internet bên ngoài.
+- Kiểm tra thực địa qua mạng 4G/5G đối với toàn bộ các codec khác ngoài FLAC (ALAC, WAV, AAC, OGG, Opus).
+- Các kịch bản thay đổi cấu trúc mạng đặc biệt ngoài luồng Wi-Fi ↔ Hotspot 4G/5G tiêu chuẩn.

@@ -130,6 +130,37 @@ export interface SmartConnectionDiagnostics {
 
 export type RemoteProviderId = 'tailscale-funnel';
 
+export type RemoteUpstreamMountBehavior = 'strip-prefix' | 'preserve-prefix';
+
+export type RemoteReadinessStage =
+  | 'disabled'
+  | 'provider_configured'
+  | 'gateway_listening'
+  | 'funnel_route_configured'
+  | 'public_endpoint_reachable'
+  | 'application_endpoint_verified'
+  | 'failed';
+
+export type RemoteProbeFailureKind =
+  | 'none'
+  | 'dns'
+  | 'tls'
+  | 'timeout'
+  | 'network'
+  | 'http_routing'
+  | 'identity_mismatch';
+
+export type RemoteShutdownReason =
+  | 'user_action'
+  | 'host_stop'
+  | 'app_dispose'
+  | 'identity_rotation'
+  | 'config_restart'
+  | 'suspend_reconciliation'
+  | 'startup_failure'
+  | 'activation_verification_failed'
+  | 'stale_route_cleanup';
+
 export type RemoteAccessState =
   | 'DISABLED'
   | 'CHECKING_PROVIDER'
@@ -224,6 +255,7 @@ export interface RemoteProvisioningBundleDto {
 
 export interface HostRemoteAccessSnapshot {
   state: RemoteAccessState;
+  readinessStage?: RemoteReadinessStage;
   userAcknowledgedExposure: boolean;
   preferredPublicPort: 443 | 8443 | 10000;
   mountPath: string;
@@ -236,6 +268,9 @@ export interface HostRemoteAccessSnapshot {
   securityGatePassed: boolean;
   securityGateIssues: string[];
   lastError: string | null;
+  lastProbeFailureKind?: RemoteProbeFailureKind;
+  lastShutdownReason?: RemoteShutdownReason | null;
+  lastShutdownAt?: string | null;
   externalUatVerified: boolean;
 }
 
@@ -559,8 +594,13 @@ export interface ConnectDiagnosticsSnapshot {
   listenAddresses: string[];
   listeningPort: number | null;
   remoteState?: RemoteAccessState;
+  remoteReadinessStage?: RemoteReadinessStage;
   remoteProvider?: RemoteProviderId;
   remotePublicUrl?: string | null;
+  remoteLastError?: string | null;
+  remoteLastProbeFailureKind?: RemoteProbeFailureKind;
+  remoteLastShutdownReason?: RemoteShutdownReason | null;
+  remoteLastShutdownAt?: string | null;
   apiVersion: string;
   recentErrors: Array<{
     timestamp: string;

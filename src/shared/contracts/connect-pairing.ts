@@ -26,6 +26,15 @@ const FULL_SPKI_FINGERPRINT_REGEX = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const INVITE_FORMAT_REGEX = /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const UNSAFE_SCHEME_REGEX = /^(https?|javascript|data|vbscript|file|cmd|powershell|ms-msdt):/i;
 const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const utf8Encoder = new TextEncoder();
+
+/**
+ * Runtime-portable UTF-8 byte length measurement safe in both Node Main and sandboxed Renderer
+ * (`nodeIntegration: false, contextIsolation: true, sandbox: true`).
+ */
+export function getUtf8ByteLength(value: string): number {
+  return utf8Encoder.encode(value).byteLength;
+}
 
 export type PairingValidationResult =
   | { ok: true; payload: DoremipairPayloadV1 }
@@ -88,7 +97,7 @@ export function isValidLanPairingAddress(address: unknown): address is string {
  */
 export function serializePairingPayload(payload: DoremipairPayloadV1): string {
   const encoded = JSON.stringify(payload);
-  if (Buffer.byteLength(encoded, 'utf8') > PAIRING_PAYLOAD_MAX_BYTES) {
+  if (getUtf8ByteLength(encoded) > PAIRING_PAYLOAD_MAX_BYTES) {
     throw new Error('Pairing payload exceeded maximum safe QR size limit.');
   }
   return encoded;
@@ -122,7 +131,7 @@ export function parseAndValidatePairingPayload(
     return { ok: false, code: 'MALFORMED_PAYLOAD', message: 'Dữ liệu ghép nối đang trống.' };
   }
 
-  if (Buffer.byteLength(trimmed, 'utf8') > PAIRING_PAYLOAD_MAX_BYTES) {
+  if (getUtf8ByteLength(trimmed) > PAIRING_PAYLOAD_MAX_BYTES) {
     return {
       ok: false,
       code: 'PAYLOAD_TOO_LARGE',

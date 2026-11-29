@@ -1,23 +1,39 @@
-# FEATURE_STATUS.md — Trạng thái chức năng DoReMi
+# FEATURE_STATUS.md — Trạng thái chức năng & Ma trận Phase 6 DoReMi
 
-- **Last Updated**: 2026-11-28T21:16+07:00
-- **Last Verified Checkpoint**: `PHASE-6.5-RESOURCE-POWER-MANAGEMENT-RC9-20261128`
-- **Verification Scope**: Cập nhật sau hoàn tất Phase 6.5 (`1.0.0-rc.9`), bảo toàn Phase 6.1–6.4 (`rc.8`).
-- **Source References**: `src/main/*`, `src/renderer/src/*`, `src/shared/*`, `docs/phase-6/*`, `qa/*`, `tests/*`
-- **Verification Status**: `RELEASE CANDIDATE - AUTOMATED RESOURCE, POWER & SOAK VERIFIED · PACKAGED RC.9 VERIFIED · PHYSICAL COMBINED UAT PENDING`
+- **Last Updated**: 2026-11-30T01:22+07:00
+- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
+- **Verification Scope**: Ma trận tổng hợp đủ 8 giai đoạn của Phase 6 (`6.1..6.8`) và trạng thái chi tiết tính năng sau nghiệm thu thực địa 2 máy Windows (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên `release/v1.0.0-rc.9-uat-fix/`).
+- **Source References**: [`ROADMAP.md`](./ROADMAP.md), [`CURRENT_STATE.md`](./CURRENT_STATE.md), [`TEST_MATRIX.md`](./TEST_MATRIX.md), [`docs/phase-6/PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md), `src/main/*`, `src/renderer/src/*`, `src/shared/*`
+- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED (5 of 8 core phase milestones — 62.5% by phase count) · PHASE 6.6 PLANNING READY`
 
-| Feature ID | Tên chức năng | Phase | Backend / Logic | Runtime Integration | UI Status | Automated / Smoke Test | User Hardware UAT | Files liên quan & Hạn chế |
-|---|---|---|---|---|---|---|---|---|
-| `FEAT-65-RESOURCE-OPT` | Scoped Keep-Alive Agent Pool (`-64.8%` LAN conn, `-81.5%` Remote TLS), SQLite touch throttling (`-93.9%`), `deviceAuthCache`, Host `STOPPED/STANDBY/ACTIVE` cleanup, ALAC WASM standalone buffer + idle sweep, FLAC `sourceRevision` plan invalidation, artwork/lyrics dedup | Phase 6.5 | `IMPLEMENTED_TESTED` | `RUNTIME_ACTIVE` | `N/A` (Runtime Core) | `PASSED` (`phase65-resource-lifecycle` + 25 benchmarks + `118.9s` soak) | `PENDING_PHYSICAL_UAT` | `connect-client.ts`, `host-service.ts`, `device-auth-service.ts`, `remote-alac-decoder.ts`, `flac-stream-sanitizer.ts` |
-| `FEAT-65-POWER-MGMT` | `HostPowerManager` (`follow-system`, `keep-awake-streaming` + `45s` grace, `keep-awake-host-on` với `prevent-app-suspension`), battery awareness, `suspend`/`resume` fail-closed Remote verification | Phase 6.5 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `MINIMAL_CONTROLS` (`ServerPage`) | `PASSED` (`phase65-power-management` 22 cases + real Electron `powerSaveBlocker` check) | `PENDING_PHYSICAL_UAT` | `host-power-manager.ts`, `host-service.ts`, `ServerPage.tsx` |
-| `FEAT-65-RESOURCE-SAMPLER` | `HostResourceSampler` (`ScopedHostResourceBreakdown`, `0` idle timers, tách bạch tiến trình DoReMi và Tailscale chỉ-đọc) phục vụ Phase 7.4 | Phase 6.5 | `IMPLEMENTED_TESTED` | `ON_DEMAND_IPC` | `BACKEND_ONLY` (`UI-BACKLOG-03` ở 7.4) | `PASSED` (`phase65-resource-lifecycle` + Packaged RC.9) | `PENDING_USER_UAT` | `resource-sampler.ts`, `register-ipc.ts`, `connect-store-core.ts` |
-| `FEAT-WIN-RC9-PKG` | Đóng gói test build `v1.0.0-rc.9` tách biệt (`Portable EXE/ZIP`, `NSIS Setup`, `win-unpacked`, `SHA256SUMS.txt`) | Phase 6.5 | `IMPLEMENTED_TESTED` | `PACKAGED` | `N/A` | `PASSED` (Dev/Packaged Smoke + 2-boot Packaged `<audio>` & Power Functional) | `PENDING_PHYSICAL_UAT` | `release/v1.0.0-rc.9/*`, `docs/phase-6/PHASE_6.5_WINDOWS_UAT.md` |
-| `FEAT-64-SMART-CONNECT` | `SmartConnectionManager` (`Automatic`, `LAN Only`, `Remote Only`), 19-state machine, `NetworkChangeMonitor`, mDNS rediscovery, `Make-Before-Break` & `Break-Before-Make` handover | Phase 6.4 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `MINIMAL_CONTROLS` | `PASSED` (`phase64-*` + full `232/232`) | `PENDING_PHYSICAL_UAT` | Bảo toàn + tích hợp `suspend`/`resume` & reuse fresh evidence |
-| `FEAT-63-REMOTE-HTTPS` | `TailscaleFunnelProvider` (+ cache `ready` `5s` & coalescing), `RemoteGatewayService` (`127.0.0.1`), `RemoteEndpointDescriptorV1`, `verify-host`, scoped `r1.*` tokens, SQLite `v10` | Phase 6.3 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `MINIMAL_CONTROLS` | `PASSED` (`phase63-*` + full `232/232`) | `PENDING_PHYSICAL_UAT` | Bảo toàn 100% ranh giới bảo mật |
-| `FEAT-62-QR-SECURITY` | Offline QR Pairing (`doremi-pair` v1), Client QR decode (`jsqr`), Rate Limiting, Revocation, Token Rotation, DPAPI Fail-Closed | Phase 6.2 | `IMPLEMENTED_TESTED` | `RUNTIME_ACTIVE` | `INTEGRATED` | `PASSED` (`232/232`) | `PENDING_USER_UAT` | Bảo toàn nguyên vẹn |
-| `UI-BACKLOG-01` | Đĩa than quay khi phát Remote Playback (kể cả High Performance Mode) | Deferred UI (`Phase 7.3`) | `BACKLOGGED` | `UNMODIFIED` | `DEFERRED` | `N/A` | `DEFERRED` | Bảo toàn cho Phase 7.3 |
-| `UI-BACKLOG-02` | Thư viện chính thống nhất nguồn (`All / Local / Remote Server Sources`, không copy SQLite) | Deferred UI (`Phase 7.2`) | `BACKLOGGED` | `UNMODIFIED` | `DEFERRED` | `N/A` | `DEFERRED` | Bảo toàn cho Phase 7.2 |
-| `UI-BACKLOG-03` | Hiển thị chỉ số tài nguyên Host thực tế nhẹ (CPU, RAM, upload rate, số Client, tách phạm vi) | Deferred UI (`Phase 7.4`) | `IMPLEMENTED_TESTED` (`HostResourceSampler`) | `ON_DEMAND_IPC` | `DEFERRED` | `PASSED` (Backend) | `DEFERRED` | Backend xong ở 6.5; UI gauges ở Phase 7.4 |
-| `UI-BACKLOG-04` | Thiết kế lại giao diện Server tối giản hơn (đưa thông số kỹ thuật vào Advanced) | Deferred UI (`Phase 7.4`) | `BACKLOGGED` | `UNMODIFIED` | `DEFERRED` | `N/A` | `DEFERRED` | Bảo toàn cho Phase 7.4 |
-| `UI-BACKLOG-05` | Điều tra tương thích & đồng bộ lyrics (`Love Option` unsynced vs `DNA` synced & `Love Option Instrumental`), giữ priority Custom > LRC > Embedded | Deferred UI (`Phase 7.3`) | `BACKLOGGED` | `UNMODIFIED` | `DEFERRED` | `N/A` | `DEFERRED` | Bảo toàn cho Phase 7.3 |
-| `FEAT-613..61-*` | Remote Search State (`BUG-P613-01`), Remote Playback Recovery, Smart Shuffle, Auto Continue, Hybrid Server Core | Phase 6.1–6.1.3 | `IMPLEMENTED_TESTED` | `RUNTIME_ACTIVE` | `INTEGRATED` | `PASSED` | `PASSED` | Bảo toàn nguyên vẹn |
+---
+
+## 1. Ma trận Tổng hợp Phase 6 (8 Giai đoạn theo [`ROADMAP.md`](./ROADMAP.md))
+
+> Tỷ lệ theo số mốc giai đoạn: **`5 of 8 core phase milestones` (`62.5% by phase count`)** — chỉ tính trên số giai đoạn của Phase 6, không đại diện khối lượng công việc toàn dự án DoReMi.
+
+| Phase | Official Name (theo `ROADMAP.md`) | Implementation | Automated QA | Physical UAT | Status | Next Action |
+|---|---|---|---|---|---|---|
+| `6.1` | Personal Hybrid Server Core *(kèm `6.1.1`–`6.1.3`)* | `COMPLETED` | `PASS` (`phase61*`, trong bộ `237/237`) | `CONFIRMED` (kết nối LAN & duyệt/phát thư viện thực tế) | `COMPLETED` | Bảo toàn nền tảng LAN Direct & Read-Only Library |
+| `6.2` | Secure Device Pairing, Identity & Access Control | `COMPLETED` | `PASS` (`phase62-*` + `BUG-UAT-003` DOM/VM) | `2/2 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: dán Payload & quét QR) | `COMPLETED` | Bảo toàn QR `doremi-pair` v1 (`<= 2048 B`), SPKI pin & DPAPI |
+| `6.3` | Remote HTTPS / Tailscale Funnel | `COMPLETED` | `PASS` (`phase63-*` + `BUG-UAT-006/007`) | `7/7 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: phát FLAC qua Hotspot 4G/5G, Client tắt Tailscale) | `COMPLETED` | Bảo toàn `strip-prefix`, Public-DNS readiness & allowlist `403` |
+| `6.4` | Smart Connection / LAN–Remote Handover | `COMPLETED` | `PASS` (`phase64-*`) | `4/4 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: `Automatic` ưu tiên LAN, bàn giao LAN ↔ Remote, giữ Pause) | `COMPLETED` | Bảo toàn `SmartConnectionManager` & handover khi làm 6.6 |
+| `6.5` | Resource & Power Management, long-running stability | `COMPLETED` | `PASS` (`phase65-*` + Benchmark `25/25 PASS`) | `3/3 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: giữ thức khi phát xa, Sleep → Resume, tắt Host dọn Funnel)* | `COMPLETED` *(Core scope)* | *Các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
+| `6.6` | Intelligent Playback Buffering | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `NEXT / PLANNING` | Chờ người dùng phê duyệt [`PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md) |
+| `6.7` | *Chưa khôi phục tên/phạm vi gốc* *(giả thuyết: Android Client)* | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `PENDING / UNCONFIRMED` | Chờ chủ dự án chốt tên & đặc tả chính thức |
+| `6.8` | *Chưa khôi phục tên/phạm vi gốc* *(giả thuyết: Cross-platform Integration & Stabilization)* | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `PENDING / UNCONFIRMED` | Chờ chủ dự án chốt tên & đặc tả chính thức |
+
+---
+
+## 2. Trạng thái Chi tiết Tính năng Cốt lõi & Backlog
+
+| Feature ID | Tên chức năng | Phase | Backend / Logic | Runtime Integration | Automated / Packaged QA | Physical UAT Scope | Ghi chú & Ranh giới |
+|---|---|---|---|---|---|---|---|
+| `FEAT-61-LAN-DIRECT` | LAN Direct HTTPS, Read-Only Shared Library, Direct Lossless Original-Byte Range Streaming (`HTTP 200/206/416`) | 6.1–6.1.3 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`PREVIOUSLY_VERIFIED` `237/237`) | `CONFIRMED` (LAN kết nối, duyệt & phát nhạc) | `host-service.ts`, `audio-streaming-service.ts`, `remote-alac-decoder.ts` |
+| `FEAT-62-PAIRING-TLS` | Secure Pairing (`doremi-pair` v1 `TextEncoder` `<= 2048 B`), Offline QR Pairing (`qrcode`/`jsqr`), TLS SPKI Host Verification, DPAPI Fail-Closed | 6.2 + UAT-fix | `IMPLEMENTED_TESTED` | `RUNTIME_ACTIVE` | `PASSED` (`237/237` + Packaged DOM `DoReMi.exe`) | `USER_CONFIRMED_PHYSICAL_UAT` (`2/2 PASS` + `OBS-UAT-004` xác nhận chặn cert lạ) | `connect-pairing.ts`, `device-auth-service.ts`, `ServerPage.tsx` |
+| `FEAT-63-REMOTE-FUNNEL` | Remote HTTPS, Tailscale Funnel (`strip-prefix`), Public-DNS Readiness Verification, Remote Endpoint Sync, Remote-Only Mode, Zero-VPN Client | 6.3 + UAT-fix | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`237/237`; cả positive & negative paths) | `USER_CONFIRMED_PHYSICAL_UAT` (`7/7 PASS`: bật UI `>60s`, sync máy B, Hotspot 4G/5G tắt Tailscale, phát/tua/pause FLAC) | Codec ngoài FLAC & negative thủ công ngoài Internet thuộc `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
+| `FEAT-64-SMART-HANDOVER` | Smart Connection (`Automatic` ưu tiên LAN, `LAN Only`, `Remote Only`), Bidirectional LAN ↔ Remote Handover giữ trạng thái Play/Pause | 6.4 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`237/237`, 6 định dạng trên Chromium) | `USER_CONFIRMED_PHYSICAL_UAT` (`4/4 PASS` giữa 2 máy Windows) | `smart-connection-manager.ts`, `audio-engine.ts` |
+| `FEAT-65-POWER-RESOURCE` | `HostPowerManager` (`prevent-app-suspension`), Sleep/Resume fail-closed, `ScopedHttpsAgentPool`, SQLite touch throttling, Remote Funnel & Socket Cleanup | 6.5 + UAT-fix | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`237/237` + `VERIFIED_CURRENT_TASK` Benchmark `25/25`) | `USER_CONFIRMED_PHYSICAL_UAT` (`3/3 PASS`: giữ thức khi phát xa, Sleep → Resume, tắt Host dọn Funnel) | `powercfg /requests` Admin chi tiết & soak nhiều giờ ngoài Internet thuộc `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
+| `FEAT-65-RESOURCE-SAMPLER` | `HostResourceSampler` (`ScopedHostResourceBreakdown`, `0` idle timers) làm hợp đồng backend cho Phase 7.4 | 6.5 | `IMPLEMENTED_TESTED` | `ON_DEMAND_IPC` | `PASSED` (`237/237` + Packaged RC.9) | `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` | Giao diện đồng hồ (`UI-BACKLOG-03`) thuộc Phase 7.4 |
+| `FEAT-66-BUFFERING` | Intelligent Playback Buffering (đọc trước thích ứng không chuyển mã cho đường truyền từ xa) | 6.6 | `NOT_STARTED` | `PLANNED` | `NOT_EXECUTED` | `NOT_EXECUTED` | Kế hoạch tại `docs/phase-6/PHASE_6.6_PLAN.md` (`AWAITING_USER_APPROVAL`) |
+| `UI-BACKLOG-01..05` | 5 hạng mục giao diện & điều tra Lyrics hoãn sang Phase 7.2–7.4 | Phase 7.2–7.4 | `BACKLOGGED` (`03` có backend) | `UNMODIFIED` | `N/A` (Backend `03` `PASSED`) | `DEFERRED` | Giữ nguyên 100% theo hiến pháp `AGENTS.md` |

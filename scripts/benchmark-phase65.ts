@@ -623,18 +623,22 @@ async function main() {
         return;
       }
       const urlPath = req.url || '/';
-      if (!urlPath.startsWith('/doremi-connect')) {
+      const qIdx = urlPath.indexOf('?');
+      const rawPath = qIdx >= 0 ? urlPath.slice(0, qIdx) : urlPath;
+      const rawSearch = qIdx >= 0 ? urlPath.slice(qIdx) : '';
+      if (rawPath !== '/doremi-connect' && !rawPath.startsWith('/doremi-connect/')) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: 'NOT_FOUND' }));
         return;
       }
+      const upstreamPath = `${rawPath.slice('/doremi-connect'.length) || '/'}${rawSearch}`;
       const fwdHeaders = { ...req.headers };
       delete fwdHeaders.host;
       const upstream = http.request(
         {
           host: '127.0.0.1',
           port: dynamicGatewayPort,
-          path: urlPath,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: proxyUpstreamAgent,
@@ -1491,9 +1495,11 @@ async function main() {
     await sleep(200);
 
     const finalMem = process.memoryUsage();
-    const outDir = path.join(process.cwd(), 'qa', 'logs');
-    await fs.mkdir(outDir, { recursive: true });
-    const outFile = path.join(outDir, `phase65-benchmark-${phase}.json`);
+    const reportArg = process.argv.indexOf('--report');
+    const outFile = reportArg >= 0
+      ? path.resolve(process.argv[reportArg + 1])
+      : path.join(process.cwd(), 'qa', 'logs', `phase65-benchmark-${phase}.json`);
+    await fs.mkdir(path.dirname(outFile), { recursive: true });
 
     const report = {
       generatedAt: new Date().toISOString(),

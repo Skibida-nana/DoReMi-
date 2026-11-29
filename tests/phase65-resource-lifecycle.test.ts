@@ -35,6 +35,7 @@ import {
 import {
   createIsolatedTestCa,
   createLoopbackLookup,
+  rewriteFunnelMountRequestUrl,
 } from './helpers/test-ca-https';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -305,13 +306,19 @@ test('Phase 6.5 Resource Lifecycle — Host OFF/STANDBY/ACTIVE, Keep-Alive Pool 
   const edgeServer = https.createServer(
     { cert: leaf.certPem, key: leaf.keyPem, minVersion: 'TLSv1.2' },
     (req, res) => {
+      const upstreamPath = rewriteFunnelMountRequestUrl(req.url, '/doremi-connect', true);
+      if (upstreamPath === null) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 'NOT_FOUND' }));
+        return;
+      }
       const fwdHeaders = { ...req.headers };
       delete fwdHeaders.host;
       const upstream = http.request(
         {
           host: '127.0.0.1',
           port: gwPort,
-          path: req.url,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: edgeAgent,

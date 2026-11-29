@@ -1,3 +1,9 @@
+import dns from 'node:dns';
+import https from 'node:https';
+import net from 'node:net';
+import tls from 'node:tls';
+import { CONNECT_API_PREFIX } from '../../../shared/contracts/connect-api';
+import { normalizeFullFingerprint } from '../../../shared/contracts/connect-pairing';
 import {
   CONNECT_REMOTE_ALLOWED_PORTS,
   CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
@@ -8,13 +14,16 @@ import {
   validateRemoteHttpsOrigin,
 } from '../../../shared/contracts/connect-remote';
 import type {
+  HostCapabilitiesDto,
   RemoteOwnedRouteRecord,
+  RemoteProbeFailureKind,
   RemoteProviderId,
   RemoteProviderStatusSnapshot,
+  RemoteUpstreamMountBehavior,
 } from '../../../shared/types/connect';
 import {
-  inspectServeConfigPorts,
   isSupportedTailscaleVersion,
+  parseServeConfigPortsStrict,
   parseTailscaleSemver,
   parseTailscaleStatusJson,
   SafeTailscaleCliExecutor,
@@ -33,6 +42,8 @@ export interface RemoteActivationFailure {
   code: string;
   message: string;
   providerStatus: RemoteProviderStatusSnapshot;
+  unconfirmedOwnedRoute?: RemoteOwnedRouteRecord | null;
+  staleRouteWarning?: string | null;
 }
 
 export interface RemoteDeactivationResult {
@@ -40,12 +51,49 @@ export interface RemoteDeactivationResult {
   staleRouteWarning: string | null;
 }
 
+export interface PublicDnsResolverLike {
+  resolve4(hostname: string): Promise<string[]>;
+  resolve6(hostname: string): Promise<string[]>;
+}
+
+export interface RemotePublicProbeOptions {
+  /**
+   * Optional isolated Root CA / lookup override used ONLY in controlled automated tests.
+   * `rejectUnauthorized: true` and `tls.checkServerIdentity` remain strictly enforced in all modes.
+   */
+  ca?: string | Buffer | Array<string | Buffer>;
+  lookup?: net.LookupFunction;
+  publicDnsResolver?: PublicDnsResolverLike;
+  connectOverridePort?: number;
+  attemptTimeoutMs?: number;
+  retryDelaysMs?: readonly number[];
+}
+
+export type RemoteEndpointReadinessResult =
+  | {
+      ok: true;
+      stage: 'application_endpoint_verified';
+      capabilities: HostCapabilitiesDto;
+      attempts: number;
+    }
+  | {
+      ok: false;
+      stage: 'funnel_route_configured' | 'public_endpoint_reachable';
+      failureKind: Exclude<RemoteProbeFailureKind, 'none'>;
+      code: string;
+      message: string;
+      httpStatus?: number | null;
+      attempts: number;
+    };
+
 /**
  * Replaceable Remote HTTPS Transport Provider abstraction (Phase 6.3).
  * Allows swapping or adding future providers without rewriting Server Core, Auth, or Audio Engine.
  */
 export interface RemoteTransportProvider {
   readonly providerId: RemoteProviderId;
+  readonly upstreamMountBehavior?: RemoteUpstreamMountBehavior;
+  readonly requiresPublicReadinessProbe?: boolean;
   detectStatus(options?: {
     preferredPort?: 443 | 8443 | 10000;
     mountPath?: string;
@@ -58,11 +106,19 @@ export interface RemoteTransportProvider {
     preferredPublicPort: 443 | 8443 | 10000;
     mountPath: string;
     signal?: AbortSignal;
+    cleanupSignal?: AbortSignal;
+    persistCandidate: (route: RemoteOwnedRouteRecord) => void;
   }): Promise<RemoteActivationResult | RemoteActivationFailure>;
   verifyOwnedRouteActive(
     ownedRoute: RemoteOwnedRouteRecord,
     signal?: AbortSignal,
   ): Promise<{ active: boolean; detail?: string }>;
+  verifyPublicEndpointReadiness?(params: {
+    ownedRoute: RemoteOwnedRouteRecord;
+    expectedHostId: string;
+    expectedFingerprintSha256: string;
+    signal?: AbortSignal;
+  }): Promise<RemoteEndpointReadinessResult>;
   deactivateOwnedRoute(
     ownedRoute: RemoteOwnedRouteRecord,
     signal?: AbortSignal,
@@ -78,12 +134,156 @@ function isLoopbackHttpTarget(proxyUrl: string | undefined): boolean {
   return /^http:\/\/127\.0\.0\.1:\d{2,5}\/?$/i.test(proxyUrl.trim());
 }
 
+/**
+ * Strict public Internet unicast validator for Tailscale Funnel ingress relays.
+ * Rejects loopback, RFC1918 LAN, link-local, documentation/benchmark ranges, multicast,
+ * AND Tailscale tailnet-only addresses (`100.64.0.0/10` CGNAT & `fc00::/7` ULA including `fd7a:115c:a1e0::/48`)
+ * so local MagicDNS / private Serve can NEVER masquerade as public Internet Funnel readiness.
+ */
+export function isStrictlyPublicGlobalIp(rawIp: string): boolean {
+  const clean = rawIp.trim();
+  const family = net.isIP(clean);
+  if (family === 4) {
+    const parts = clean.split('.').map((p) => Number(p));
+    const [a, b, c] = parts;
+    if (a === 0 || a === 10 || a === 127) return false;
+    // Block CGNAT 100.64.0.0/10 (includes Tailscale tailnet node IPs & 100.100.100.100 MagicDNS)
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a === 198 && b === 51 && c === 100) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    if (a >= 224) return false;
+    return true;
+  }
+  if (family !== 6 || clean.includes('%')) return false;
+  const normalized = new URL(`http://[${clean}]/`).hostname.slice(1, -1);
+  // Global IPv6 unicast space 2000::/3 excludes link-local, ULA, multicast and mapped IPv4.
+  return /^[23]/.test(normalized) && !/^2001:db8:|^3fff:/.test(normalized);
+}
+
+function createDefaultPublicDnsResolver(): PublicDnsResolverLike {
+  const [primary, fallback] = ['1.1.1.1', '8.8.8.8'].map((server) => {
+    const resolver = new dns.promises.Resolver({ timeout: 1_000, tries: 1 });
+    resolver.setServers([server]);
+    return resolver;
+  });
+  // Resolve through public DNS independently of Windows split-horizon DNS.
+  const resolve = async (hostname: string, family: 'resolve4' | 'resolve6') => {
+    const addresses = await primary[family](hostname).catch(() => []);
+    return addresses.some(isStrictlyPublicGlobalIp) ? addresses : fallback[family](hostname);
+  };
+  return {
+    resolve4: (hostname) => resolve(hostname, 'resolve4'),
+    resolve6: (hostname) => resolve(hostname, 'resolve6'),
+  };
+}
+
+export function createVettedPublicProbeLookup(
+  customResolver?: PublicDnsResolverLike,
+): net.LookupFunction {
+  return (hostname, options, cb) => {
+    const opts = typeof options === 'function' ? undefined : options;
+    const callback = typeof options === 'function' ? options : cb;
+    const wantAll = Boolean(opts && (opts as { all?: boolean }).all);
+    const resolver = customResolver ?? createDefaultPublicDnsResolver();
+
+    void Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)]).then(
+      ([v4Res, v6Res]) => {
+        const rawCandidates: dns.LookupAddress[] = [];
+        if (v4Res.status === 'fulfilled' && Array.isArray(v4Res.value)) {
+          for (const ip of v4Res.value) {
+            rawCandidates.push({ address: ip, family: 4 });
+          }
+        }
+        if (v6Res.status === 'fulfilled' && Array.isArray(v6Res.value)) {
+          for (const ip of v6Res.value) {
+            rawCandidates.push({ address: ip, family: 6 });
+          }
+        }
+
+        if (rawCandidates.length === 0) {
+          const firstReason =
+            (v4Res.status === 'rejected' ? v4Res.reason : null) ??
+            (v6Res.status === 'rejected' ? v6Res.reason : null);
+          const errCode =
+            ((firstReason as { code?: string } | null)?.code ?? '').toUpperCase() || 'ENOTFOUND';
+          const dnsErr = Object.assign(
+            new Error(`Public DNS lookup returned no Funnel ingress records for ${hostname} (${errCode}).`),
+            { code: errCode === 'ETIMEOUT' ? 'EAI_AGAIN' : errCode },
+          );
+          (callback as (e: NodeJS.ErrnoException | null, addr: unknown, fam?: number) => void)(
+            dnsErr,
+            wantAll ? [] : '',
+          );
+          return;
+        }
+
+        const safe = rawCandidates.filter((entry) => isStrictlyPublicGlobalIp(entry.address));
+        if (safe.length === 0) {
+          const unsafeErr = Object.assign(
+            new Error(
+              `Resolved IP for ${hostname} is private/tailnet (${rawCandidates[0]?.address ?? 'unknown'}) rather than a public Tailscale Funnel ingress address.`,
+            ),
+            { code: 'UNSAFE_RESOLVED_IP' },
+          );
+          (callback as (e: NodeJS.ErrnoException | null, addr: unknown, fam?: number) => void)(
+            unsafeErr,
+            wantAll ? [] : '',
+          );
+          return;
+        }
+
+        if (wantAll) {
+          (callback as (e: NodeJS.ErrnoException | null, addr: dns.LookupAddress[]) => void)(
+            null,
+            safe,
+          );
+        } else {
+          (callback as (e: NodeJS.ErrnoException | null, addr: string, fam: number) => void)(
+            null,
+            safe[0].address,
+            safe[0].family,
+          );
+        }
+      },
+    );
+  };
+}
+
 const PROVIDER_STATUS_CACHE_TTL_MS = 5_000;
+const DEFAULT_PUBLIC_PROBE_TIMEOUT_MS = 6_000;
+const DEFAULT_PUBLIC_PROBE_RETRY_DELAYS_MS = [400, 1_000, 2_000] as const;
+const MAX_PUBLIC_PROBE_BODY_BYTES = 16 * 1024;
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    timer.unref?.();
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 export class TailscaleFunnelProvider implements RemoteTransportProvider {
   readonly providerId: RemoteProviderId = 'tailscale-funnel';
+  readonly upstreamMountBehavior: RemoteUpstreamMountBehavior = 'strip-prefix';
+  readonly requiresPublicReadinessProbe: boolean;
   private readonly cli: TailscaleCommandExecutor;
   private readonly statusCacheTtlMs: number;
+  private readonly publicProbeOptions: RemotePublicProbeOptions | null;
   private cachedStatus: {
     key: string;
     atMs: number;
@@ -94,9 +294,26 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     promise: Promise<RemoteProviderStatusSnapshot>;
   } | null = null;
 
-  constructor(options?: { cli?: TailscaleCommandExecutor; statusCacheTtlMs?: number }) {
+  constructor(options?: {
+    cli?: TailscaleCommandExecutor;
+    statusCacheTtlMs?: number;
+    publicProbe?: RemotePublicProbeOptions | boolean;
+  }) {
     this.cli = options?.cli ?? new SafeTailscaleCliExecutor();
     this.statusCacheTtlMs = Math.max(0, options?.statusCacheTtlMs ?? PROVIDER_STATUS_CACHE_TTL_MS);
+    if (options?.publicProbe === false) {
+      this.publicProbeOptions = null;
+      this.requiresPublicReadinessProbe = false;
+    } else if (options?.publicProbe && typeof options.publicProbe === 'object') {
+      this.publicProbeOptions = options.publicProbe;
+      this.requiresPublicReadinessProbe = true;
+    } else if (options?.publicProbe === true || !options?.cli) {
+      this.publicProbeOptions = {};
+      this.requiresPublicReadinessProbe = true;
+    } else {
+      this.publicProbeOptions = null;
+      this.requiresPublicReadinessProbe = false;
+    }
   }
 
   invalidateStatusCache(): void {
@@ -113,6 +330,9 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     const mountPath =
       normalizeRemoteMountPath(options?.mountPath ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH) ??
       CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
+    if (options?.signal) {
+      return this.detectStatusUncached({ ...options, mountPath });
+    }
     const cacheKey = `${options?.preferredPort ?? 'any'}::${mountPath}::${options?.ownedLocalTarget ?? ''}`;
     const now = Date.now();
     if (
@@ -316,7 +536,8 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     const serveRes = await this.cli.exec(['funnel', 'status', '--json'], {
       signal: options?.signal,
     });
-    if (!serveRes.ok && /denied|not allowed|permission/i.test(serveRes.stderr + serveRes.stdout)) {
+    const combinedServeOut = `${serveRes.stderr}\n${serveRes.stdout}`.trim();
+    if (!serveRes.ok && /denied|not allowed|permission/i.test(combinedServeOut)) {
       return baseEmpty(
         'funnel_permission_denied',
         'Tailscale từ chối quyền truy cập Funnel trên thiết bị này.',
@@ -332,7 +553,43 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
       );
     }
 
-    const portsMap = inspectServeConfigPorts(serveRes.ok ? serveRes.stdout : '{}', nodeStatus.dnsName);
+    if (!serveRes.ok) {
+      return baseEmpty(
+        'service_unavailable',
+        'Không thể đọc cấu hình Tailscale Serve/Funnel hiện tại một cách an toàn; tạm chặn kích hoạt để bảo vệ tuyến hiện có.',
+        {
+          executableDetected: true,
+          cliVersion: parsedVer!.version,
+          backendState: nodeStatus.backendState,
+          dnsName: nodeStatus.dnsName,
+          magicDnsEnabled: true,
+          httpsCertEnabled: true,
+          funnelAllowed: true,
+        },
+      );
+    }
+
+    const parsedPorts = parseServeConfigPortsStrict(
+      serveRes.stdout,
+      nodeStatus.dnsName,
+    );
+    if (!parsedPorts.ok) {
+      return baseEmpty(
+        'service_unavailable',
+        'Dữ liệu trạng thái Tailscale Serve/Funnel JSON không hợp lệ; từ chối sửa đổi cổng để bảo vệ cấu hình hiện có.',
+        {
+          executableDetected: true,
+          cliVersion: parsedVer!.version,
+          backendState: nodeStatus.backendState,
+          dnsName: nodeStatus.dnsName,
+          magicDnsEnabled: true,
+          httpsCertEnabled: true,
+          funnelAllowed: true,
+        },
+      );
+    }
+
+    const portsMap = parsedPorts.ports;
     const availablePorts: Array<443 | 8443 | 10000> = [];
     const conflicts: string[] = [];
 
@@ -350,9 +607,12 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
       }
       const existingMount = info.handlers[mountPath];
       if (existingMount) {
-        const matchesOwned =
-          options?.ownedLocalTarget && existingMount.proxy === options.ownedLocalTarget;
-        if (!matchesOwned && !isLoopbackHttpTarget(existingMount.proxy)) {
+        const ownedNorm = options?.ownedLocalTarget
+          ? options.ownedLocalTarget.trim().replace(/\/$/, '')
+          : null;
+        const existingNorm = (existingMount.proxy ?? '').trim().replace(/\/$/, '');
+        const matchesOwned = Boolean(ownedNorm && existingNorm === ownedNorm);
+        if (!matchesOwned) {
           conflicts.push(`:${p}${mountPath} đang được dùng bởi dịch vụ khác`);
           continue;
         }
@@ -403,6 +663,8 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     preferredPublicPort: 443 | 8443 | 10000;
     mountPath: string;
     signal?: AbortSignal;
+    cleanupSignal?: AbortSignal;
+    persistCandidate: (route: RemoteOwnedRouteRecord) => void;
   }): Promise<RemoteActivationResult | RemoteActivationFailure> {
     const mountPath = normalizeRemoteMountPath(params.mountPath);
     if (!mountPath || !isAllowedFunnelPublicPort(params.preferredPublicPort)) {
@@ -432,7 +694,6 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     const preStatus = await this.detectStatus({
       preferredPort: params.preferredPublicPort,
       mountPath,
-      ownedLocalTarget: localTarget,
       forceRefresh: true,
       signal: params.signal,
     });
@@ -461,6 +722,20 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
       };
     }
 
+    const candidateOwnedRoute: RemoteOwnedRouteRecord = {
+      providerId: 'tailscale-funnel',
+      publicOrigin: validatedOrigin.canonicalOrigin,
+      publicPort,
+      mountPath,
+      localTarget,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (params.signal?.aborted) {
+      return { ok: false, code: 'ABORTED', message: 'Đã hủy kích hoạt Funnel.', providerStatus: preStatus };
+    }
+    params.persistCandidate(candidateOwnedRoute);
+
     // Configure ONLY the DoReMi-owned path using modern Tailscale CLI (`--bg --https=<port> --set-path=<mount>`)
     const enableRes = await this.cli.exec(
       [
@@ -475,27 +750,30 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
 
     if (!enableRes.ok) {
       const errDetail = sanitizeTailscaleText(enableRes.stderr || enableRes.stdout);
+      // A timed-out or partially executed CLI call may have persisted the Funnel route; attempt targeted cleanup
+      const deact = await this.deactivateOwnedRoute(candidateOwnedRoute, params.cleanupSignal).catch(() => ({
+        ok: false,
+        staleRouteWarning:
+          'Lệnh bật Tailscale Funnel gặp lỗi và chưa thể xác nhận đã dọn sạch tuyến trên cổng công khai.',
+      }));
       return {
         ok: false,
         code: 'FUNNEL_ENABLE_FAILED',
         message: `Không thể kích hoạt tuyến Tailscale Funnel (${errDetail || 'CLI error'}).`,
         providerStatus: preStatus,
+        unconfirmedOwnedRoute: deact.ok ? null : candidateOwnedRoute,
+        staleRouteWarning: deact.ok ? null : deact.staleRouteWarning,
       };
     }
 
-    const ownedRoute: RemoteOwnedRouteRecord = {
-      providerId: 'tailscale-funnel',
-      publicOrigin: validatedOrigin.canonicalOrigin,
-      publicPort,
-      mountPath,
-      localTarget,
-      createdAt: new Date().toISOString(),
-    };
-
-    const verify = await this.verifyOwnedRouteActive(ownedRoute, params.signal);
+    const verify = await this.verifyOwnedRouteActive(candidateOwnedRoute, params.signal);
     if (!verify.active) {
-      // Attempt immediate targeted cleanup if verification failed
-      await this.deactivateOwnedRoute(ownedRoute).catch(() => {});
+      // Attempt immediate targeted cleanup if verification failed; preserve ownership record if removal is unconfirmed
+      const deact = await this.deactivateOwnedRoute(candidateOwnedRoute, params.cleanupSignal).catch(() => ({
+        ok: false,
+        staleRouteWarning:
+          'Xác minh tuyến Tailscale Funnel thất bại và chưa thể xác nhận đã gỡ tuyến vừa tạo.',
+      }));
       return {
         ok: false,
         code: 'FUNNEL_VERIFICATION_FAILED',
@@ -503,13 +781,15 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
           verify.detail ||
           'Tailscale CLI báo thành công nhưng không xác nhận được tuyến Funnel hoạt động thực tế.',
         providerStatus: preStatus,
+        unconfirmedOwnedRoute: deact.ok ? null : candidateOwnedRoute,
+        staleRouteWarning: deact.ok ? null : deact.staleRouteWarning,
       };
     }
 
     this.invalidateStatusCache();
     return {
       ok: true,
-      ownedRoute,
+      ownedRoute: candidateOwnedRoute,
       publicEndpointUrl: `${validatedOrigin.canonicalOrigin}${mountPath}`,
     };
   }
@@ -529,8 +809,14 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
         detail: 'Không thể truy vấn `tailscale funnel status --json` để xác nhận tuyến.',
       };
     }
-    const ports = inspectServeConfigPorts(statusRes.stdout, originInfo.hostname);
-    const portEntry = ports[ownedRoute.publicPort];
+    const parsed = parseServeConfigPortsStrict(statusRes.stdout, originInfo.hostname);
+    if (!parsed.ok) {
+      return {
+        active: false,
+        detail: 'Dữ liệu `tailscale funnel status --json` không hợp lệ khi xác nhận tuyến.',
+      };
+    }
+    const portEntry = parsed.ports[ownedRoute.publicPort];
     const handler = portEntry?.handlers[ownedRoute.mountPath];
     if (!portEntry || !portEntry.allowFunnel || !handler) {
       return {
@@ -549,6 +835,455 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     return { active: true };
   }
 
+  async verifyPublicEndpointReadiness(params: {
+    ownedRoute: RemoteOwnedRouteRecord;
+    expectedHostId: string;
+    expectedFingerprintSha256: string;
+    signal?: AbortSignal;
+  }): Promise<RemoteEndpointReadinessResult> {
+    const originInfo = validateRemoteHttpsOrigin(params.ownedRoute.publicOrigin, 'tailscale-funnel');
+    if (!originInfo.ok) {
+      return {
+        ok: false,
+        stage: 'funnel_route_configured',
+        failureKind: 'http_routing',
+        code: originInfo.code,
+        message: originInfo.message,
+        attempts: 0,
+      };
+    }
+    const mountPath = normalizeRemoteMountPath(params.ownedRoute.mountPath);
+    if (!mountPath) {
+      return {
+        ok: false,
+        stage: 'funnel_route_configured',
+        failureKind: 'http_routing',
+        code: 'INVALID_MOUNT_PATH',
+        message: 'Đường dẫn mount Remote HTTPS không hợp lệ.',
+        attempts: 0,
+      };
+    }
+
+    const probeCfg = this.publicProbeOptions ?? {};
+    const attemptTimeoutMs = Math.max(250, Math.min(15_000, probeCfg.attemptTimeoutMs ?? DEFAULT_PUBLIC_PROBE_TIMEOUT_MS));
+    const retryDelays = probeCfg.retryDelaysMs ?? DEFAULT_PUBLIC_PROBE_RETRY_DELAYS_MS;
+    const expectedHostNorm = params.expectedHostId.trim().toLowerCase();
+    const expectedFpNorm = normalizeFullFingerprint(params.expectedFingerprintSha256);
+    const requestPath = `${mountPath}${CONNECT_API_PREFIX}/capabilities`;
+
+    let lastFailure: RemoteEndpointReadinessResult = {
+      ok: false,
+      stage: 'funnel_route_configured',
+      failureKind: 'network',
+      code: 'REMOTE_PROBE_FAILED',
+      message: 'Không thể xác minh kết nối ứng dụng qua Tailscale Funnel.',
+      attempts: 0,
+    };
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      if (params.signal?.aborted) {
+        return {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'network',
+          code: 'ABORTED',
+          message: 'Đã hủy kiểm tra kết nối Remote HTTPS.',
+          attempts: attempt,
+        };
+      }
+
+      if (attempt > 0) {
+        await sleepAbortable(retryDelays[attempt - 1] ?? 500, params.signal);
+        if (params.signal?.aborted) {
+          return {
+            ok: false,
+            stage: 'funnel_route_configured',
+            failureKind: 'network',
+            code: 'ABORTED',
+            message: 'Đã hủy kiểm tra kết nối Remote HTTPS.',
+            attempts: attempt,
+          };
+        }
+      }
+
+      const single = await this.probePublicCapabilitiesOnce({
+        hostname: originInfo.hostname,
+        port: probeCfg.connectOverridePort ?? originInfo.port,
+        requestPath,
+        expectedHostNorm,
+        expectedFpNorm,
+        attemptTimeoutMs,
+        probeCfg,
+        signal: params.signal,
+        attemptNumber: attempt + 1,
+      });
+
+      if (single.ok) {
+        return single.result;
+      }
+
+      lastFailure = single.result;
+      if (!single.retryable) {
+        return lastFailure;
+      }
+    }
+
+    return lastFailure;
+  }
+
+  private probePublicCapabilitiesOnce(params: {
+    hostname: string;
+    port: number;
+    requestPath: string;
+    expectedHostNorm: string;
+    expectedFpNorm: string | null;
+    attemptTimeoutMs: number;
+    probeCfg: RemotePublicProbeOptions;
+    signal?: AbortSignal;
+    attemptNumber: number;
+  }): Promise<
+    | { ok: true; result: Extract<RemoteEndpointReadinessResult, { ok: true }> }
+    | { ok: false; retryable: boolean; result: Extract<RemoteEndpointReadinessResult, { ok: false }> }
+  > {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timedOut = false;
+
+      const finish = (
+        outcome:
+          | { ok: true; result: Extract<RemoteEndpointReadinessResult, { ok: true }> }
+          | { ok: false; retryable: boolean; result: Extract<RemoteEndpointReadinessResult, { ok: false }> },
+      ) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadlineTimer);
+        params.signal?.removeEventListener('abort', onAbort);
+        resolve(outcome);
+      };
+
+      const req = https.request(
+        {
+          host: params.hostname,
+          port: params.port,
+          servername: params.hostname,
+          path: params.requestPath,
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'Cache-Control': 'no-cache',
+          },
+          rejectUnauthorized: true,
+          minVersion: 'TLSv1.2',
+          checkServerIdentity: (host, cert) => tls.checkServerIdentity(host, cert),
+          agent: false,
+          ...(params.probeCfg.ca ? { ca: params.probeCfg.ca } : {}),
+          lookup:
+            params.probeCfg.lookup ??
+            createVettedPublicProbeLookup(params.probeCfg.publicDnsResolver),
+        },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          if (status >= 300 && status < 400) {
+            res.destroy();
+            finish({
+              ok: false,
+              retryable: false,
+              result: {
+                ok: false,
+                stage: 'public_endpoint_reachable',
+                failureKind: 'http_routing',
+                code: 'REMOTE_REDIRECT_REJECTED',
+                message: `Public Remote HTTPS endpoint trả về chuyển hướng HTTP ${status} không được phép.`,
+                httpStatus: status,
+                attempts: params.attemptNumber,
+              },
+            });
+            return;
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+
+          res.on('data', (chunk: Buffer) => {
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > MAX_PUBLIC_PROBE_BODY_BYTES) {
+              res.destroy();
+              finish({
+                ok: false,
+                retryable: false,
+                result: {
+                  ok: false,
+                  stage: 'public_endpoint_reachable',
+                  failureKind: 'http_routing',
+                  code: 'REMOTE_RESPONSE_TOO_LARGE',
+                  message: 'Phản hồi kiểm tra Remote HTTPS vượt quá giới hạn an toàn.',
+                  httpStatus: status,
+                  attempts: params.attemptNumber,
+                },
+              });
+              return;
+            }
+            chunks.push(buf);
+          });
+
+          res.on('error', (err) => {
+            finish(this.classifyProbeSocketError(err, timedOut, params.attemptNumber));
+          });
+
+          res.on('end', () => {
+            const rawText = Buffer.concat(chunks).toString('utf8');
+            if (status !== 200) {
+              const isPropagationCandidate =
+                status === 404 || status === 502 || status === 503 || status === 504;
+              finish({
+                ok: false,
+                retryable: isPropagationCandidate,
+                result: {
+                  ok: false,
+                  stage: 'public_endpoint_reachable',
+                  failureKind: 'http_routing',
+                  code: 'REMOTE_HTTP_ROUTING_FAILED',
+                  message: `Endpoint công khai qua Tailscale Funnel trả về HTTP ${status} thay vì API DoReMi hợp lệ.`,
+                  httpStatus: status,
+                  attempts: params.attemptNumber,
+                },
+              });
+              return;
+            }
+
+            let parsed: Partial<HostCapabilitiesDto>;
+            try {
+              const json = JSON.parse(rawText) as unknown;
+              if (!json || typeof json !== 'object' || Array.isArray(json)) {
+                throw new Error('NOT_OBJECT');
+              }
+              parsed = json as Partial<HostCapabilitiesDto>;
+            } catch {
+              finish({
+                ok: false,
+                retryable: false,
+                result: {
+                  ok: false,
+                  stage: 'public_endpoint_reachable',
+                  failureKind: 'http_routing',
+                  code: 'REMOTE_INVALID_CAPABILITIES',
+                  message: 'Endpoint công khai trả HTTP 200 nhưng không phải dữ liệu JSON của DoReMi Host.',
+                  httpStatus: 200,
+                  attempts: params.attemptNumber,
+                },
+              });
+              return;
+            }
+
+            const observedHostId =
+              typeof parsed.hostId === 'string' ? parsed.hostId.trim().toLowerCase() : '';
+            const observedFp = normalizeFullFingerprint(parsed.hostFingerprintSha256);
+            const supportsRemote =
+              Array.isArray(parsed.supportedTransports) &&
+              parsed.supportedTransports.includes('remote-https');
+
+            if (
+              parsed.appName !== 'DoReMi' ||
+              !observedHostId ||
+              observedHostId !== params.expectedHostNorm ||
+              !observedFp ||
+              !params.expectedFpNorm ||
+              observedFp !== params.expectedFpNorm ||
+              !supportsRemote
+            ) {
+              finish({
+                ok: false,
+                retryable: false,
+                result: {
+                  ok: false,
+                  stage: 'public_endpoint_reachable',
+                  failureKind: 'identity_mismatch',
+                  code: 'REMOTE_IDENTITY_MISMATCH',
+                  message:
+                    'Phản hồi từ địa chỉ Funnel công khai không khớp danh tính mật mã của máy Host DoReMi hiện tại (Fail-closed).',
+                  httpStatus: 200,
+                  attempts: params.attemptNumber,
+                },
+              });
+              return;
+            }
+
+            finish({
+              ok: true,
+              result: {
+                ok: true,
+                stage: 'application_endpoint_verified',
+                capabilities: parsed as HostCapabilitiesDto,
+                attempts: params.attemptNumber,
+              },
+            });
+          });
+        },
+      );
+
+      const onAbort = () => {
+        req.destroy();
+        finish({
+          ok: false,
+          retryable: false,
+          result: {
+            ok: false,
+            stage: 'funnel_route_configured',
+            failureKind: 'network',
+            code: 'ABORTED',
+            message: 'Đã hủy kiểm tra kết nối Remote HTTPS.',
+            attempts: params.attemptNumber,
+          },
+        });
+      };
+
+      const deadlineTimer = setTimeout(() => {
+        timedOut = true;
+        req.destroy();
+        finish({
+          ok: false,
+          retryable: true,
+          result: {
+            ok: false,
+            stage: 'funnel_route_configured',
+            failureKind: 'timeout',
+            code: 'REMOTE_PROBE_TIMEOUT',
+            message: 'Quá thời gian chờ khi xác minh kết nối HTTPS công khai qua Tailscale Funnel.',
+            attempts: params.attemptNumber,
+          },
+        });
+      }, params.attemptTimeoutMs);
+      deadlineTimer.unref?.();
+
+      if (params.signal) {
+        if (params.signal.aborted) {
+          onAbort();
+          return;
+        }
+        params.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      req.on('error', (err) => {
+        finish(this.classifyProbeSocketError(err, timedOut, params.attemptNumber));
+      });
+
+      req.end();
+    });
+  }
+
+  private classifyProbeSocketError(
+    err: unknown,
+    timedOut: boolean,
+    attemptNumber: number,
+  ): { ok: false; retryable: boolean; result: Extract<RemoteEndpointReadinessResult, { ok: false }> } {
+    if (timedOut) {
+      return {
+        ok: false,
+        retryable: true,
+        result: {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'timeout',
+          code: 'REMOTE_PROBE_TIMEOUT',
+          message: 'Quá thời gian chờ khi xác minh kết nối HTTPS công khai qua Tailscale Funnel.',
+          attempts: attemptNumber,
+        },
+      };
+    }
+
+    const sysCode = ((err as { code?: string } | null)?.code ?? '').toUpperCase();
+    const rawMsg = err instanceof Error ? err.message : String(err);
+
+    if (sysCode === 'UNSAFE_RESOLVED_IP') {
+      return {
+        ok: false,
+        retryable: false,
+        result: {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'dns',
+          code: 'REMOTE_DNS_UNSAFE_ADDRESS',
+          message: 'Tên miền Funnel phân giải về địa chỉ IP nội bộ không hợp lệ (đã chặn Fail-closed).',
+          attempts: attemptNumber,
+        },
+      };
+    }
+
+    if (
+      sysCode === 'ENOTFOUND' ||
+      sysCode === 'EAI_AGAIN' ||
+      sysCode === 'EAI_FAIL' ||
+      sysCode === 'ENODATA'
+    ) {
+      return {
+        ok: false,
+        retryable: true,
+        result: {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'dns',
+          code: 'REMOTE_DNS_FAILED',
+          message: `Không thể phân giải DNS cho tên miền Tailscale Funnel (${sysCode || 'DNS error'}). Có thể DNS đang đồng bộ.`,
+          attempts: attemptNumber,
+        },
+      };
+    }
+
+    if (
+      sysCode === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+      sysCode === 'DEPTH_ZERO_SELF_SIGNED_CERT' ||
+      sysCode === 'SELF_SIGNED_CERT_IN_CHAIN' ||
+      sysCode === 'CERT_HAS_EXPIRED' ||
+      sysCode === 'CERT_NOT_YET_VALID' ||
+      sysCode === 'ERR_TLS_CERT_ALTNAME_INVALID' ||
+      sysCode === 'EPROTO' ||
+      sysCode.startsWith('ERR_SSL_') ||
+      sysCode.startsWith('ERR_TLS_')
+    ) {
+      return {
+        ok: false,
+        retryable: false,
+        result: {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'tls',
+          code: 'REMOTE_TLS_FAILED',
+          message: `Xác minh chứng chỉ TLS công cộng của Tailscale Funnel thất bại (${sysCode || sanitizeTailscaleText(rawMsg)}).`,
+          attempts: attemptNumber,
+        },
+      };
+    }
+
+    if (sysCode === 'ETIMEDOUT') {
+      return {
+        ok: false,
+        retryable: true,
+        result: {
+          ok: false,
+          stage: 'funnel_route_configured',
+          failureKind: 'timeout',
+          code: 'REMOTE_PROBE_TIMEOUT',
+          message: 'Kết nối xác minh Tailscale Funnel bị quá thời gian chờ mạng (ETIMEDOUT).',
+          attempts: attemptNumber,
+        },
+      };
+    }
+
+    return {
+      ok: false,
+      retryable: true,
+      result: {
+        ok: false,
+        stage: 'funnel_route_configured',
+        failureKind: 'network',
+        code: 'REMOTE_NETWORK_UNREACHABLE',
+        message: `Không thể kết nối mạng tới endpoint công khai Tailscale Funnel (${sysCode || sanitizeTailscaleText(rawMsg) || 'network error'}).`,
+        attempts: attemptNumber,
+      },
+    };
+  }
+
   async deactivateOwnedRoute(
     ownedRoute: RemoteOwnedRouteRecord,
     signal?: AbortSignal,
@@ -556,7 +1291,7 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     this.invalidateStatusCache();
     const exe = this.cli.findExecutable();
     if (!exe) {
-      return { ok: true, staleRouteWarning: null };
+      return { ok: false, staleRouteWarning: 'Không tìm thấy Tailscale CLI để xác nhận tuyến Funnel đã được gỡ.' };
     }
 
     const originInfo = validateRemoteHttpsOrigin(ownedRoute.publicOrigin, 'tailscale-funnel');
@@ -574,30 +1309,40 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
       };
     }
 
-    const ports = inspectServeConfigPorts(statusRes.stdout, originInfo.hostname);
-    const portEntry = ports[ownedRoute.publicPort];
-    const handler = portEntry?.handlers[ownedRoute.mountPath];
-    if (!handler) {
-      // Already absent — nothing to remove
-      return { ok: true, staleRouteWarning: null };
-    }
-
-    // Ownership check: must be DoReMi's mountPath AND proxy to 127.0.0.1 loopback
-    if (
-      ownedRoute.mountPath !== CONNECT_REMOTE_DEFAULT_MOUNT_PATH &&
-      handler.proxy?.replace(/\/$/, '') !== ownedRoute.localTarget.replace(/\/$/, '')
-    ) {
+    const parsedPre = parseServeConfigPortsStrict(
+      statusRes.stdout,
+      originInfo.hostname,
+    );
+    if (!parsedPre.ok) {
       return {
         ok: false,
         staleRouteWarning:
-          'Phát hiện cấu hình không rõ quyền sở hữu trên tuyến Funnel; DoReMi đã đóng Gateway cục bộ và giữ nguyên cấu hình Tailscale của bạn.',
+          'Gateway cục bộ của DoReMi đã ĐÓNG an toàn, nhưng dữ liệu trạng thái Tailscale Funnel không hợp lệ nên chưa thể xác nhận gỡ tuyến.',
       };
     }
+
+    const portEntry = parsedPre.ports[ownedRoute.publicPort];
+    const handler = portEntry?.handlers[ownedRoute.mountPath];
+    if (!handler) {
+      // Validated empty/absent — nothing to remove
+      return { ok: true, staleRouteWarning: null };
+    }
+
+    // Ownership check: must match DoReMi's exact loopback target AND mountPath (including default mount)
+    const actualProxyNorm = (handler.proxy ?? '').trim().replace(/\/$/, '');
+    const expectedProxyNorm = ownedRoute.localTarget.trim().replace(/\/$/, '');
     if (!isLoopbackHttpTarget(handler.proxy)) {
       return {
         ok: false,
         staleRouteWarning:
           'Tuyến hiện tại không trỏ về loopback của DoReMi; đã đóng Gateway cục bộ mà không sửa cấu hình Tailscale.',
+      };
+    }
+    if (actualProxyNorm !== expectedProxyNorm) {
+      return {
+        ok: false,
+        staleRouteWarning:
+          'Phát hiện tuyến Funnel đang trỏ về cổng loopback khác không thuộc phiên sở hữu của DoReMi; đã đóng Gateway cục bộ và giữ nguyên cấu hình Tailscale.',
       };
     }
 
@@ -616,6 +1361,27 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
         ok: false,
         staleRouteWarning:
           'Gateway cục bộ của DoReMi đã đóng hoàn toàn (không thể truy cập nhạc), nhưng lệnh gỡ tuyến Tailscale Funnel chưa hoàn tất.',
+      };
+    }
+
+    // Post-off verification: confirm the owned handler is actually absent from Serve/Funnel config
+    const postRes = await this.cli.exec(['funnel', 'status', '--json'], { signal });
+    if (!postRes.ok) {
+      return {
+        ok: false,
+        staleRouteWarning:
+          'Gateway cục bộ đã đóng an toàn, nhưng chưa thể kiểm tra lại trạng thái sau khi tắt tuyến Tailscale Funnel.',
+      };
+    }
+    const parsedPost = parseServeConfigPortsStrict(
+      postRes.stdout,
+      originInfo.hostname,
+    );
+    if (!parsedPost.ok || parsedPost.ports[ownedRoute.publicPort]?.handlers[ownedRoute.mountPath]) {
+      return {
+        ok: false,
+        staleRouteWarning:
+          'Gateway cục bộ đã đóng an toàn, nhưng tuyến Tailscale Funnel vẫn còn tồn tại hoặc chưa xác nhận xóa sạch.',
       };
     }
 

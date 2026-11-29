@@ -1,11 +1,12 @@
 import fsPromises from 'node:fs/promises';
-import type http from 'node:http';
+import http from 'node:http';
 import {
   CONNECT_API_PREFIX,
   CONNECT_API_VERSION,
   CONNECT_MAX_JSON_BODY_BYTES,
   CONNECT_MIN_SUPPORTED_API_VERSION,
 } from '../../../shared/contracts/connect-api';
+import { normalizeFullFingerprint } from '../../../shared/contracts/connect-pairing';
 import {
   CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
   isAllowedFunnelPublicPort,
@@ -31,8 +32,11 @@ import type {
   RemoteEndpointDescriptorV1,
   RemoteLibrarySummaryDto,
   RemoteOwnedRouteRecord,
+  RemoteProbeFailureKind,
   RemoteProviderStatusSnapshot,
   RemoteProvisioningBundleDto,
+  RemoteReadinessStage,
+  RemoteShutdownReason,
   RemoteTrackDto,
   ScopedHostResourceBreakdown,
   SharedSourceRecord,
@@ -165,7 +169,11 @@ export class ConnectHostService {
 
   // Phase 6.3 Remote Access state machine (independent of LAN Direct lifecycle)
   private remoteState: RemoteAccessState = 'DISABLED';
+  private remoteReadinessStage: RemoteReadinessStage = 'disabled';
   private remoteLastError: string | null = null;
+  private remoteLastProbeFailureKind: RemoteProbeFailureKind = 'none';
+  private remoteLastShutdownReason: RemoteShutdownReason | null = null;
+  private remoteLastShutdownAt: string | null = null;
   private activeOwnedRoute: RemoteOwnedRouteRecord | null = null;
   private activeRemoteDescriptor: RemoteEndpointDescriptorV1 | null = null;
   private staleRouteWarning: string | null = null;
@@ -187,6 +195,9 @@ export class ConnectHostService {
     message: 'Chưa kiểm tra trạng thái Tailscale.',
   };
   private remoteSweepTimer: ReturnType<typeof setInterval> | null = null;
+  private remoteWorkAbort = new AbortController();
+  private readonly remoteCleanupAbort = new AbortController();
+  private disposal: Promise<void> | null = null;
   private reconciledStaleStartup = false;
 
   private libraryViewCache: CachedLibraryView | null = null;
@@ -390,6 +401,7 @@ export class ConnectHostService {
 
     const remoteAccess: HostRemoteAccessSnapshot = {
       state: this.remoteState,
+      readinessStage: this.remoteReadinessStage,
       userAcknowledgedExposure: Boolean(config.remoteUserAcknowledged),
       preferredPublicPort: config.remotePublicPort ?? 443,
       mountPath: config.remoteMountPath ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
@@ -402,6 +414,9 @@ export class ConnectHostService {
       securityGatePassed: this.securityGatePassed,
       securityGateIssues: [...this.securityGateIssues],
       lastError: this.remoteLastError,
+      lastProbeFailureKind: this.remoteLastProbeFailureKind,
+      lastShutdownReason: this.remoteLastShutdownReason,
+      lastShutdownAt: this.remoteLastShutdownAt,
       externalUatVerified: false,
     };
 
@@ -414,8 +429,13 @@ export class ConnectHostService {
       listenAddresses,
       listeningPort,
       remoteState: this.remoteState,
+      remoteReadinessStage: this.remoteReadinessStage,
       remoteProvider: 'tailscale-funnel',
       remotePublicUrl: publicEndpointUrl,
+      remoteLastError: this.remoteLastError,
+      remoteLastProbeFailureKind: this.remoteLastProbeFailureKind,
+      remoteLastShutdownReason: this.remoteLastShutdownReason,
+      remoteLastShutdownAt: this.remoteLastShutdownAt,
       apiVersion: CONNECT_API_VERSION,
       recentErrors: [...this.recentErrors],
       recentStreamTraces: this.streamingService.getRecentTraces(),
@@ -448,6 +468,7 @@ export class ConnectHostService {
 
   async start(): Promise<HostSnapshot> {
     await this.enqueueTransition(async () => {
+      if (this.disposal) return;
       if (this.state === 'STANDBY' || this.state === 'ACTIVE') {
         return;
       }
@@ -493,7 +514,9 @@ export class ConnectHostService {
         this.state = this.budget.hasActiveStreams() ? 'ACTIVE' : 'STANDBY';
         this.powerManager.setHostState(this.state);
         this.remoteState = 'DISABLED';
+        this.remoteReadinessStage = 'disabled';
         this.remoteLastError = null;
+        this.remoteLastProbeFailureKind = 'none';
         // Reconcile any lingering owned Funnel route from a prior abnormal exit; Remote Access stays DISABLED on boot
         await this.reconcileStaleRemoteRouteIfNeeded();
         this.emitSnapshot();
@@ -510,7 +533,13 @@ export class ConnectHostService {
     return this.getSnapshot();
   }
 
-  async stop(): Promise<HostSnapshot> {
+  private cancelPendingRemoteWork(): void {
+    this.remoteWorkAbort.abort();
+    this.remoteWorkAbort = new AbortController();
+  }
+
+  async stop(remoteShutdownReason: RemoteShutdownReason = 'host_stop'): Promise<HostSnapshot> {
+    this.cancelPendingRemoteWork();
     await this.enqueueTransition(async () => {
       if (this.state === 'STOPPED') {
         this.cachedConfig = this.connectRepo.updateHostConfig({ enabled: false });
@@ -523,7 +552,7 @@ export class ConnectHostService {
       this.emitSnapshot();
 
       try {
-        await this.shutdownRemoteAccessInternal();
+        await this.shutdownRemoteAccessInternal(remoteShutdownReason);
         this.stopRemoteStreamSweepTimer();
         this.budget.markHostStopped();
         this.authService.clearVolatileState();
@@ -548,9 +577,15 @@ export class ConnectHostService {
     return this.getSnapshot();
   }
 
-  async dispose(): Promise<void> {
-    await this.stop().catch(() => {});
-    this.powerManager.dispose();
+  dispose(): Promise<void> {
+    if (!this.disposal) {
+      const timer = setTimeout(() => this.remoteCleanupAbort.abort(), 5_000);
+      this.disposal = this.stop('app_dispose').then(() => {}).finally(() => {
+        clearTimeout(timer);
+        this.powerManager.dispose();
+      });
+    }
+    return this.disposal;
   }
 
   setPowerPolicy(policy: HostPowerPolicy): HostSnapshot {
@@ -604,7 +639,9 @@ export class ConnectHostService {
   }
 
   private async reconcileOnSystemResumeInternal(): Promise<void> {
+    const signal = this.remoteWorkAbort.signal;
     await this.enqueueTransition(async () => {
+      if (this.disposal || signal.aborted) return;
       this.cachedNetworkAvailable = null;
       this.authService.recordSecurityEvent({
         category: 'power_resume',
@@ -649,17 +686,53 @@ export class ConnectHostService {
         });
       }
 
+      if (signal.aborted) return;
       // 2. Fail-closed verification of active session Remote Access (NEVER auto-enables new Funnel routes!)
       if (this.remoteState === 'READY') {
         const owned = this.activeOwnedRoute;
         const gwRunning = this.remoteGateway.isRunning();
-        if (!owned || !gwRunning) {
+        const gwPort = this.remoteGateway.getListeningPort();
+        const failClosedResume = async (
+          errCode: string,
+          errMsg: string,
+          probeFailureKind: RemoteProbeFailureKind = 'none',
+        ) => {
+          this.budget.abortAllRemoteStreams('Remote route invalid after system resume');
           await this.remoteGateway.stop().catch(() => {});
           this.activeOwnedRoute = null;
           this.activeRemoteDescriptor = null;
+          if (owned) {
+            const deact = await this.remoteProvider.deactivateOwnedRoute(owned, this.remoteCleanupAbort.signal).catch(() => ({
+              ok: false,
+              staleRouteWarning:
+                'Gateway cục bộ đã đóng an toàn sau khi thức dậy, nhưng chưa thể xác nhận gỡ tuyến Funnel cũ.',
+            }));
+            if (deact.ok) {
+              this.connectRepo.setOwnedRemoteRoute(null);
+              this.staleRouteWarning = null;
+            } else {
+              this.staleRouteWarning = deact.staleRouteWarning;
+            }
+          }
           this.remoteState = 'ERROR';
-          this.remoteLastError =
-            'Cổng Remote Gateway không còn hoạt động sau khi máy thức dậy. Đã đóng kết nối từ xa an toàn; hãy bật lại nếu cần.';
+          this.remoteReadinessStage = 'failed';
+          this.remoteLastProbeFailureKind = probeFailureKind;
+          this.remoteLastShutdownReason = 'suspend_reconciliation';
+          this.remoteLastShutdownAt = new Date().toISOString();
+          this.remoteLastError = errMsg;
+          this.recordError(errCode, errMsg);
+          this.authService.recordSecurityEvent({
+            category: 'remote_route_blocked',
+            outcome: 'blocked',
+            detail: `[reason=suspend_reconciliation] ${errMsg}`,
+          });
+        };
+
+        if (!owned || !gwRunning || !gwPort || !this.activeIdentity) {
+          await failClosedResume(
+            'REMOTE_RESUME_GATEWAY_DOWN',
+            'Cổng Remote Gateway không còn hoạt động sau khi máy thức dậy. Đã đóng kết nối từ xa an toàn; hãy bật lại nếu cần.',
+          );
         } else {
           const [providerCheck, routeCheck] = await Promise.all([
             this.remoteProvider.detectStatus({
@@ -667,25 +740,49 @@ export class ConnectHostService {
               mountPath: owned.mountPath,
               ownedLocalTarget: owned.localTarget,
               forceRefresh: true,
+              signal,
             }),
-            this.remoteProvider.verifyOwnedRouteActive(owned),
+            this.remoteProvider.verifyOwnedRouteActive(owned, signal),
           ]);
+          if (signal.aborted) return;
           this.lastProviderStatus = providerCheck;
           if (providerCheck.detectionStatus !== 'ready' || !routeCheck.active) {
-            this.budget.abortAllRemoteStreams('Remote route invalid after system resume');
-            await this.remoteGateway.stop().catch(() => {});
-            this.activeOwnedRoute = null;
-            this.activeRemoteDescriptor = null;
-            this.remoteState = 'ERROR';
-            this.remoteLastError =
+            await failClosedResume(
+              'REMOTE_RESUME_ROUTE_INVALID',
               routeCheck.detail ||
-              providerCheck.message ||
-              'Tuyến Tailscale Funnel không còn hợp lệ sau khi máy thức dậy (Fail-closed).';
-            this.authService.recordSecurityEvent({
-              category: 'remote_route_blocked',
-              outcome: 'blocked',
-              detail: this.remoteLastError,
+                providerCheck.message ||
+                'Tuyến Tailscale Funnel không còn hợp lệ sau khi máy thức dậy (Fail-closed).',
+            );
+          } else {
+            const expectedPrefix =
+              (this.remoteProvider.upstreamMountBehavior ?? 'strip-prefix') === 'preserve-prefix'
+                ? `${owned.mountPath}${CONNECT_API_PREFIX}`
+                : CONNECT_API_PREFIX;
+            const localProbe = await this.probeLoopbackGatewayCapabilities({
+              port: gwPort,
+              expectedApiPrefix: expectedPrefix,
+              expectedHostId: this.activeIdentity.hostId,
+              expectedFingerprintSha256: this.activeIdentity.fingerprintSha256,
+              signal,
             });
+            if (signal.aborted) return;
+            if (!localProbe.ok) {
+              await failClosedResume(localProbe.code, localProbe.message, 'http_routing');
+            } else if (
+              this.remoteProvider.requiresPublicReadinessProbe &&
+              typeof this.remoteProvider.verifyPublicEndpointReadiness === 'function'
+            ) {
+              const pubProbe = await this.remoteProvider.verifyPublicEndpointReadiness({
+                ownedRoute: owned,
+                expectedHostId: this.activeIdentity.hostId,
+                expectedFingerprintSha256: this.activeIdentity.fingerprintSha256,
+                signal,
+              });
+              if (signal.aborted) return;
+              if (!pubProbe.ok) {
+                await failClosedResume(pubProbe.code, pubProbe.message, pubProbe.failureKind);
+              }
+            }
           }
         }
       }
@@ -718,7 +815,7 @@ export class ConnectHostService {
       (updated.port !== prev.port || updated.bindAddress !== prev.bindAddress);
 
     if (needsRestart) {
-      await this.stop();
+      await this.stop('config_restart');
       await this.start();
       return this.getSnapshot();
     }
@@ -852,31 +949,185 @@ export class ConnectHostService {
     const gate = this.evaluatePreExposureSecurityGate(Boolean(cfg.remoteUserAcknowledged));
     this.securityGatePassed = gate.passed;
     this.securityGateIssues = gate.issues;
+    const ownedLocalTarget =
+      this.activeOwnedRoute?.localTarget ?? this.connectRepo.getOwnedRemoteRoute()?.localTarget ?? null;
     const status = await this.remoteProvider.detectStatus({
       preferredPort: cfg.remotePublicPort ?? 443,
       mountPath: cfg.remoteMountPath ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
-      ownedLocalTarget: this.activeOwnedRoute?.localTarget ?? null,
+      ownedLocalTarget,
     });
     this.lastProviderStatus = status;
     this.emitSnapshot();
     return this.getSnapshot();
   }
 
+  private probeLoopbackGatewayCapabilities(params: {
+    port: number;
+    expectedApiPrefix: string;
+    expectedHostId: string;
+    expectedFingerprintSha256: string;
+    signal?: AbortSignal;
+  }): Promise<{ ok: true } | { ok: false; code: string; message: string }> {
+    const expectedHostNorm = params.expectedHostId.trim().toLowerCase();
+    const expectedFpNorm = normalizeFullFingerprint(params.expectedFingerprintSha256);
+    const reqPath = `${params.expectedApiPrefix}/capabilities`;
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (res: { ok: true } | { ok: false; code: string; message: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(res);
+      };
+
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: params.port,
+          path: reqPath,
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          agent: false,
+          signal: params.signal,
+        },
+        (res) => {
+          const status = res.statusCode ?? 0;
+          const chunks: Buffer[] = [];
+          let total = 0;
+          res.on('data', (c: Buffer) => {
+            const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+            total += buf.length;
+            if (total > 16 * 1024) {
+              res.destroy();
+              finish({
+                ok: false,
+                code: 'REMOTE_GATEWAY_VERIFY_FAILED',
+                message: 'Phản hồi tự kiểm tra Remote Gateway vượt quá giới hạn an toàn.',
+              });
+              return;
+            }
+            chunks.push(buf);
+          });
+          res.on('error', (err) => {
+            finish({
+              ok: false,
+              code: 'REMOTE_GATEWAY_VERIFY_FAILED',
+              message: `Lỗi đọc phản hồi tự kiểm tra Remote Gateway: ${err.message}`,
+            });
+          });
+          res.on('end', () => {
+            if (status !== 200) {
+              finish({
+                ok: false,
+                code: 'REMOTE_GATEWAY_HTTP_ERROR',
+                message: `Remote Gateway nội bộ trả HTTP ${status} trên đường dẫn upstream chuẩn (${reqPath}).`,
+              });
+              return;
+            }
+            try {
+              const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Partial<HostCapabilitiesDto>;
+              const obsHost = typeof parsed.hostId === 'string' ? parsed.hostId.trim().toLowerCase() : '';
+              const obsFp = normalizeFullFingerprint(parsed.hostFingerprintSha256);
+              const supportsRemote =
+                Array.isArray(parsed.supportedTransports) &&
+                parsed.supportedTransports.includes('remote-https');
+              if (
+                parsed.appName !== 'DoReMi' ||
+                obsHost !== expectedHostNorm ||
+                !obsFp ||
+                obsFp !== expectedFpNorm ||
+                !supportsRemote
+              ) {
+                finish({
+                  ok: false,
+                  code: 'REMOTE_GATEWAY_IDENTITY_MISMATCH',
+                  message: 'Phản hồi tự kiểm tra Remote Gateway không khớp danh tính của DoReMi Host.',
+                });
+                return;
+              }
+              finish({ ok: true });
+            } catch {
+              finish({
+                ok: false,
+                code: 'REMOTE_GATEWAY_INVALID_JSON',
+                message: 'Phản hồi tự kiểm tra Remote Gateway không đúng định dạng JSON.',
+              });
+            }
+          });
+        },
+      );
+
+      const timer = setTimeout(() => {
+        req.destroy();
+        finish({
+          ok: false,
+          code: 'REMOTE_GATEWAY_TIMEOUT',
+          message: 'Quá thời gian chờ khi tự kiểm tra cổng Loopback Remote Gateway.',
+        });
+      }, 2_500);
+      timer.unref?.();
+
+      req.on('error', (err) => {
+        finish({
+          ok: false,
+          code: 'REMOTE_GATEWAY_UNREACHABLE',
+          message: `Không thể kết nối cổng Loopback Remote Gateway (${err.message}).`,
+        });
+      });
+
+      req.end();
+    });
+  }
+
   async enableRemoteAccess(options?: {
     confirmPublicExposure?: boolean;
     preferredPublicPort?: 443 | 8443 | 10000;
   }): Promise<HostSnapshot> {
+    const activationSignal = this.remoteWorkAbort.signal;
     await this.enqueueTransition(async () => {
+      if (this.disposal || activationSignal.aborted) return;
       if (this.state !== 'STANDBY' && this.state !== 'ACTIVE') {
         this.remoteState = 'ERROR';
+        this.remoteReadinessStage = 'failed';
         this.remoteLastError = 'Cần bật Host Server trước khi kích hoạt truy cập từ xa (Remote HTTPS).';
         this.emitSnapshot();
         return;
       }
 
-      if (options?.confirmPublicExposure || isAllowedFunnelPublicPort(options?.preferredPublicPort)) {
+      const initialCfg = this.getConfigFast();
+      const targetPort = isAllowedFunnelPublicPort(options?.preferredPublicPort)
+        ? options!.preferredPublicPort
+        : (initialCfg.remotePublicPort ?? 443);
+      const targetMountPath =
+        normalizeRemoteMountPath(initialCfg.remoteMountPath) ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
+
+      // Idempotent guard: if Remote HTTPS is already READY on the requested port & mount with a healthy Gateway + route,
+      // preserve the live Gateway, active descriptor, and active streams without restarting!
+      if (
+        this.remoteState === 'READY' &&
+        this.activeOwnedRoute &&
+        this.activeRemoteDescriptor &&
+        this.remoteGateway.isRunning() &&
+        this.activeOwnedRoute.publicPort === targetPort &&
+        this.activeOwnedRoute.mountPath === targetMountPath
+      ) {
+        const stillActive = await this.remoteProvider.verifyOwnedRouteActive(this.activeOwnedRoute, activationSignal);
+        if (activationSignal.aborted) return;
+        if (stillActive.active) {
+          if (options?.confirmPublicExposure === true && !initialCfg.remoteUserAcknowledged) {
+            this.cachedConfig = this.connectRepo.updateHostConfig({ remoteUserAcknowledged: true });
+          }
+          this.remoteReadinessStage = 'application_endpoint_verified';
+          this.remoteLastError = null;
+          this.emitSnapshot();
+          return;
+        }
+      }
+
+      if (options?.confirmPublicExposure === true || isAllowedFunnelPublicPort(options?.preferredPublicPort)) {
         this.cachedConfig = this.connectRepo.updateHostConfig({
-          ...(options?.confirmPublicExposure ? { remoteUserAcknowledged: true } : {}),
+          ...(options?.confirmPublicExposure === true ? { remoteUserAcknowledged: true } : {}),
           ...(isAllowedFunnelPublicPort(options?.preferredPublicPort)
             ? { remotePublicPort: options!.preferredPublicPort }
             : {}),
@@ -889,6 +1140,7 @@ export class ConnectHostService {
       this.securityGateIssues = gate.issues;
       if (!gate.passed) {
         this.remoteState = 'SECURITY_BLOCKED';
+        this.remoteReadinessStage = 'failed';
         this.remoteLastError = gate.issues[0] ?? 'Chưa đạt điều kiện kiểm tra bảo mật trước khi mở kết nối công khai.';
         this.authService.recordSecurityEvent({
           category: 'remote_route_blocked',
@@ -901,48 +1153,150 @@ export class ConnectHostService {
 
       this.remoteState = 'CHECKING_PROVIDER';
       this.remoteLastError = null;
+      this.remoteLastProbeFailureKind = 'none';
       this.emitSnapshot();
 
-      const preferredPort = cfg.remotePublicPort ?? 443;
-      const mountPath =
-        normalizeRemoteMountPath(cfg.remoteMountPath) ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
-      const providerCheck = await this.remoteProvider.detectStatus({
-        preferredPort,
-        mountPath,
-        ownedLocalTarget: this.activeOwnedRoute?.localTarget ?? null,
-      });
-      this.lastProviderStatus = providerCheck;
-
-      if (providerCheck.detectionStatus !== 'ready') {
-        switch (providerCheck.detectionStatus) {
-          case 'not_installed':
-            this.remoteState = 'PROVIDER_NOT_INSTALLED';
-            break;
-          case 'login_required':
-            this.remoteState = 'LOGIN_REQUIRED';
-            break;
-          case 'service_unavailable':
-            this.remoteState = 'ERROR';
-            break;
-          default:
-            this.remoteState = 'CONFIGURATION_REQUIRED';
-            break;
-        }
-        this.remoteLastError = providerCheck.message;
-        this.emitSnapshot();
-        return;
-      }
-
+      let pendingOwnedRoute: RemoteOwnedRouteRecord | null = null;
       try {
+        const preferredPort = cfg.remotePublicPort ?? 443;
+        const mountPath =
+          normalizeRemoteMountPath(cfg.remoteMountPath) ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
+
+        // Reconcile any persisted stale route from an earlier unconfirmed cleanup BEFORE opening a replacement port,
+        // so we never lose the sole recovery record for a prior public mapping!
+        if (!this.activeOwnedRoute) {
+          const persistedStaleRoute = this.connectRepo.getOwnedRemoteRoute();
+          if (persistedStaleRoute) {
+            const staleCleanup = await this.remoteProvider
+              .reconcileStaleOwnedRoute(persistedStaleRoute, activationSignal)
+              .catch(() => ({
+                ok: false,
+                staleRouteWarning:
+                  'Chưa thể xác nhận gỡ tuyến Funnel cũ từ lần lỗi trước; tạm chặn kích hoạt cổng mới để tránh bỏ sót cổng công khai.',
+              }));
+            if (staleCleanup.ok) {
+              this.connectRepo.setOwnedRemoteRoute(null);
+              this.staleRouteWarning = null;
+            } else {
+              this.staleRouteWarning = staleCleanup.staleRouteWarning;
+              this.remoteState = 'ERROR';
+              this.remoteReadinessStage = 'failed';
+              this.remoteLastError =
+                staleCleanup.staleRouteWarning ??
+                'Chưa thể xác nhận gỡ tuyến Tailscale Funnel cũ; tạm hoãn kích hoạt tuyến mới để bảo đảm an toàn.';
+              this.recordError('REMOTE_STALE_ROUTE_UNCONFIRMED', this.remoteLastError);
+              this.emitSnapshot();
+              return;
+            }
+          }
+        }
+
+        if (activationSignal.aborted) {
+          this.remoteState = 'DISABLED';
+          this.remoteReadinessStage = 'disabled';
+          this.emitSnapshot();
+          return;
+        }
+
+        const ownedLocalTarget =
+          this.activeOwnedRoute?.localTarget ?? this.connectRepo.getOwnedRemoteRoute()?.localTarget ?? null;
+        const providerCheck = await this.remoteProvider.detectStatus({
+          preferredPort,
+          mountPath,
+          ownedLocalTarget,
+          signal: activationSignal,
+        });
+        if (activationSignal.aborted) return;
+        this.lastProviderStatus = providerCheck;
+
+        if (providerCheck.detectionStatus !== 'ready') {
+          switch (providerCheck.detectionStatus) {
+            case 'not_installed':
+              this.remoteState = 'PROVIDER_NOT_INSTALLED';
+              break;
+            case 'login_required':
+              this.remoteState = 'LOGIN_REQUIRED';
+              break;
+            case 'service_unavailable':
+              this.remoteState = 'ERROR';
+              break;
+            default:
+              this.remoteState = 'CONFIGURATION_REQUIRED';
+              break;
+          }
+          this.remoteReadinessStage = 'failed';
+          this.remoteLastError = providerCheck.message;
+          this.emitSnapshot();
+          return;
+        }
+
+        this.remoteReadinessStage = 'provider_configured';
+        const prevOrigin = this.activeRemoteDescriptor?.publicOrigin ?? null;
+
+        if (this.activeOwnedRoute !== null || this.remoteGateway.isRunning()) {
+          await this.shutdownRemoteAccessInternal('config_restart');
+          if (activationSignal.aborted) return;
+          // If shutting down the previous active route left an unconfirmed stale route on another port, abort before replacing it!
+          const lingeringAfterRestart = this.connectRepo.getOwnedRemoteRoute();
+          if (lingeringAfterRestart) {
+            this.remoteState = 'ERROR';
+            this.remoteReadinessStage = 'failed';
+            this.remoteLastError =
+              this.staleRouteWarning ??
+              'Chưa thể xác nhận gỡ tuyến Funnel cũ trước khi đổi cổng; đã tạm dừng kích hoạt an toàn.';
+            this.recordError('REMOTE_RESTART_CLEANUP_UNCONFIRMED', this.remoteLastError);
+            this.emitSnapshot();
+            return;
+          }
+        }
+
+        // Clear any previous active route/descriptor state before binding a fresh Gateway port
+        this.activeOwnedRoute = null;
+        this.activeRemoteDescriptor = null;
+
         this.remoteState = 'STARTING_GATEWAY';
         this.emitSnapshot();
 
         const gw = await this.remoteGateway.start({
           port: 0,
           mountPath,
+          upstreamMountBehavior: this.remoteProvider.upstreamMountBehavior ?? 'strip-prefix',
           onAllowlistedRequest: (ctx) => this.handleRemoteGatewayRequest(ctx),
         });
         this.startRemoteStreamSweepTimer();
+
+        const id = this.activeIdentity!;
+        const localProbe = await this.probeLoopbackGatewayCapabilities({
+          port: gw.port,
+          expectedApiPrefix: gw.expectedApiPrefix,
+          expectedHostId: id.hostId,
+          expectedFingerprintSha256: id.fingerprintSha256,
+          signal: activationSignal,
+        });
+        if (activationSignal.aborted) {
+          await this.remoteGateway.stop().catch(() => {});
+          this.syncStreamSweepTimer();
+          return;
+        }
+        if (!localProbe.ok) {
+          await this.remoteGateway.stop().catch(() => {});
+          this.syncStreamSweepTimer();
+          this.remoteState = 'ERROR';
+          this.remoteReadinessStage = 'failed';
+          this.remoteLastProbeFailureKind = 'http_routing';
+          this.remoteLastShutdownReason = 'activation_verification_failed';
+          this.remoteLastShutdownAt = new Date().toISOString();
+          this.remoteLastError = localProbe.message;
+          this.recordError(localProbe.code, localProbe.message);
+          this.authService.recordSecurityEvent({
+            category: 'remote_route_blocked',
+            outcome: 'blocked',
+            detail: `[reason=activation_verification_failed] ${localProbe.message}`,
+          });
+          this.emitSnapshot();
+          return;
+        }
+        this.remoteReadinessStage = 'gateway_listening';
 
         this.remoteState = 'STARTING_TUNNEL';
         this.emitSnapshot();
@@ -951,59 +1305,169 @@ export class ConnectHostService {
           localGatewayPort: gw.port,
           preferredPublicPort: preferredPort,
           mountPath: gw.mountPath,
+          signal: activationSignal,
+          cleanupSignal: this.remoteCleanupAbort.signal,
+          persistCandidate: (route) => {
+            this.connectRepo.setOwnedRemoteRoute(route);
+            pendingOwnedRoute = route;
+          },
         });
 
         if (!activated.ok) {
           this.lastProviderStatus = activated.providerStatus;
-          await this.remoteGateway.stop();
-          this.stopRemoteStreamSweepTimer();
+          await this.remoteGateway.stop().catch(() => {});
+          this.syncStreamSweepTimer();
+          if (activated.unconfirmedOwnedRoute) {
+            this.staleRouteWarning =
+              activated.staleRouteWarning ??
+              'Chưa thể xác nhận đã dọn sạch tuyến Tailscale Funnel sau khi kích hoạt thất bại.';
+          } else if (pendingOwnedRoute && activated.unconfirmedOwnedRoute === null) {
+            this.connectRepo.setOwnedRemoteRoute(null);
+            this.staleRouteWarning = null;
+          }
           this.remoteState =
             activated.code === 'ROUTE_CONFLICT' ? 'CONFIGURATION_REQUIRED' : 'ERROR';
+          this.remoteReadinessStage = 'failed';
+          this.remoteLastShutdownReason = 'activation_verification_failed';
+          this.remoteLastShutdownAt = new Date().toISOString();
           this.remoteLastError = activated.message;
           this.emitSnapshot();
           return;
         }
 
+        pendingOwnedRoute = activated.ownedRoute;
+        this.remoteReadinessStage = 'funnel_route_configured';
+
         this.remoteState = 'VERIFYING_ENDPOINT';
         this.emitSnapshot();
 
-        const prevOrigin = this.activeRemoteDescriptor?.publicOrigin ?? null;
+        if (
+          this.remoteProvider.requiresPublicReadinessProbe &&
+          typeof this.remoteProvider.verifyPublicEndpointReadiness === 'function'
+        ) {
+          const publicProbe = await this.remoteProvider.verifyPublicEndpointReadiness({
+            ownedRoute: pendingOwnedRoute,
+            expectedHostId: id.hostId,
+            expectedFingerprintSha256: id.fingerprintSha256,
+            signal: activationSignal,
+          });
+          if (!publicProbe.ok) {
+            await this.remoteGateway.stop().catch(() => {});
+            this.syncStreamSweepTimer();
+            const deact = await this.remoteProvider.deactivateOwnedRoute(pendingOwnedRoute, this.remoteCleanupAbort.signal).catch(() => ({
+              ok: false,
+              staleRouteWarning:
+                'Gateway cục bộ đã đóng an toàn sau khi xác minh endpoint thất bại, nhưng gỡ tuyến Tailscale Funnel gặp lỗi.',
+            }));
+            if (deact.ok) {
+              this.connectRepo.setOwnedRemoteRoute(null);
+              this.staleRouteWarning = null;
+            } else {
+              this.staleRouteWarning = deact.staleRouteWarning;
+            }
+            pendingOwnedRoute = null;
+            if (publicProbe.code === 'ABORTED' && activationSignal.aborted) {
+              this.remoteState = 'DISABLED';
+              this.remoteReadinessStage = 'disabled';
+              this.emitSnapshot();
+              return;
+            }
+            this.remoteState = 'ERROR';
+            this.remoteReadinessStage = 'failed';
+            this.remoteLastProbeFailureKind = publicProbe.failureKind;
+            this.remoteLastShutdownReason = 'activation_verification_failed';
+            this.remoteLastShutdownAt = new Date().toISOString();
+            this.remoteLastError = publicProbe.message;
+            this.recordError(publicProbe.code, publicProbe.message);
+            this.authService.recordSecurityEvent({
+              category:
+                publicProbe.failureKind === 'identity_mismatch'
+                  ? 'identity_mismatch'
+                  : 'remote_route_blocked',
+              outcome: 'blocked',
+              detail: `[reason=activation_verification_failed, kind=${publicProbe.failureKind}] ${publicProbe.message}`,
+            });
+            this.emitSnapshot();
+            return;
+          }
+        }
+
+        if (activationSignal.aborted) {
+          await this.remoteGateway.stop().catch(() => {});
+          this.syncStreamSweepTimer();
+          const deact = await this.remoteProvider.deactivateOwnedRoute(pendingOwnedRoute, this.remoteCleanupAbort.signal).catch(() => ({
+            ok: false,
+            staleRouteWarning:
+              'Gateway cục bộ đã đóng an toàn khi hủy kích hoạt, nhưng chưa thể xác nhận gỡ tuyến Funnel.',
+          }));
+          if (deact.ok) {
+            this.connectRepo.setOwnedRemoteRoute(null);
+            this.staleRouteWarning = null;
+          } else {
+            this.staleRouteWarning = deact.staleRouteWarning;
+          }
+          pendingOwnedRoute = null;
+          this.remoteState = 'DISABLED';
+          this.remoteReadinessStage = 'disabled';
+          this.emitSnapshot();
+          return;
+        }
+
         let endpointGen = cfg.remoteEndpointGeneration ?? 1;
-        if (prevOrigin && prevOrigin !== activated.ownedRoute.publicOrigin) {
+        if (prevOrigin && prevOrigin !== pendingOwnedRoute.publicOrigin) {
           endpointGen = this.connectRepo.bumpRemoteEndpointGeneration();
           this.cachedConfig = null;
         }
 
-        const id = this.activeIdentity!;
         const descriptor = signRemoteEndpointDescriptor({
           hostId: id.hostId,
           hostDisplayName: cfg.displayName,
           providerId: 'tailscale-funnel',
-          publicOrigin: activated.ownedRoute.publicOrigin,
-          mountPath: activated.ownedRoute.mountPath,
+          publicOrigin: pendingOwnedRoute.publicOrigin,
+          mountPath: pendingOwnedRoute.mountPath,
           endpointGeneration: endpointGen,
           certificatePem: id.certificatePem,
           privateKeyPem: id.privateKeyPem,
           hostFingerprintSha256: id.fingerprintSha256,
         });
 
-        this.activeOwnedRoute = activated.ownedRoute;
+        this.activeOwnedRoute = pendingOwnedRoute;
         this.activeRemoteDescriptor = descriptor;
         this.staleRouteWarning = null;
-        this.connectRepo.setOwnedRemoteRoute(activated.ownedRoute);
+        this.remoteReadinessStage = 'application_endpoint_verified';
+        this.remoteLastProbeFailureKind = 'none';
         this.remoteState = 'READY';
         this.remoteLastError = null;
         this.authService.recordSecurityEvent({
           category: 'remote_access_enabled',
           outcome: 'success',
-          detail: `Đã bật Remote HTTPS qua Tailscale Funnel (${activated.publicEndpointUrl}).`,
+          detail: `Đã bật và xác minh ứng dụng Remote HTTPS qua Tailscale Funnel (${activated.publicEndpointUrl}).`,
         });
         this.emitSnapshot();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         await this.remoteGateway.stop().catch(() => {});
-        this.stopRemoteStreamSweepTimer();
+        this.syncStreamSweepTimer();
+        const routeToCleanup = pendingOwnedRoute ?? this.activeOwnedRoute;
+        this.activeOwnedRoute = null;
+        this.activeRemoteDescriptor = null;
+        if (routeToCleanup) {
+          const deact = await this.remoteProvider.deactivateOwnedRoute(routeToCleanup, this.remoteCleanupAbort.signal).catch(() => ({
+            ok: false,
+            staleRouteWarning:
+              'Gateway cục bộ đã đóng an toàn sau lỗi kích hoạt, nhưng gỡ tuyến Tailscale Funnel gặp lỗi.',
+          }));
+          if (deact.ok) {
+            this.connectRepo.setOwnedRemoteRoute(null);
+            this.staleRouteWarning = null;
+          } else {
+            this.staleRouteWarning = deact.staleRouteWarning;
+          }
+        }
         this.remoteState = 'ERROR';
+        this.remoteReadinessStage = 'failed';
+        this.remoteLastShutdownReason = 'activation_verification_failed';
+        this.remoteLastShutdownAt = new Date().toISOString();
         this.remoteLastError = msg;
         this.recordError('REMOTE_ENABLE_FAILED', msg);
         this.emitSnapshot();
@@ -1013,8 +1477,10 @@ export class ConnectHostService {
   }
 
   async disableRemoteAccess(): Promise<HostSnapshot> {
+    this.cancelPendingRemoteWork();
     await this.enqueueTransition(async () => {
-      await this.shutdownRemoteAccessInternal();
+      if (this.disposal) return;
+      await this.shutdownRemoteAccessInternal('user_action');
       this.emitSnapshot();
     });
     return this.getSnapshot();
@@ -1084,38 +1550,42 @@ export class ConnectHostService {
     if (!persisted) {
       return;
     }
-    const res = await this.remoteProvider.reconcileStaleOwnedRoute(persisted).catch(() => ({
+    const res = await this.remoteProvider.reconcileStaleOwnedRoute(persisted, this.remoteCleanupAbort.signal).catch(() => ({
       ok: false,
       staleRouteWarning: 'Không thể kiểm tra tuyến Funnel cũ từ phiên trước.',
     }));
     if (res.ok) {
       this.connectRepo.setOwnedRemoteRoute(null);
       this.staleRouteWarning = null;
+      this.remoteLastShutdownReason = 'stale_route_cleanup';
+      this.remoteLastShutdownAt = new Date().toISOString();
     } else {
       this.staleRouteWarning = res.staleRouteWarning;
     }
   }
 
-  private async shutdownRemoteAccessInternal(): Promise<void> {
+  private async shutdownRemoteAccessInternal(
+    reason: RemoteShutdownReason = 'user_action',
+  ): Promise<void> {
+    const owned = this.activeOwnedRoute ?? this.connectRepo.getOwnedRemoteRoute();
     const wasActive =
       this.remoteState !== 'DISABLED' ||
       this.remoteGateway.isRunning() ||
-      this.activeOwnedRoute !== null;
+      owned !== null;
     if (!wasActive) {
       return;
     }
     this.remoteState = 'STOPPING';
-    this.stopRemoteStreamSweepTimer();
     // 1. Terminate active Remote streams ONLY (preserving LAN Direct playback!) and close Gateway immediately
-    this.budget.abortAllRemoteStreams('Remote Access disabled');
+    this.budget.abortAllRemoteStreams(`Remote Access disabled (${reason})`);
+    this.syncStreamSweepTimer();
     await this.remoteGateway.stop().catch(() => {});
 
-    const owned = this.activeOwnedRoute ?? this.connectRepo.getOwnedRemoteRoute();
     this.activeOwnedRoute = null;
     this.activeRemoteDescriptor = null;
 
     if (owned) {
-      const deact = await this.remoteProvider.deactivateOwnedRoute(owned).catch(() => ({
+      const deact = await this.remoteProvider.deactivateOwnedRoute(owned, this.remoteCleanupAbort.signal).catch(() => ({
         ok: false,
         staleRouteWarning:
           'Gateway cục bộ đã đóng an toàn, nhưng gỡ cấu hình Tailscale Funnel gặp lỗi.',
@@ -1129,18 +1599,22 @@ export class ConnectHostService {
     }
 
     this.remoteState = 'DISABLED';
+    this.remoteReadinessStage = 'disabled';
     this.remoteLastError = null;
+    this.remoteLastProbeFailureKind = 'none';
+    this.remoteLastShutdownReason = reason;
+    this.remoteLastShutdownAt = new Date().toISOString();
     this.authService.recordSecurityEvent({
       category: 'remote_access_disabled',
       outcome: 'success',
-      detail: 'Đã tắt Remote HTTPS và đóng cổng Loopback Remote Gateway (LAN Direct giữ nguyên).',
+      detail: `[reason=${reason}] Đã tắt Remote HTTPS và đóng cổng Loopback Remote Gateway (LAN Direct giữ nguyên).`,
     });
   }
 
   async rotateIdentity(): Promise<HostSnapshot> {
     const wasRunning = this.state === 'STANDBY' || this.state === 'ACTIVE';
     if (wasRunning) {
-      await this.stop();
+      await this.stop('identity_rotation');
     }
     const cfg = this.connectRepo.getHostConfig();
     this.activeIdentity = await this.identityService.rotateIdentity(cfg.displayName);
@@ -1164,7 +1638,7 @@ export class ConnectHostService {
   }
 
   private async cleanupAfterFailure(): Promise<void> {
-    await this.shutdownRemoteAccessInternal().catch(() => {});
+    await this.shutdownRemoteAccessInternal('startup_failure').catch(() => {});
     this.budget.markHostStopped();
     this.authService.clearVolatileState();
     await this.discovery.stopAdvertising().catch(() => {});
@@ -1511,24 +1985,21 @@ export class ConnectHostService {
 
   private async handleRemoteGatewayRequest(ctx: RemoteGatewayRequestContext): Promise<void> {
     const { req, res, subPath, url } = ctx;
+    const hostRunning = this.state === 'STANDBY' || this.state === 'ACTIVE';
+
+    // 1. Minimal unauthenticated capability & readiness negotiation (zero library/device/user host leaks).
+    // Allowed during STARTING_GATEWAY / VERIFYING_ENDPOINT / READY so application-level readiness probes
+    // can confirm routing and Host identity BEFORE signed descriptors or Bearer endpoints are exposed.
     if (
-      (this.state !== 'STANDBY' && this.state !== 'ACTIVE') ||
-      this.remoteState !== 'READY' ||
-      !this.activeIdentity ||
-      !this.activeRemoteDescriptor
+      hostRunning &&
+      (this.remoteState === 'READY' ||
+        this.remoteState === 'STARTING_GATEWAY' ||
+        this.remoteState === 'VERIFYING_ENDPOINT') &&
+      this.activeIdentity &&
+      req.method === 'GET' &&
+      subPath === '/capabilities'
     ) {
-      sendJson(res, 503, {
-        code: 'REMOTE_ACCESS_UNAVAILABLE',
-        message: 'Remote Access is disabled or unavailable on this Host.',
-      });
-      return;
-    }
-
-    const id = this.activeIdentity;
-    const desc = this.activeRemoteDescriptor;
-
-    // 1. Minimal unauthenticated capability negotiation (zero library/device/user host leaks)
-    if (req.method === 'GET' && subPath === '/capabilities') {
+      const id = this.activeIdentity;
       const capSlot = this.budget.tryEnterHttpRequest('__remote_public__', 'default');
       if (!capSlot.ok) {
         sendJson(res, 429, { code: 'RATE_LIMITED', message: capSlot.reason });
@@ -1555,6 +2026,22 @@ export class ConnectHostService {
       }
       return;
     }
+
+    if (
+      !hostRunning ||
+      this.remoteState !== 'READY' ||
+      !this.activeIdentity ||
+      !this.activeRemoteDescriptor
+    ) {
+      sendJson(res, 503, {
+        code: 'REMOTE_ACCESS_UNAVAILABLE',
+        message: 'Remote Access is disabled or unavailable on this Host.',
+      });
+      return;
+    }
+
+    const id = this.activeIdentity;
+    const desc = this.activeRemoteDescriptor;
 
     // 2. Cryptographic Host Identity Proof challenge-response (domain-separated, bounded)
     if (req.method === 'POST' && subPath === '/remote/verify-host') {

@@ -1113,7 +1113,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       const preferredPublicPort =
         rawPort === 443 || rawPort === 8443 || rawPort === 10000 ? rawPort : undefined;
       return connectHostService.enableRemoteAccess({
-        confirmPublicExposure: Boolean(obj.confirmPublicExposure),
+        confirmPublicExposure: obj.confirmPublicExposure === true,
         preferredPublicPort,
       });
     });

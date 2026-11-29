@@ -2,10 +2,10 @@
 
 > **Mục đích**: Giúp một AI Coding Agent hoàn toàn mới (chưa có ngữ cảnh) hiểu **dự án là gì, đã đi qua những giai đoạn nào, kiến trúc chạy ra sao, luật bất biến là gì, đang dừng ở đâu và phải làm gì tiếp** — mà không cần đọc lại hàng chục báo cáo lịch sử.
 >
-> - **Ngày soạn**: 2026-11-29
-> - **Checkpoint bàn giao**: `PHASE-6.5-RESOURCE-POWER-MANAGEMENT-RC9-20261128`
-> - **Phiên bản**: `1.0.0-rc.9` (`package.json`) · Nhánh Git: `feature/phase-6.5-resource-power-management` (nhánh nền: `main`)
-> - **Trạng thái**: `RELEASE CANDIDATE — AUTOMATED VERIFIED (232/232) · PACKAGED RC.9 VERIFIED · PHYSICAL COMBINED UAT (6.3–6.5) PENDING`
+> - **Ngày cập nhật**: 2026-11-30
+> - **Checkpoint bàn giao**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
+> - **Phiên bản**: `1.0.0-rc.9` (`package.json`) · Bản ứng viên ổn định: `release/v1.0.0-rc.9-uat-fix/` · Nhánh Git: `feature/phase-6.5-resource-power-management` (nhánh nền: `main`)
+> - **Trạng thái**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED (USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS · AUTOMATED: 237/237 PASS · BENCHMARK: 25/25 PASS) · PHASE 6.6 PLAN READY (AWAITING USER APPROVAL)`
 >
 > ⚠️ **Tài liệu này là ảnh chụp tại thời điểm soạn.** Trạng thái sống luôn nằm ở [`.ai-context/CURRENT_STATE.md`](./.ai-context/CURRENT_STATE.md) và [`.ai-context/NEXT_TASK.md`](./.ai-context/NEXT_TASK.md). Nếu mâu thuẫn: **Source code > `.ai-context/*` > tài liệu này**.
 
@@ -41,10 +41,11 @@
 - **DoReMi** = trình phát nhạc lossless **cá nhân, offline, Windows** (Electron + React + TypeScript + SQLite). Tác giả: `kamisamao`. Ngôn ngữ UI & tài liệu: **tiếng Việt**.
 - **Music Player First**: phát nhạc ổn định (P0) > chất lượng âm thanh (P1) > UI cá nhân hóa (P2) > Library (P3) > nguồn nhạc/Server (P4) > Codec infra (P5) > Audio tools (P6).
 - Đã hoàn thành: Core player, Library SQLite, UI Editorial/Focus Vinyl, Codec Engine cô lập, bản Personal RC, và **DoReMi Connect** (máy Host chia sẻ thư viện cho Client qua LAN TLS-pinned hoặc Internet qua Tailscale Funnel), kèm Smart Connection, quản lý tài nguyên & nguồn điện.
-- **Đang dừng ở**: Phase 6.5 xong (`rc.9`). **Việc kế tiếp**: *Đợt rà soát ổn định hợp nhất Phase 6.3+6.4+6.5* (chủ yếu UAT vật lý do người dùng thực hiện). **Không tự chuyển sang Phase 6.6** khi chưa có xác nhận của người dùng.
+- **Đang dừng ở**: Hoàn tất nghiệm thu mục tiêu cốt lõi **Phase 6.1–6.5** (`5 of 8 core phase milestones`, `USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên 2 máy Windows với bản `release/v1.0.0-rc.9-uat-fix/`). **Việc kế tiếp**: **Phase 6.6 — Intelligent Playback Buffering** (`PLANNING / AWAITING_USER_APPROVAL` tại [`docs/phase-6/PHASE_6.6_PLAN.md`](./docs/phase-6/PHASE_6.6_PLAN.md) — **KHÔNG triển khai code trước khi người dùng phê duyệt**).
 - **5 mục UI-BACKLOG-01..05** dành cho Phase 7 — **không được tự ý sửa sớm**.
-- Trước mỗi tác vụ: đọc `AGENTS.md` → `.ai-context/CURRENT_STATE.md` → `.ai-context/NEXT_TASK.md`. Sau tác vụ: cập nhật `.ai-context/*` bị ảnh hưởng. **Không** `git reset --hard` / `git clean`.
-- Test chuẩn: `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:electron` (232/232 phải PASS). Trên Windows dùng `npm.cmd` (PowerShell).
+- **Phối hợp đa-AI**: Antigravity là **Single Writer** cho mã nguồn và `.ai-context/*`; OpenAI Codex CLI chạy kiểm toán độc lập `read-only` qua `scripts/codex/run-codex-review.ps1` (theo `AGENTS.md` §7).
+- Trước mỗi tác vụ: đọc `AGENTS.md` → `.ai-context/CURRENT_STATE.md` → `.ai-context/NEXT_TASK.md` (và `.ai-context/ROADMAP.md` khi lập kế hoạch). Sau tác vụ: cập nhật `.ai-context/*` bị ảnh hưởng. **Không** `git reset --hard` / `git clean`.
+- Test chuẩn: `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:electron` (`237/237` trên 56 tệp test). Trên Windows dùng `npm.cmd` (PowerShell).
 
 ---
 
@@ -117,10 +118,11 @@ Secret, token, đường dẫn cá nhân, dữ liệu nhạc thật. (Lưu ý: r
 | `ARCHITECTURE_MAP.md` | Phân loại `RUNTIME_ACTIVE` / `RUNTIME_OPT_IN` / `ISOLATED` / `PLANNED` | Khi sửa kiến trúc |
 | `FEATURE_STATUS.md` | Bảng trạng thái từng tính năng (Backend/Runtime/UI/Test/UAT) | Khi đụng tính năng |
 | `KNOWN_ISSUES.md` | Lỗi mở + lỗi đã sửa (cấm regression) | Khi debug |
-| `DECISIONS.md` | ADR-001..048 | Khi đổi thiết kế |
-| `TEST_MATRIX.md` | Nhóm test, lệnh, kết quả | Trước khi chạy test |
-| `PROJECT_CONTEXT.md` | Tổng quan & roadmap (⚠️ **lỗi thời**, dừng ở Phase 4) | Tham khảo |
-| `CHANGELOG.md` (.ai-context) | Lịch sử phase (⚠️ dừng ở Phase 5.2) | Tham khảo — dùng `CHANGELOG.md` root thay thế |
+| `DECISIONS.md` | ADR-001..050 | Khi đổi thiết kế |
+| `TEST_MATRIX.md` | Nhóm test, lệnh, nguồn bằng chứng & độ tươi | Trước khi chạy test |
+| `ROADMAP.md` | Lộ trình tổng thể sản phẩm & 8 giai đoạn Phase 6 (`6.1..6.8`) | Khi lập kế hoạch / chuyển phase |
+| `PROJECT_CONTEXT.md` | Tổng quan ngắn gọn cho AI onboarding chọn lọc | Khi mới tiếp nhận dự án |
+| `CHANGELOG.md` (.ai-context) | Lịch sử phase cũ (⚠️ dừng ở Phase 5.2) | Tham khảo — dùng `CHANGELOG.md` root thay thế |
 
 Mỗi file có header chuẩn: `Last Updated`, `Last Verified Checkpoint`, `Verification Scope`, `Source References`, `Verification Status` — **giữ định dạng này khi cập nhật**.
 
@@ -171,7 +173,7 @@ Chỉ cập nhật file `.ai-context/*` thực sự thay đổi; không nhân b�
 | `npm.cmd run lint` | `tsc --noEmit` — phải **0 lỗi** |
 | `npm.cmd run build` | `electron-vite build` + `scripts/verify-build.mjs` → `out/main`, `out/preload/index.cjs`, `out/renderer` |
 | `npm.cmd run test` | Test bằng Node (có guard chống chạy nhầm Node ABI) |
-| `npm.cmd run test:electron` | **Bộ test chuẩn**: 55 tệp chạy trong Electron-as-Node (cần FFmpeg trên PATH + Foobar2000 encoders cho test codec thật; thường phải chạy **ngoài sandbox**) |
+| `npm.cmd run test:electron` | **Bộ test chuẩn**: 56 tệp chạy trong Electron-as-Node (cần FFmpeg trên PATH + Foobar2000 encoders cho test codec thật; thường phải chạy **ngoài sandbox**) |
 | `npm.cmd run smoke:electron` | GUI smoke test |
 | `npm.cmd run codecs:verify` | Kiểm tra manifest & license codec bundled |
 | `npm.cmd run docs:sync [-- --check]` | Đồng bộ User Guide từ `src/shared/user-guide/*` sang `docs/USER_GUIDE.md` |
@@ -233,7 +235,7 @@ g:\Source code DoReMi\
 │       ├── types/                 # track, library, player, playlist, ipc, connect, codec-engine...
 │       ├── utils/                 # smart-shuffle, lyrics-parser, replaygain, codec-registry...
 │       └── user-guide/            # Nguồn nội dung User Guide (15 chương)
-├── tests/                         # 55 tệp *.test.ts (+ helpers/)
+├── tests/                         # 56 tệp *.test.ts (+ helpers/)
 ├── scripts/                       # build/test/benchmark/soak/verify
 ├── qa/                            # Launcher .cmd + logs benchmark/soak
 ├── resources/                     # Tài nguyên đóng gói (codecs manifest, icon...)
@@ -518,6 +520,8 @@ Lịch sử Git rất thưa (commit gộp lớn: `b5f3cb7` = rc.2, `bc8e4c3` = r
 | 046 (6.3) | `RemoteTransportProvider` thay thế được, Gateway `127.0.0.1`, challenge ECDSA P-256, token `r1.*` tách biệt, SQLite v10 |
 | 047 (6.4) | `SmartConnectionManager` cô lập, monitor tắt khi rảnh, mDNS chống spoof, handover 2 chiến lược |
 | 048 (6.5) | Keep-Alive pool cách ly + verify lại SPKI, throttle SQLite, buffer ALAC độc lập, `prevent-app-suspension`, resume fail-closed, **từ chối WoL công cộng** |
+| 049 (Workflow) | Phối hợp đa-AI thích ứng Antigravity (Single Writer) ↔ Codex CLI (`-s read-only --ephemeral`), dùng chung `.ai-context/*` |
+| 050 (6.5 UAT-fix) | `upstreamMountBehavior = 'strip-prefix'` cho Tailscale Funnel + kiểm tra raw pathname trước `new URL()`, tự kiểm tra sẵn sàng 2 tầng qua DNS công cộng (chặn MagicDNS CGNAT/ULA), `parseServeConfigPortsStrict`, `TextEncoder` UTF-8 trên sandboxed Renderer, khóa epoch/action trên `ConnectStore` & idempotent `READY` |
 
 Chi tiết: [`.ai-context/DECISIONS.md`](./.ai-context/DECISIONS.md). Muốn đi ngược một ADR → phải có yêu cầu người dùng + ghi ADR mới.
 
@@ -525,18 +529,16 @@ Chi tiết: [`.ai-context/DECISIONS.md`](./.ai-context/DECISIONS.md). Muốn đi
 
 ## 15. Kiểm thử, QA & phát hành
 
-### 15.1. Kết quả mới nhất (rc.9, Windows 11 x64)
+### 15.1. Kết quả mới nhất (`v1.0.0-rc.9` / `release/v1.0.0-rc.9-uat-fix/`, Windows 11 x64)
 | Nhóm | Kết quả |
 |---|---|
-| `audit --omit=dev` | 0 lỗ hổng / 53 prod deps |
-| `docs:sync --check`, `codecs:verify`, `lint`, `build` | PASS (0 lỗi TS; main 795.99 kB + codec lazy 122.05 kB; preload 19.66 kB; renderer 677.38 kB + ServerPage lazy 400.69 kB) |
-| `test:electron` (55 tệp) | **232 PASS / 0 FAIL / 0 SKIP** (~20 s) |
-| Power (22 kịch bản + probe `powerSaveBlocker` thật) | PASS |
-| Resource lifecycle | PASS (`openFileHandlesDelta = 0`, PCM SHA-256 khớp) |
-| Benchmark before/after 25 kịch bản | PASS |
-| Soak 118.93 s (pause 31.5 s) | 0 lỗi, `rssEnd = 94.64 MB` |
-| Packaged smoke + 2-boot functional (`win-unpacked/DoReMi.exe`) | PASS |
-| **UAT vật lý hợp nhất 6.3–6.5** | **PENDING** |
+| `audit --omit=dev` | `0` lỗ hổng / `53` prod deps (`PREVIOUSLY_VERIFIED`) |
+| `docs:sync --check`, `codecs:verify`, `lint`, `build` | PASS (`0` lỗi TS; `main 838.87 kB` + codec lazy `122.05 kB`; `preload 19.66 kB`; renderer `677.38 kB` + `ServerPage` lazy `403.02 kB`) |
+| `test:electron` (56 tệp, gồm `phase65-physical-uat-regressions.test.ts`) | **`237 PASS / 0 FAIL / 0 SKIP`** (`~20.1 s`, `PREVIOUSLY_VERIFIED` khớp snapshot cuối) |
+| Benchmark tài nguyên 25 kịch bản (`qa/logs/phase65-benchmark-after.json`) | **`25 / 25 PASS`** (`VERIFIED_CURRENT_TASK`: LAN TCP `-64.8%`, Remote TLS `-80.6%`, SQLite writes `-93.9%`, `arrayBuffersMb = 0`) |
+| Soak `118.93 s` (pause `31.5 s`) & probe `powerSaveBlocker` | PASS (`0` lỗi, `rssEnd = 94.64 MB`, `PREVIOUSLY_VERIFIED`) |
+| Packaged smoke + 2-boot functional (`release/v1.0.0-rc.9-uat-fix/win-unpacked/DoReMi.exe`) | PASS (gồm dán Pairing Payload `2048 B`/`2049 B` trên Renderer sandbox không có `Buffer`) |
+| **Physical UAT trên 2 máy Windows vật lý (`USER_CONFIRMED_PHYSICAL_UAT`)** | **`16 / 16 PASS`** (6.2 `2/2`, 6.3 `7/7` qua Hotspot 4G/5G tắt Tailscale trên Client, 6.4 `4/4` bàn giao hai chiều, 6.5 `3/3` giữ thức + Sleep/Resume + dọn Funnel) |
 
 ### 15.2. Danh mục test (`tests/`)
 Core: `audio-engine`, `audio-protocol`, `database`, `library-service`, `metadata-*`, `lyrics-service`, `artwork-service`, `flac-sanitizer`, `path-utils`, `user-data-path`, `vietnamese-search`, `diagnostics-unicode`.
@@ -555,16 +557,19 @@ Codec: `codec-analyzer`, `codec-conversion`, `codec-manager`, `codec-phase45-int
 
 ## 16. Vấn đề đã biết, giới hạn & cấm regression
 
-### 16.1. Đang mở
+### 16.1. Giới hạn & hạng mục đang hoãn
 | ID | Mô tả | Trạng thái |
 |---|---|---|
-| `STAB-P63-65-PHYSICAL-UAT` | Chưa UAT thực địa: Funnel Internet thật, chuyển Wi-Fi ↔ Hotspot 4G/5G, `powercfg /requests` (Admin) + Sleep/Resume vật lý, đo trên `i5-1035G1 / 8 GB`, soak 2h/8h | `PENDING_PHYSICAL_UAT` |
+| `EXT-P65-EXTENDED-CHECKS` | Các bài kiểm tra thủ công mở rộng ngoài 16 mục cốt lõi (negative security thủ công ngoài Internet, `powercfg /requests` Admin chi tiết, soak nhiều giờ ngoài Internet, các codec ngoài FLAC qua 4G/5G thật) | `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
+| `OBS-UAT-002` | Xung đột cổng `48620` (`EADDRINUSE`) khi chạy song song bản đóng gói `DoReMi.exe` và `npm run dev` | `ENVIRONMENT_ISSUE` (gợi ý UX ở 7.4) |
+| `OBS-UAT-004` | `HOST_IDENTITY_MISMATCH` sau khi chứng chỉ Host thay đổi (khắc phục bằng ghép nối lại có cấp quyền) | `EXPECTED_SECURITY_BEHAVIOR` |
 | `ISS-P65-PUBLIC-WOL` | Không đánh thức được máy đã Sleep từ Internet | By design |
 | `ISS-P63-RELAY-BANDWIDTH` | Funnel gói free giới hạn băng thông relay, tốn data di động | By design (cảnh báo User Guide ch.13; tối ưu ở 6.6) |
 | `OBS-51-01`, `ISS-OPEN-03/07`, `ISS-P61-FIREWALL-LAN` | Quan sát Library, codec manifest, preflight test, firewall Private Network cho mDNS | Mitigated |
 | `UI-BACKLOG-01..05` | Xem §17.3 | Deferred Phase 7 |
 
 ### 16.2. Đã sửa — **CẤM regression**
+- `BUG-UAT-006` (Tailscale Funnel `strip-prefix` 404 + raw pathname check) · `BUG-UAT-007` (Public-DNS readiness probe, `parseServeConfigPortsStrict`, strict route ownership) · `BUG-UAT-003` (`TextEncoder` UTF-8 trên sandboxed Renderer) · `BUG-UAT-001` (silent poll, `hostSnapshotEpoch`, action lock, idempotent `READY`, `RemoteShutdownReason`, awaited `before-quit`) · `UAT-005` (xác nhận đồng bộ Remote descriptor qua LAN).
 - `P65-TLS-SQLITE-CHURN` (agent:false + ghi SQLite mỗi Range) · `P65-AUTO-ENROLL-CACHE`.
 - `P64-MDNS-SPOOF-DOS` · `P64-MBB-STREAM-DRAIN`.
 - `P63-ROTATE-GRACE` · `BUG-P613-01` (search state) · `P0-612-*` (429 JSON poisoning, Remote ALAC, socket timeout khi pause).
@@ -576,18 +581,14 @@ Nguồn: [`.ai-context/KNOWN_ISSUES.md`](./.ai-context/KNOWN_ISSUES.md), [`docs/
 
 ## 17. Việc tiếp theo & lộ trình
 
-### 17.1. Ngay bây giờ: Combined Stabilization & Optimization Review (Phase 6.3 + 6.4 + 6.5)
-Chủ yếu người dùng chạy UAT trên `release/v1.0.0-rc.9/` theo [`docs/phase-6/PHASE_6.5_WINDOWS_UAT.md`](./docs/phase-6/PHASE_6.5_WINDOWS_UAT.md) (12 mục nhanh + 72 mục chi tiết nhóm A–G):
-1. `STAB-P63-01` — Remote HTTPS từ mạng ngoài qua Funnel thật.
-2. `STAB-P64-01` — Handover 2 máy Wi-Fi nhà ↔ Hotspot 4G/5G.
-3. `STAB-P65-01` — `powercfg /requests` (Admin CMD), tắt màn hình, Sleep/Resume vật lý.
-4. `STAB-P65-02` — Đo CPU/RAM trên laptop dòng U; soak dài `scripts/soak-phase65.ts --minutes 120`.
+### 17.1. Ngay bây giờ: Phase 6.6 — Intelligent Playback Buffering (`PLANNING / AWAITING_USER_APPROVAL`)
+- Toàn bộ mục tiêu cốt lõi **Phase 6.1–6.5** đã vượt Physical UAT trên 2 máy Windows (`16/16 PASS` trên `release/v1.0.0-rc.9-uat-fix/`).
+- Kế hoạch chính thức 24 mục cho **Phase 6.6 — Intelligent Playback Buffering** đã sẵn sàng tại [`docs/phase-6/PHASE_6.6_PLAN.md`](./docs/phase-6/PHASE_6.6_PLAN.md).
+- **Trạng thái hiện tại**: `IMPLEMENTATION_NOT_STARTED · AWAITING_USER_APPROVAL` — **KHÔNG bắt đầu sửa code Phase 6.6 cho tới khi người dùng phê duyệt rõ ràng**.
 
-**Vai trò AI trong đợt này**: hỗ trợ người dùng chạy UAT, phân tích log/kết quả họ gửi, sửa lỗi phát sinh (tối thiểu, có test hồi quy), cập nhật backlog ổn định. **Không** tự mở Phase 6.6.
-
-### 17.2. Lộ trình sau đó (cần người dùng xác nhận từng bước)
-- **Phase 6.6** — Intelligent Playback Buffering (đọc trước thông minh, giảm ảnh hưởng băng thông relay).
-- **Single-APK Android Client** (hợp đồng đã chuẩn bị trong 6.2/6.3: Client không cần Tailscale).
+### 17.2. Lộ trình sau đó (theo [`.ai-context/ROADMAP.md`](./.ai-context/ROADMAP.md) — cần chủ dự án xác nhận từng bước)
+- **Phase 6.6** — Intelligent Playback Buffering (đọc trước thích ứng, không chuyển mã, giảm ảnh hưởng băng thông relay).
+- **Phase 6.7 & 6.8** — `UNCONFIRMED` trong `ROADMAP.md` (chưa khôi phục tên gốc; giả thuyết định hướng: Single-APK Android Client & Cross-platform Integration/Stabilization — không tự triển khai khi chưa có xác nhận).
 - **Phase 07** — Advanced Listening Experience + **UI Fix phases 7.2 / 7.3 / 7.4**.
 - **Phase 08** — Comprehensive Optimization · **Phase 09** — Final Release (`v1.0.0` stable).
 
@@ -637,7 +638,7 @@ Cập nhật checkpoint vào `CURRENT_STATE.md` + `NEXT_TASK.md` (Last Updated, 
 
 ## 19. Bẫy thường gặp & độ lệch tài liệu
 
-1. **`.ai-context/PROJECT_CONTEXT.md` lỗi thời** (dừng ở Phase 4, version `0.1.0`, ghi "Codec chưa nối IPC"). Tin `CURRENT_STATE.md` + code. Nên cập nhật khi có dịp.
+1. **`.ai-context/PROJECT_CONTEXT.md` và `.ai-context/ROADMAP.md` đã được đồng bộ tinh gọn**: `ROADMAP.md` giữ lộ trình dài hạn (trong đó 6.7/6.8 đang `UNCONFIRMED`), còn trạng thái sống/số liệu test luôn xem ở `CURRENT_STATE.md` + `TEST_MATRIX.md`.
 2. **`.ai-context/CHANGELOG.md` dừng ở Phase 5.2** → dùng `CHANGELOG.md` root.
 3. **`PHASE_6_HANDOFF.md`** là tài liệu trước Phase 6 (nói "chưa có server/socket") — **đã lỗi thời về trạng thái**, chỉ còn giá trị về nguyên tắc ranh giới.
 4. **`DOREMI_CORE_PRINCIPLES.md` §9, §14** mô tả trạng thái cũ (Server "chưa triển khai", test 38/38, `database.test.ts` 4 vs 5). Nguyên tắc vẫn hiệu lực; trạng thái thì xem `.ai-context`.

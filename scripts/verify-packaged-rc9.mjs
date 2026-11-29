@@ -9,25 +9,24 @@ import { fileURLToPath } from 'node:url';
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(moduleDir, '..');
 
-const packagedExe = path.join(
-  projectRoot,
-  'release',
-  'v1.0.0-rc.9',
-  'win-unpacked',
-  'DoReMi.exe',
-);
-const asarPath = path.join(
-  projectRoot,
-  'release',
-  'v1.0.0-rc.9',
-  'win-unpacked',
-  'resources',
-  'app.asar',
-);
+const dirFlagIdx = process.argv.indexOf('--dir');
+const customRelDir =
+  dirFlagIdx >= 0 && process.argv[dirFlagIdx + 1]
+    ? process.argv[dirFlagIdx + 1]
+    : fs.existsSync(path.join(projectRoot, 'release', 'v1.0.0-rc.9-uat-fix', 'win-unpacked', 'DoReMi.exe'))
+      ? path.join('release', 'v1.0.0-rc.9-uat-fix')
+      : path.join('release', 'v1.0.0-rc.9');
+const releaseBaseDir = path.resolve(projectRoot, customRelDir);
+const verifyUatFix = process.argv.includes('--uat-fix') || releaseBaseDir.includes('v1.0.0-rc.9-uat-fix');
+const reportFlagIdx = process.argv.indexOf('--report');
+const reportOut = reportFlagIdx >= 0
+  ? path.resolve(projectRoot, process.argv[reportFlagIdx + 1])
+  : path.join(projectRoot, 'qa', 'logs', 'phase65-packaged-rc9-verification.json');
+
+const packagedExe = path.join(releaseBaseDir, 'win-unpacked', 'DoReMi.exe');
+const asarPath = path.join(releaseBaseDir, 'win-unpacked', 'resources', 'app.asar');
 const unpackedSqliteNode = path.join(
-  projectRoot,
-  'release',
-  'v1.0.0-rc.9',
+  releaseBaseDir,
   'win-unpacked',
   'resources',
   'app.asar.unpacked',
@@ -48,7 +47,7 @@ if (!useDevRuntime) {
   );
 
   const asarContent = fs.readFileSync(asarPath, 'latin1');
-  for (const requiredToken of [
+  const requiredTokens = [
     '"version": "1.0.0-rc.9"',
     'HostPowerManager',
     'destroyScopedAgents',
@@ -58,7 +57,16 @@ if (!useDevRuntime) {
     'connect:host-get-resource-breakdown',
     'keep-awake-streaming',
     'keep-awake-host-on',
-  ]) {
+  ];
+  if (verifyUatFix) {
+    requiredTokens.push(
+      'getUtf8ByteLength',
+      'verifyPublicEndpointReadiness',
+      'upstreamMountBehavior',
+      'remoteLastShutdownReason',
+    );
+  }
+  for (const requiredToken of requiredTokens) {
     assert.equal(
       asarContent.includes(requiredToken),
       true,
@@ -75,7 +83,9 @@ fs.mkdirSync(tmpMusicDir, { recursive: true });
 
 const ffmpeg =
   process.env.FFMPEG_PATH ||
-  'D:\\Dowload\\FFmpeg\\ffmpeg-2026-11-23-git-05c674c913-full_build\\bin\\ffmpeg.exe';
+  (process.env.DOREMI_REAL_FFMPEG_DIR
+    ? path.join(process.env.DOREMI_REAL_FFMPEG_DIR, 'ffmpeg.exe')
+    : 'ffmpeg');
 const sampleFlac = path.join(tmpMusicDir, 'Packaged-RC9-Verify.flac');
 const ffRes = spawnSync(
   ffmpeg,
@@ -99,8 +109,9 @@ const ffRes = spawnSync(
   { windowsHide: true, timeout: 20_000 },
 );
 if (ffRes.status !== 0 || !fs.existsSync(sampleFlac)) {
-  // Fallback deterministic FLAC fixture if ffmpeg path omitted
-  fs.writeFileSync(sampleFlac, Buffer.concat([Buffer.from('fLaC'), crypto.randomBytes(64 * 1024)]));
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  const detail = ffRes.error?.message ?? ffRes.stderr?.toString('utf8').trim();
+  throw new Error(`FFmpeg could not generate the FLAC smoke-test fixture: ${detail || ffRes.status}`);
 }
 
 try {
@@ -154,6 +165,11 @@ try {
   assert.equal(ext1.stoppedState, 'STOPPED');
   assert.equal(ext1.stoppedBlockerActive, false);
   assert.equal(ext1.stoppedActiveStreams, 0);
+  if (useDevRuntime || verifyUatFix) {
+    assert.equal(ext1.rendererHasGlobalBuffer, false);
+    assert.equal(ext1.pairingPreviewValid2048, true);
+    assert.equal(ext1.pairingPreviewRejected2049, true);
+  }
 
   // Boot 2: Restart packaged DoReMi.exe against same isolated userData to prove SQLite v10 + DPAPI auth + power policy persistence
   const boot2Json = path.join(tmpRoot, 'boot2.json');
@@ -187,14 +203,19 @@ try {
   assert.equal(ext2.persistedAuthorizedDevices, 1);
   assert.equal(ext2.persistedRememberedHosts, 1);
 
-  const reportOut = path.join(projectRoot, 'qa', 'logs', 'phase65-packaged-rc9-verification.json');
   fs.mkdirSync(path.dirname(reportOut), { recursive: true });
   fs.writeFileSync(
     reportOut,
     JSON.stringify(
       {
         verifiedAt: new Date().toISOString(),
-        packagedExecutable: 'release/v1.0.0-rc.9/win-unpacked/DoReMi.exe',
+        packagedExecutable: useDevRuntime
+          ? 'dev:electron'
+          : path.relative(projectRoot, packagedExe).replace(/\\/g, '/'),
+        ...(useDevRuntime ? {} : {
+          packagedExecutableSha256: crypto.createHash('sha256').update(fs.readFileSync(packagedExe)).digest('hex'),
+          appAsarSha256: crypto.createHash('sha256').update(fs.readFileSync(asarPath)).digest('hex'),
+        }),
         version: '1.0.0-rc.9',
         boot1Functional: ext1,
         boot2Persistence: ext2,

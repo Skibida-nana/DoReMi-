@@ -39,3 +39,13 @@ Chi tiết hiến pháp phát triển: [`DOREMI_CORE_PRINCIPLES.md`](./DOREMI_CO
 - **`UI-BACKLOG-04` (Target Phase 7.4 — Minimalist Server UI Redesign)**: Thiết kế lại giao diện Server theo hướng tối giản hơn, đưa các chi tiết kỹ thuật/bảo mật/mạng chuyên sâu vào mục Nâng cao (Advanced).
 - **`UI-BACKLOG-05` (Target Phase 7.3 — Lyrics Compatibility & Synchronization Investigation)**: Điều tra lỗi tương thích & đồng bộ lời bài hát thực tế (`Love Option` unsynced trên cả Host & Client so với `DNA` synced và `Love Option Instrumental`), giữ nguyên thứ tự ưu tiên Custom > External LRC > Embedded.
 - Chi tiết theo dõi toàn bộ backlog tại [`.ai-context/KNOWN_ISSUES.md`](./.ai-context/KNOWN_ISSUES.md) & [`.ai-context/NEXT_TASK.md`](./.ai-context/NEXT_TASK.md).
+
+## 7. Phối hợp đa-AI & Adaptive Orchestration (Antigravity ↔ Codex CLI)
+- **Dùng chung bộ nhớ (SSOT, không nhân bản)**: Cả hai AI cùng đọc `AGENTS.md` và `.ai-context/*`; **không** tạo bản sao tài liệu riêng cho từng AI. **Single-Writer**: khi Antigravity điều phối Codex, chỉ Antigravity ghi cập nhật `.ai-context/*` sau khi kiểm chứng (Codex chỉ đọc và đề xuất cập nhật); khi người dùng gọi Codex độc lập thì Codex cập nhật theo Bước 8.
+- **Adaptive Orchestration (không gọi 2 AI cho mọi tác vụ)**:
+  - **`Simple`** (sửa nhỏ 1 file ngoài Protected Areas, cập nhật tài liệu/log, tra cứu): **chỉ 1 AI**, `0` lần gọi Codex.
+  - **`Medium`** (logic 2–4 file, IPC, test hồi quy ngoài Protected Areas): chỉ gọi Codex `read-only` (tier `light`/`standard`) khi có rủi ro logic hoặc ca biên.
+  - **`Complex`** (Protected Areas, bảo mật/mạng/handover/power Connect, migration SQLite, refactor đa module): bắt buộc review chéo Codex `read-only` (tier `deep`).
+- **Tối ưu ngữ cảnh & Token**: Ưu tiên `.ai-context/*` (không quét toàn repo); khi review ưu tiên `git diff` + file liên quan trực tiếp; **không truyền toàn bộ lịch sử chat** giữa hai AI — chỉ truyền Compact Brief gồm: mục tiêu, ngữ cảnh cần thiết, danh sách file/diff, và kết quả mong muốn.
+- **Giới hạn vòng lặp & Dừng sớm**: Tối đa **2 vòng** review–sửa lỗi tự động; dừng ngay khi đạt tiêu chí nghiệm thu + test xanh. Nếu sau vòng 2 vẫn còn blocker thì dừng và báo người dùng quyết định.
+- **Rào chắn an toàn & Telemetry**: Gọi Codex qua [`scripts/codex/run-codex-review.ps1`](./scripts/codex/run-codex-review.ps1) ở chế độ **`-s read-only --ephemeral`**; **cấm** `--dangerously-bypass-approvals-and-sandbox`, **cấm** tự động `git commit`/`push`/`merge`, **cấm** truyền `.env`/secret/đường dẫn cá nhân. Mức sử dụng token thực tế (khi công cụ cung cấp) được ghi nhẹ tại `qa/logs/codex-usage.jsonl`.

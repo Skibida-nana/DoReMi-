@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "summary",
+    "protected_areas_touched",
+    "blockers",
+    "warnings",
+    "test_gaps",
+    "suggested_memory_updates"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "NEEDS_FIX", "BLOCKED"]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "protected_areas_touched": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "severity", "issue", "recommendation"],
+        "properties": {
+          "file": { "type": "string" },
+          "severity": {
+            "type": "string",
+            "enum": ["P0", "P1", "SECURITY", "REGRESSION", "DATA"]
+          },
+          "issue": { "type": "string" },
+          "recommendation": { "type": "string" }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "test_gaps": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "suggested_memory_updates": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

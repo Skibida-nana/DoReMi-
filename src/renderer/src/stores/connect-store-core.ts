@@ -39,6 +39,8 @@ export interface ConnectStoreState {
   probeResult: HostProbeResult | null;
   isProbing: boolean;
   isLoadingHost: boolean;
+  isMutatingRemoteAccess: boolean;
+  remoteAccessPendingAction: 'enabling' | 'disabling' | 'checking' | null;
   isLoadingClient: boolean;
   isLoadingRemoteLibrary: boolean;
   serverPageTab: ServerPageTab;
@@ -109,6 +111,8 @@ export class ConnectStore {
     probeResult: null,
     isProbing: false,
     isLoadingHost: false,
+    isMutatingRemoteAccess: false,
+    remoteAccessPendingAction: null,
     isLoadingClient: false,
     isLoadingRemoteLibrary: false,
     serverPageTab: 'overview',
@@ -142,6 +146,11 @@ export class ConnectStore {
   private outageAutoPausedTrackId: string | null = null;
   private activeHandoverTrackId: string | null = null;
   private handoverGraceUntilMs = 0;
+  private hostLoadingCount = 0;
+  private clientLoadingCount = 0;
+  private hostSnapshotEpoch = 0;
+  private clientSnapshotEpoch = 0;
+  private remoteAccessAction: 'enabling' | 'disabling' | 'checking' | null = null;
 
   constructor(deps: ConnectStoreDependencies) {
     this.getApi =
@@ -166,6 +175,36 @@ export class ConnectStore {
     this.state = { ...this.state, ...partial };
     for (const listener of this.listeners) {
       listener();
+    }
+  }
+
+  private beginHostLoading(clearError = true): void {
+    this.hostLoadingCount += 1;
+    this.setState({
+      isLoadingHost: true,
+      ...(clearError ? { actionError: null } : {}),
+    });
+  }
+
+  private endHostLoading(): void {
+    this.hostLoadingCount = Math.max(0, this.hostLoadingCount - 1);
+    if (this.hostLoadingCount === 0 && this.state.isLoadingHost) {
+      this.setState({ isLoadingHost: false });
+    }
+  }
+
+  private beginClientLoading(clearError = true): void {
+    this.clientLoadingCount += 1;
+    this.setState({
+      isLoadingClient: true,
+      ...(clearError ? { actionError: null } : {}),
+    });
+  }
+
+  private endClientLoading(): void {
+    this.clientLoadingCount = Math.max(0, this.clientLoadingCount - 1);
+    if (this.clientLoadingCount === 0 && this.state.isLoadingClient) {
+      this.setState({ isLoadingClient: false });
     }
   }
 
@@ -495,6 +534,7 @@ export class ConnectStore {
     if (api.onConnectHostStateChanged) {
       this.cleanups.push(
         api.onConnectHostStateChanged((hostSnapshot) => {
+          this.hostSnapshotEpoch += 1;
           this.setState({
             hostSnapshot,
             lastInvitation: hostSnapshot.activeInvitation ?? this.state.lastInvitation,
@@ -506,6 +546,7 @@ export class ConnectStore {
     if (api.onConnectClientStateChanged) {
       this.cleanups.push(
         api.onConnectClientStateChanged((clientSnapshot) => {
+          this.clientSnapshotEpoch += 1;
           this.applyClientSnapshot(clientSnapshot);
         }),
       );
@@ -533,32 +574,55 @@ export class ConnectStore {
     await this.refreshSnapshots();
   }
 
-  async refreshSnapshots(): Promise<void> {
+  async refreshSnapshots(options?: { silent?: boolean }): Promise<void> {
     const api = this.getApi();
     if (!api?.connectGetHostSnapshot || !api?.connectGetClientSnapshot) {
       return;
     }
-    this.setState({ isLoadingHost: true, isLoadingClient: true, actionError: null });
+    const silent = options?.silent === true;
+    const hostEpochAtStart = this.hostSnapshotEpoch;
+    const clientEpochAtStart = this.clientSnapshotEpoch;
+    if (!silent) {
+      this.beginHostLoading(true);
+      this.beginClientLoading(true);
+    }
     try {
       const [hostSnapshot, clientSnapshot, clientDiagnostics] = await Promise.all([
         api.connectGetHostSnapshot(),
         api.connectGetClientSnapshot(),
         api.connectGetClientDiagnostics ? api.connectGetClientDiagnostics() : Promise.resolve(null),
       ]);
-      this.setState({
-        hostSnapshot,
-        clientDiagnostics,
-        lastInvitation: hostSnapshot.activeInvitation,
-        isLoadingHost: false,
-        isLoadingClient: false,
-      });
-      this.applyClientSnapshot(clientSnapshot);
+      const canApplyHost =
+        this.hostSnapshotEpoch === hostEpochAtStart &&
+        this.remoteAccessAction === null &&
+        (!silent || this.hostLoadingCount === 0);
+      const canApplyClient =
+        this.clientSnapshotEpoch === clientEpochAtStart &&
+        (!silent || this.clientLoadingCount === 0);
+
+      if (canApplyHost) {
+        this.setState({
+          hostSnapshot,
+          clientDiagnostics,
+          lastInvitation: hostSnapshot.activeInvitation ?? this.state.lastInvitation,
+        });
+      } else if (clientDiagnostics !== null) {
+        this.setState({ clientDiagnostics });
+      }
+      if (canApplyClient) {
+        this.applyClientSnapshot(clientSnapshot);
+      }
     } catch (err) {
-      this.setState({
-        isLoadingHost: false,
-        isLoadingClient: false,
-        actionError: err instanceof Error ? err.message : String(err),
-      });
+      if (!silent) {
+        this.setState({
+          actionError: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } finally {
+      if (!silent) {
+        this.endHostLoading();
+        this.endClientLoading();
+      }
     }
   }
 
@@ -569,30 +633,34 @@ export class ConnectStore {
   async startHost(): Promise<void> {
     const api = this.getApi();
     if (!api?.connectStartHost) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectStartHost();
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endHostLoading();
     }
   }
 
   async stopHost(): Promise<void> {
     const api = this.getApi();
     if (!api?.connectStopHost) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectStopHost();
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endHostLoading();
     }
   }
 
@@ -607,6 +675,7 @@ export class ConnectStore {
     if (!api?.connectUpdateHostConfig) return;
     try {
       const hostSnapshot = await api.connectUpdateHostConfig(patch);
+      this.hostSnapshotEpoch += 1;
       this.setState({ hostSnapshot, actionError: null });
     } catch (err) {
       this.setState({ actionError: err instanceof Error ? err.message : String(err) });
@@ -618,6 +687,7 @@ export class ConnectStore {
     try {
       if (api?.connectSetHostPowerPolicy) {
         const hostSnapshot = await api.connectSetHostPowerPolicy(policy);
+        this.hostSnapshotEpoch += 1;
         this.setState({ hostSnapshot, actionError: null });
         return;
       }
@@ -641,6 +711,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectAddSharedSource) return;
     const hostSnapshot = await api.connectAddSharedSource(rootId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -648,6 +719,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRemoveSharedSource) return;
     const hostSnapshot = await api.connectRemoveSharedSource(rootId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -656,7 +728,7 @@ export class ConnectStore {
     if (!api?.connectCreateInvitation) return null;
     try {
       const inv = await api.connectCreateInvitation({ autoApproveSingleUse });
-      await this.refreshSnapshots();
+      await this.refreshSnapshots({ silent: true });
       this.setState({ lastInvitation: inv, actionError: null });
       return inv;
     } catch (err) {
@@ -669,6 +741,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRevokeInvitation) return;
     const hostSnapshot = await api.connectRevokeInvitation();
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot, lastInvitation: null });
   }
 
@@ -676,6 +749,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectApproveEnrollment) return;
     const hostSnapshot = await api.connectApproveEnrollment(requestId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -683,6 +757,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRejectEnrollment) return;
     const hostSnapshot = await api.connectRejectEnrollment(requestId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -690,6 +765,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRenameDevice) return;
     const hostSnapshot = await api.connectRenameDevice(deviceId, displayName);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -697,6 +773,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectDisconnectDevice) return;
     const hostSnapshot = await api.connectDisconnectDevice(deviceId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -704,6 +781,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRevokeDevice) return;
     const hostSnapshot = await api.connectRevokeDevice(deviceId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -711,6 +789,7 @@ export class ConnectStore {
     const api = this.getApi();
     if (!api?.connectRemoveDevice) return;
     const hostSnapshot = await api.connectRemoveDevice(deviceId);
+    this.hostSnapshotEpoch += 1;
     this.setState({ hostSnapshot });
   }
 
@@ -719,6 +798,7 @@ export class ConnectStore {
     if (!api?.connectSetDeviceRemoteAccess) return;
     try {
       const hostSnapshot = await api.connectSetDeviceRemoteAccess(deviceId, enabled);
+      this.hostSnapshotEpoch += 1;
       this.setState({ hostSnapshot, actionError: null });
     } catch (err) {
       this.setState({ actionError: err instanceof Error ? err.message : String(err) });
@@ -728,15 +808,22 @@ export class ConnectStore {
   async checkRemoteProvider(): Promise<void> {
     const api = this.getApi();
     if (!api?.connectCheckRemoteProvider) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    if (this.remoteAccessAction !== null) return;
+    this.remoteAccessAction = 'checking';
+    this.setState({ isMutatingRemoteAccess: true, remoteAccessPendingAction: 'checking' });
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectCheckRemoteProvider();
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.remoteAccessAction = null;
+      this.setState({ isMutatingRemoteAccess: false, remoteAccessPendingAction: null });
+      this.endHostLoading();
     }
   }
 
@@ -746,45 +833,71 @@ export class ConnectStore {
   }): Promise<void> {
     const api = this.getApi();
     if (!api?.connectEnableRemoteAccess) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    if (this.remoteAccessAction !== null) return;
+    const currentRemote = this.state.hostSnapshot?.remoteAccess;
+    const requestedPort = options?.preferredPublicPort ?? currentRemote?.preferredPublicPort ?? 443;
+    if (
+      currentRemote?.state === 'READY' &&
+      currentRemote.preferredPublicPort === requestedPort &&
+      currentRemote.gatewayListeningPort !== null
+    ) {
+      return;
+    }
+    this.remoteAccessAction = 'enabling';
+    this.setState({ isMutatingRemoteAccess: true, remoteAccessPendingAction: 'enabling' });
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectEnableRemoteAccess(options);
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.remoteAccessAction = null;
+      this.setState({ isMutatingRemoteAccess: false, remoteAccessPendingAction: null });
+      this.endHostLoading();
     }
   }
 
   async disableRemoteAccess(): Promise<void> {
     const api = this.getApi();
     if (!api?.connectDisableRemoteAccess) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    if (this.remoteAccessAction !== null) return;
+    this.remoteAccessAction = 'disabling';
+    this.setState({ isMutatingRemoteAccess: true, remoteAccessPendingAction: 'disabling' });
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectDisableRemoteAccess();
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.remoteAccessAction = null;
+      this.setState({ isMutatingRemoteAccess: false, remoteAccessPendingAction: null });
+      this.endHostLoading();
     }
   }
 
   async rotateHostIdentity(): Promise<void> {
     const api = this.getApi();
     if (!api?.connectRotateHostIdentity) return;
-    this.setState({ isLoadingHost: true, actionError: null });
+    if (this.remoteAccessAction !== null) return;
+    this.beginHostLoading(true);
     try {
       const hostSnapshot = await api.connectRotateHostIdentity();
-      this.setState({ hostSnapshot, isLoadingHost: false });
+      this.hostSnapshotEpoch += 1;
+      this.setState({ hostSnapshot });
     } catch (err) {
       this.setState({
-        isLoadingHost: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endHostLoading();
     }
   }
 
@@ -833,10 +946,10 @@ export class ConnectStore {
   }): Promise<ConnectClientSnapshot | null> {
     const api = this.getApi();
     if (!api?.connectEnrollWithHost) return null;
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectEnrollWithHost(input);
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
       if (clientSnapshot.status === 'connected') {
         await this.loadRemoteLibrary({ query: '', albumKey: null, artist: null, forceRefresh: true });
@@ -844,10 +957,11 @@ export class ConnectStore {
       return clientSnapshot;
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
       return null;
+    } finally {
+      this.endClientLoading();
     }
   }
 
@@ -857,10 +971,10 @@ export class ConnectStore {
   }): Promise<ConnectClientSnapshot | null> {
     const api = this.getApi();
     if (!api?.connectEnrollFromPairingPayload) return null;
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectEnrollFromPairingPayload(input);
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
       if (clientSnapshot.status === 'connected') {
         await this.loadRemoteLibrary({ query: '', albumKey: null, artist: null, forceRefresh: true });
@@ -868,29 +982,31 @@ export class ConnectStore {
       return clientSnapshot;
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
       return null;
+    } finally {
+      this.endClientLoading();
     }
   }
 
   async rotateActiveHostToken(): Promise<ConnectClientSnapshot | null> {
     const api = this.getApi();
     if (!api?.connectRotateHostToken) return null;
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectRotateHostToken();
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
       await this.refreshClientDiagnostics();
       return clientSnapshot;
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
       return null;
+    } finally {
+      this.endClientLoading();
     }
   }
 
@@ -905,7 +1021,7 @@ export class ConnectStore {
     if (this.state.clientSnapshot?.activeHost?.hostId !== hostId) {
       this.resetRemoteLibraryState(true);
     }
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectToRememberedHost(
         hostId,
@@ -913,42 +1029,44 @@ export class ConnectStore {
         overridePort,
         explicitMode,
       );
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
       if (clientSnapshot.status === 'connected') {
         await this.loadRemoteLibrary({ query: '', albumKey: null, artist: null, forceRefresh: true });
       }
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endClientLoading();
     }
   }
 
   async syncRemoteAccessOverLan(hostId: string): Promise<void> {
     const api = this.getApi();
     if (!api?.connectSyncRemoteAccess) return;
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectSyncRemoteAccess(hostId);
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endClientLoading();
     }
   }
 
   async setConnectionMode(hostId: string, mode: ConnectionSelectionMode): Promise<void> {
     const api = this.getApi();
     if (api?.connectSetConnectionMode) {
-      this.setState({ isLoadingClient: true, actionError: null });
+      this.beginClientLoading(true);
       try {
         const clientSnapshot = await api.connectSetConnectionMode(hostId, mode);
-        this.setState({ isLoadingClient: false });
+        this.clientSnapshotEpoch += 1;
         this.applyClientSnapshot(clientSnapshot);
         if (
           clientSnapshot.status === 'connected' &&
@@ -959,9 +1077,10 @@ export class ConnectStore {
         }
       } catch (err) {
         this.setState({
-          isLoadingClient: false,
           actionError: err instanceof Error ? err.message : String(err),
         });
+      } finally {
+        this.endClientLoading();
       }
       return;
     }
@@ -982,10 +1101,10 @@ export class ConnectStore {
       }
       return;
     }
-    this.setState({ isLoadingClient: true, actionError: null });
+    this.beginClientLoading(true);
     try {
       const clientSnapshot = await api.connectManualReconnect();
-      this.setState({ isLoadingClient: false });
+      this.clientSnapshotEpoch += 1;
       this.applyClientSnapshot(clientSnapshot);
       if (
         clientSnapshot.status === 'connected' &&
@@ -996,9 +1115,10 @@ export class ConnectStore {
       }
     } catch (err) {
       this.setState({
-        isLoadingClient: false,
         actionError: err instanceof Error ? err.message : String(err),
       });
+    } finally {
+      this.endClientLoading();
     }
   }
 
