@@ -1,23 +1,48 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
-- **Last Updated**: 2026-11-28T21:16+07:00
-- **Completed Task ID**: `PHASE-6.5-RESOURCE-POWER-MANAGEMENT` (`COMPLETED — Released v1.0.0-rc.9`)
-- **Next Planned Milestone**: **Combined Stabilization & Optimization Review of Phase 6.3 + Phase 6.4 + Phase 6.5** *(Không tự động chuyển sang Phase 6.6 khi chưa có xác nhận của người dùng)*
-- **Recovery Checkpoints Available**:
-  - `backups/phase-6.4-pre-phase65-checkpoint/` (`352` tệp — trạng thái `v1.0.0-rc.8` trước Phase 6.5, đã xác minh SHA-256)
-  - `backups/phase-6.3-rc7-checkpoint/` (`324` tệp — trạng thái `v1.0.0-rc.7` trước Phase 6.4)
-  - `backups/phase-6.2-rc6-checkpoint/` (trạng thái `v1.0.0-rc.6` trước Phase 6.3)
-- **Stabilization & Physical UAT Checklist Ready for User Review**:
-  - Hướng dẫn UAT hợp nhất (12 mục kiểm tra nhanh + 72 mục chi tiết Nhóm A–G): [`docs/phase-6/PHASE_6.5_WINDOWS_UAT.md`](file:///G:/Source%20code%20DoReMi/docs/phase-6/PHASE_6.5_WINDOWS_UAT.md).
-  - Sổ đăng ký vấn đề ổn định hợp nhất Phase 6.3–6.5: [`docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md`](file:///G:/Source%20code%20DoReMi/docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md).
-  - Các hạng mục UAT thực địa chờ người dùng xác nhận trên `release/v1.0.0-rc.9/`:
-    1. `STAB-P63-01`: Kết nối Remote HTTPS thực tế từ mạng ngoài qua Tailscale Funnel thật.
-    2. `STAB-P64-01`: Bàn giao phát nhạc 2 máy tính giữa Wi-Fi gia đình ↔ Hotspot 4G/5G điện thoại.
-    3. `STAB-P65-01`: Kiểm tra trực tiếp `powercfg /requests` (Admin CMD), tắt màn hình độc lập và Sleep/Resume vật lý trên Windows.
-    4. `STAB-P65-02`: Đo CPU/RAM thực tế trên laptop dòng U (`i5-1035G1 / 8 GB RAM`) và chạy ngâm dài hạn 2h/8h nếu cần (`soak-phase65.ts --minutes 120`).
-- **Preserved Deferred UI Backlog (Dành riêng cho Phase 7 — Không tự ý triển khai sớm)**:
-  - `UI-BACKLOG-01` (Phase 7.3): Chuyển động quay đĩa than `NowPlayingPage` / Focus Vinyl khi phát Remote Playback (kể cả High Performance Mode).
-  - `UI-BACKLOG-02` (Phase 7.2): Tích hợp nguồn nhạc vào Thư viện chính (`All Sources / Local Sources / Remote Server Sources`), dùng chung search/Album/Artist/Playlist/Queue, không chép file remote vào SQLite cục bộ.
-  - `UI-BACKLOG-03` (Phase 7.4): Chỉ số tài nguyên Host thực tế nhẹ (CPU, RAM, tốc độ upload, số Client đang kết nối, tách rõ phạm vi; API nền `HostResourceSampler` đã sẵn sàng từ Phase 6.5).
-  - `UI-BACKLOG-04` (Phase 7.4): Thiết kế lại giao diện Server tối giản, đưa chi tiết kỹ thuật/bảo mật vào mục Nâng cao (Advanced).
-  - `UI-BACKLOG-05` (Phase 7.3): Điều tra tương thích & đồng bộ lời bài hát (`Love Option` unsynced vs `DNA` synced & `Love Option Instrumental`), giữ thứ tự ưu tiên Custom > External LRC > Embedded.
+- **Active Task**: `PHASE-6.6.7-PLAYBACK-PERFORMANCE-STABILIZATION` · `PARTIAL · AWAITING_PHYSICAL_UAT`.
+- **Last Updated**: 2026-11-30
+- **Previous Task**: `PHASE-6.6-COMBINED-IMPLEMENTATION` · `COMPLETED` · [Báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md).
+- **Current Checkpoint**: `release/v1.0.0-rc.9-phase66-uat-fix/` · Electron 248/248, benchmark 25/25, smoke hai boot, 5 SHA-256. Review `APPROVED_WITH_NOTES`.
+- **Recovery**: `backups/phase-6.6-pre-6.6.7-checkpoint/` chứa 59 tệp working tree trước khi sửa. HEAD `21f1dc4`.
+- **Next Task**: Thử lại Host/Client thật với 6.6.7. Ưu tiên codec và transport đang gặp chuyển chậm hoặc rebuffer, rồi Search, Vinyl và Lyrics. [Checklist](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
+- **Next Task Status**: `AWAITING_USER_VALIDATION`. Phase 6.7/6.8 giữ `UNCONFIRMED`. Windows Sleep `SKIPPED · TASK_PARTIAL`. [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md).
+
+---
+
+## 1. Checkpoint Phase 6.6.7
+
+| Stage | Việc đã thực hiện | Phần cần tiếp tục |
+|---|---|---|
+| A | Đo baseline Chromium và xác định metric throughput Host theo cửa sổ 5 giây. | Tách các mốc auth/TLS và tái hiện với Funnel thật. |
+| B | Hủy retry/connect metadata cũ, chặn slot Host của request đã đóng. | Đo nguyên nhân giật khi đủ băng thông. Speculative giữ tắt. |
+| C | Thu nhỏ cửa sổ đầu ALAC 16 bit; giữ chính sách 24 bit sau test rebuffer. | UAT codec/transport 3–4 giây. |
+| D | Auto Continue Search cùng nguồn, tôn trọng queue, Repeat và intent. | Thử Local, LAN và Hotspot bằng ứng viên. |
+| E | Trạng thái media Vinyl, khóa Lyrics theo ID và timestamp; so sánh 12 ảnh mỗi bản. | Lỗi Vinyl và Lyrics cụ thể trên hai máy. |
+| F | Suite 248/248, benchmark 25/25 và đóng gói kiểm thử hai boot. | Nghiệm thu vật lý trước khi đóng Phase 6.6. |
+
+## 2. Hồ sơ Phase 6.6
+- **Kế hoạch chi tiết (24 mục)**: [`docs/phase-6/PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md).
+- **Required Context Files khi bắt đầu Phase 6.6**:
+  1. `AGENTS.md` → `.ai-context/CURRENT_STATE.md` → `.ai-context/NEXT_TASK.md` → `.ai-context/ROADMAP.md`.
+  2. `docs/phase-6/PHASE_6.6_PLAN.md`, `.ai-context/DECISIONS.md` (`ADR-046..050`), `.ai-context/KNOWN_ISSUES.md` (`ISS-P63-RELAY-BANDWIDTH`).
+- **Relevant Source Entry Points**:
+  - Client streaming & byte-range proxy: `src/main/services/connect/connect-client.ts`, `src/main/services/connect/remote-alac-decoder.ts`, `src/main/services/flac-stream-sanitizer.ts`.
+  - Transport awareness & handover continuity: `src/main/services/connect/smart-connection-manager.ts`, `src/shared/contracts/media-protocol.ts`.
+  - Host range streaming & budget: `src/main/services/connect/audio-streaming-service.ts`, `src/main/services/connect/resource-budget.ts`.
+  - Protected Player boundary (chỉ đọc trừ khi được duyệt rõ): `src/renderer/src/player/audio-engine.ts`.
+- **Dependencies & Existing Constraints**:
+  - Phụ thuộc trực tiếp vào nền tảng đã nghiệm thu của Phase 6.1–6.5 (LAN Direct TLS SPKI, Remote HTTPS Tailscale Funnel `strip-prefix`, `ScopedHttpsAgentPool`, `X-DoReMi-Source-Revision` `<size>:<mtimeMs>`, `Make-Before-Break` / `Break-Before-Make`).
+  - **Bất biến**: Offline-first (`0` buffer/timer nền khi nghe local hoặc khi phiên kết thúc), truyền byte gốc, giới hạn RAM, bảo toàn dung lượng 4G/5G. Nếu bật speculative trong tương lai, Pause/Stop hủy network speculative ngay. Seek, đổi bài, ngắt kết nối và thu hồi quyền làm mất hiệu lực công việc liên quan.
+- **Required Acceptance Gates cho Phase 6.6**:
+  - `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:electron` (`0` fail, `0` skip), benchmark RAM/socket/handle chứng minh không rò rỉ và không vượt trần bộ nhớ, đối chiếu SHA-256 PCM/byte gốc khớp 100%, tự review có cấu trúc theo Codex Only, và Physical UAT qua mạng 4G/5G/Funnel thật.
+- **Known Risks**:
+  - Đọc trước quá mức làm nghẽn băng thông relay Tailscale Funnel khi người dùng tua (`HTTP 206`) hoặc tốn dung lượng 4G/5G -> phải dùng cửa sổ trượt có trần cứng và ưu tiên luồng phát hiện tại.
+  - Sai lệch byte khi tệp nguồn trên Host thay đổi giữa các đoạn đọc trước -> bắt buộc khóa theo `ETag` / `X-DoReMi-Source-Revision`.
+- **Protected Areas**:
+  - `audio-engine.ts`, `audio-dsp.ts`, `player-store.ts`, `audio-protocol.ts`, `audio-stream-handler.ts`, `alac-decoder.ts`, `migrations.ts`, `HomePage.tsx`, `EditorialPlaylistGallery.tsx`, `MiniPlayer.tsx`, `NowPlayingPage.tsx`, `ProfilePage.tsx`, `ui-store.ts`.
+
+## 3. Điểm khôi phục & Backlog bảo toàn
+- **Recovery Checkpoints**: `release/v1.0.0-rc.9-uat-fix/` (bản ứng viên đã vượt Physical UAT `16/16`), `backups/phase-6.4-pre-phase65-checkpoint/` (`352` tệp), `backups/phase-6.3-rc7-checkpoint/` (`324` tệp), `backups/phase-6.2-rc6-checkpoint/`.
+- **Phase 7 backlog**: `UI-BACKLOG-02/03/04` vẫn theo kế hoạch. Theo dõi các phần Vinyl/Lyrics còn mở của `UI-BACKLOG-01/05/06` ở [KNOWN_ISSUES](./KNOWN_ISSUES.md).
+- **Phase 6.7 & 6.8**: Giữ trạng thái `PENDING / UNCONFIRMED` theo [`ROADMAP.md`](./ROADMAP.md) cho đến khi chủ dự án xác nhận tên và đặc tả chính thức.

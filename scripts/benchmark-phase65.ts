@@ -623,18 +623,22 @@ async function main() {
         return;
       }
       const urlPath = req.url || '/';
-      if (!urlPath.startsWith('/doremi-connect')) {
+      const qIdx = urlPath.indexOf('?');
+      const rawPath = qIdx >= 0 ? urlPath.slice(0, qIdx) : urlPath;
+      const rawSearch = qIdx >= 0 ? urlPath.slice(qIdx) : '';
+      if (rawPath !== '/doremi-connect' && !rawPath.startsWith('/doremi-connect/')) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: 'NOT_FOUND' }));
         return;
       }
+      const upstreamPath = `${rawPath.slice('/doremi-connect'.length) || '/'}${rawSearch}`;
       const fwdHeaders = { ...req.headers };
       delete fwdHeaders.host;
       const upstream = http.request(
         {
           host: '127.0.0.1',
           port: dynamicGatewayPort,
-          path: urlPath,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: proxyUpstreamAgent,
@@ -675,6 +679,7 @@ async function main() {
       connectRepo: new ConnectRepository(conn.db),
       secrets: new ConnectSecretStorage({ userDataDir: dir, allowFileFallback: true }),
       networkMonitor: monitor,
+      demandCacheEnabled: process.env.DOREMI_PHASE66_COMPARISON_MODE !== 'A',
       publicHttpsOptions: {
         ca: ca.caCertPem,
         lookup: createLoopbackLookup(REMOTE_HOSTNAME),
@@ -1491,14 +1496,17 @@ async function main() {
     await sleep(200);
 
     const finalMem = process.memoryUsage();
-    const outDir = path.join(process.cwd(), 'qa', 'logs');
-    await fs.mkdir(outDir, { recursive: true });
-    const outFile = path.join(outDir, `phase65-benchmark-${phase}.json`);
+    const reportArg = process.argv.indexOf('--report');
+    const outFile = reportArg >= 0
+      ? path.resolve(process.argv[reportArg + 1])
+      : path.join(process.cwd(), 'qa', 'logs', `phase65-benchmark-${phase}.json`);
+    await fs.mkdir(path.dirname(outFile), { recursive: true });
 
     const report = {
       generatedAt: new Date().toISOString(),
       phase,
       appVersion,
+      bufferMode: process.env.DOREMI_PHASE66_COMPARISON_MODE === 'A' ? 'A' : 'B',
       environment: {
         platform: process.platform,
         arch: process.arch,
@@ -1515,6 +1523,9 @@ async function main() {
           'NOT RUN on physical i5-5200U / i5-1035G1 hardware (desktop measurements never extrapolated as low-end hardware numbers).',
       },
       tailscaleReadOnlySnapshot: tsProcessSample,
+      remoteBufferAfterShutdown: [client1, client2, client3].map((client) =>
+        client.getClientDiagnosticsSnapshot().remoteBuffer ?? null,
+      ),
       cumulativeTotals: {
         ...counters,
         finalPostShutdownRssMb: round2(finalMem.rss / (1024 * 1024)),

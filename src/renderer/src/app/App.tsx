@@ -5,7 +5,7 @@ import { OVERLAY_Z_INDEX, OverlayHostProvider } from '../components/OverlayLayer
 import { Sidebar } from '../components/Sidebar';
 import { TopHeader } from '../components/TopHeader';
 import { HomePage } from '../pages/HomePage';
-import { connectStore } from '../stores/connect-store';
+import { ConnectPlaybackLifecycle, connectStore } from '../stores/connect-store';
 import { libraryStore } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { useForegroundResumeState, useUiAnimationPolicy } from '../utils/animation-policy';
@@ -163,6 +163,7 @@ export function App() {
 
   return (
     <OverlayHostProvider>
+      <ConnectPlaybackLifecycle />
       <div
         style={dynamicCssVars}
         className={`relative flex h-screen w-screen overflow-hidden bg-[var(--bg-deep)] text-[var(--text-primary)] ${

@@ -1,6 +1,38 @@
 # Changelog — DoReMi Desktop (Windows)
 
-## [1.0.0-rc.9] — 2026-11-28 (`RELEASE CANDIDATE - RESOURCE & POWER OPTIMIZED · PENDING PHYSICAL UAT`)
+## RC9 Phase 6.6.7 UAT fix — 2026-11-30
+
+- Sửa Auto Continue khi hết Search trên Host và giữ ưu tiên của Play Next và các bài đã thêm vào Queue.
+- Giảm cửa sổ PCM đầu của ALAC 16 bit đến 48 kHz, hủy request Connect cũ và chặn request đã đóng lấy slot Host. Read-ahead và warmup giữ tắt.
+- Đồng bộ trạng thái media cho Vinyl và khóa Lyrics theo bài đang phát. Dòng có timestamp được đánh dấu khi Client tới vị trí tương ứng.
+- 248/248 Electron, benchmark 25/25 và smoke hai boot. Mục tiêu giảm rebuffering ngoài lab cần UAT. [Báo cáo](docs/phase-6/PHASE_6.6.7_REPORT.md).
+
+## RC9 UAT-fix.3 — 2026-11-30
+
+- Sửa bốn ca biên của Tailscale status, Foreground Serve, recovery sau lệnh Funnel chưa xác nhận và quit Connect. Electron 238/238, benchmark 25/25, packaged smoke hai boot PASS. UAT vật lý đang chờ. [Báo cáo](docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md).
+- Chuyển sang Codex Only, lưu Code/UI DNA và mười ảnh baseline. Hoàn thành kiến trúc và baseline 6.6.1.
+- Phase 6.6 bổ sung cache RAM giới hạn cho byte gốc của range đã được yêu cầu trong Connect. Mỗi hit xác thực lại quyền và phiên bản nguồn. Speculative prefetch giữ tắt. [Báo cáo Phase 6.6](docs/phase-6/PHASE_6.6_REPORT.md).
+
+## [1.0.0-rc.9] — 2026-11-30 (`RELEASE CANDIDATE - PHASE 6.1–6.5 CORE PHYSICAL UAT 16/16 PASSED · STABLE CHECKPOINT RC9 UAT-FIX`)
+
+### Verified in Two-Machine Windows Physical UAT (`USER_CONFIRMED_PHYSICAL_UAT` on `release/v1.0.0-rc.9-uat-fix/`)
+- **Official User Acceptance (`16 / 16 PASS` across Phase 6.2–6.5, building on Phase 6.1 LAN Direct)**:
+  - **Phase 6.2 Secure Pairing (`2/2 PASS`)**: Pasted Pairing Payload without `Buffer` error and completed offline QR pairing.
+  - **Phase 6.3 Remote HTTPS (`7/7 PASS`)**: Enabled Remote HTTPS via `ServerPage` UI, sustained `READY` `> 60s`, synchronized Remote Endpoint on Client B, connected in `Remote Only` mode over a **4G/5G mobile hotspot with Tailscale disabled on Client B**, streamed lossless FLAC over the Internet, and verified seek, next track, pause, and resume.
+  - **Phase 6.4 Smart Connection (`4/4 PASS`)**: Verified `Automatic` mode preferring LAN, seamless `LAN → Remote` and `Remote → LAN` network handovers, and strict preservation of `Paused` state without unexpected auto-play.
+  - **Phase 6.5 Power & Resource (`3/3 PASS`)**: Verified Host sleep prevention while streaming remotely, Windows `Sleep → Resume` recovery, and clean Tailscale Funnel route teardown on Host stop.
+
+### Fixed & Hardened (Phase 6.5 Physical UAT Stabilization — `release/v1.0.0-rc.9-uat-fix/`)
+- **`BUG-UAT-006`: Tailscale Funnel v1.104.7 Mount-Prefix Stripping Routing Mismatch ([`remote-gateway-service.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/remote-gateway-service.ts), [`tailscale-funnel-provider.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/tailscale-funnel-provider.ts))**:
+  - Added provider-declared `upstreamMountBehavior = 'strip-prefix'` matching Tailscale Funnel `--set-path=/doremi-connect` (`GET /api/v1/...` forwarded upstream after prefix removal), while preserving 100% of signed public `RemoteEndpointDescriptorV1` URLs, Client URLs, and persisted `RemoteOwnedRouteRecord` records.
+  - Added pre-`new URL()` raw origin-form pathname validation rejecting `.`/`..`, `//`, `%2e`/`%2f`/`%5c`/`%00`, double-encoding (`%252e`/`%252f`/`%255c`), backslashes, and malformed percent-encoding while preserving valid query parameters and strict `403` admin/enrollment blocks.
+- **`BUG-UAT-007`: Application-Level Readiness Verification & Strict Route Ownership ([`tailscale-funnel-provider.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/tailscale-funnel-provider.ts), [`tailscale-cli.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/tailscale-cli.ts), [`host-service.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/host-service.ts), [`index.ts`](file:///G:/Source%20code%20DoReMi/src/main/index.ts))**:
+  - Replaced configuration-only `READY` transitions with two-tier verification (`probeLoopbackGatewayCapabilities` + bounded zero-secret `verifyPublicEndpointReadiness` over public DNS rejecting Tailscale MagicDNS CGNAT `100.64.0.0/10`, ULA `fc00::/7`, and RFC1918 addresses), keeping `externalUatVerified: false` distinct from Host self-verification.
+  - Added `parseServeConfigPortsStrict` so failed/malformed `funnel status --json` never masquerades as an empty config, enforced exact `localTarget` ownership across all mounts, preserved `ownedRemoteRoute` whenever `off` cannot be confirmed, blocked switching to another public port while a prior stale route remains unconfirmed, and wired `AbortController` + awaited `before-quit` cleanup.
+- **`BUG-UAT-003`: Sandboxed Renderer Pairing Payload UTF-8 Compatibility ([`connect-pairing.ts`](file:///G:/Source%20code%20DoReMi/src/shared/contracts/connect-pairing.ts))**:
+  - Replaced Node-only `Buffer.byteLength(..., 'utf8')` with runtime-neutral `getUtf8ByteLength()` (`new TextEncoder().encode(value).byteLength`) across serialization and validation, preserving the exact `2048 B` UTF-8 limit and full Electron sandbox (`nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`).
+- **`BUG-UAT-001`: UI/Store Polling Race Protection, Idempotent `READY` Activation & Shutdown Diagnostics ([`connect-store-core.ts`](file:///G:/Source%20code%20DoReMi/src/renderer/src/stores/connect-store-core.ts), [`ServerPage.tsx`](file:///G:/Source%20code%20DoReMi/src/renderer/src/pages/ServerPage.tsx), [`host-service.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/host-service.ts), [`register-ipc.ts`](file:///G:/Source%20code%20DoReMi/src/main/ipc/register-ipc.ts))**:
+  - Added `refreshSnapshots({ silent: true })`, monotonic `hostSnapshotEpoch`, synchronous `remoteAccessAction` mutation locking, distinct React button `key`s (`enable-remote-access-btn` / `disable-remote-access-btn`), strict `confirmPublicExposure === true` IPC validation, idempotent `enableRemoteAccess` when already `READY` (preserving active streams), and explicit `RemoteShutdownReason` + `remoteLastError` diagnostics.
 
 ### Added & Optimized (Phase 6.5 — Resource Management, Power Management, Adaptive Runtime Optimization & Long-Running Server Stability)
 - **Scoped HTTP/HTTPS Keep-Alive Connection Reuse & SQLite Write Throttling ([`connect-client.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/connect-client.ts), [`device-auth-service.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/device-auth-service.ts), [`connect-repository.ts`](file:///G:/Source%20code%20DoReMi/src/main/services/connect/connect-repository.ts))**:

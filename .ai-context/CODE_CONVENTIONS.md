@@ -1,0 +1,8 @@
+# Quy chuẩn code DoReMi
+
+- **Electron Main** sở hữu filesystem, SQLite, network, codec và lifecycle. Các dịch vụ trong `src/main/services/` nhận dependency qua đối tượng options. Repository dùng truy vấn có tham số. Giữ SQLite v10 và đường dẫn dữ liệu legacy khi chỉ sửa Connect.
+- **IPC** khai báo tên kênh trong `src/shared/contracts/channels.ts`, dùng DTO trong `src/shared/types/`, và kiểm tra giá trị runtime trong `src/main/ipc/register-ipc.ts`. Preload cung cấp API có kiểu qua `contextBridge`. Renderer dùng store và các thao tác theo tính năng, giữ Node ngoài renderer và giữ sandbox.
+- **Connect** giữ tách LAN SPKI và Remote TLS/Host proof/credential. Theo dõi ownership từ dữ liệu đã xác minh. Tác vụ lifecycle cần timeout, `AbortSignal` và chốt generation trước khi ghi callback. Chặn IPC Connect mới khi thoát, đợi tác vụ phụ thuộc DB hoàn tất rồi mới đóng SQLite.
+- **Audio** giữ Chromium `HTMLAudioElement`, Web Audio/DSP, giao thức nội bộ và codec/WASM hiện tại. Phát nhạc cục bộ chạy offline. Codec công cụ lazy-load khi bấm sử dụng. Buffer dạng audio và các cache phụ trợ có budget và điểm invalidation riêng.
+- **TypeScript** dùng tên domain đầy đủ, validate input chưa tin cậy và phân nhánh bằng discriminant. Trả lỗi cụ thể theo hợp đồng hiện có, ghi diagnostics đã làm sạch. Giữ parser và phần chuyển đổi thuần riêng khỏi side effect khi cấu trúc hiện có cho phép.
+- **Kiểm thử** dùng `node:test` trên Electron để khớp ABI SQLite. Dùng database và userdata tạm, fixture tổng hợp, mock CLI và loopback TLS test CA. Ghi evidence theo source và artifact. Xem [TEST_MATRIX.md](./TEST_MATRIX.md) và [Protected Areas](../AGENTS.md#4-protected-areas-chỉ-sửa-khi-có-yêu-cầu-rõ-ràng--test-hồi-quy).

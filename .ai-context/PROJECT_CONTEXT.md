@@ -1,10 +1,10 @@
 # PROJECT_CONTEXT.md — Tổng quan nhanh dự án DoReMi
 
-- **Last Updated**: 2026-11-29
-- **Last Verified Checkpoint**: `PHASE-6.5-RESOURCE-POWER-MANAGEMENT-RC9-20261128` (theo CURRENT_STATE)
-- **Verification Scope**: Đồng bộ bản tổng quan từ package.json, tài liệu kiến trúc, handoff và checkpoint; không audit lại toàn bộ source.
+- **Last Updated**: 2026-11-30T01:22+07:00
+- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130` (theo CURRENT_STATE)
+- **Verification Scope**: Đồng bộ bản tổng quan từ package.json, tài liệu kiến trúc, handoff và checkpoint ổn định `RC9 UAT-fix`.
 - **Source References**: [AGENTS](../AGENTS.md), [Core Principles](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [FILE_INDEX](FILE_INDEX.md), [ROADMAP](ROADMAP.md), [package.json](../package.json).
-- **Verification Status**: DOCUMENTATION REVIEW ONLY · PHYSICAL UAT PENDING
+- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED · PHASE 6.6 DEMAND CACHE IMPLEMENTED`
 
 ## 1. Sản phẩm
 DoReMi là trình nghe nhạc lossless cá nhân Windows 10/11 x64, offline-first, miễn phí, không quảng cáo, tài khoản, telemetry hoặc cloud bắt buộc. Package `lossless-player`, appId `com.losslessplayer.desktop`, userData legacy `%APPDATA%\Lossless Player` phải giữ nguyên. Target laptop CPU U, 8 GB RAM, iGPU, chạy pin.
@@ -42,7 +42,7 @@ Các đường dẫn trong bảng tính từ src/ trừ QA. Tra FILE_INDEX và t
 - Không đọc/copy .env, secrets, token hoặc dữ liệu nhạc thật vào memory.
 
 ## 5. Trạng thái và kế hoạch
-Không duy trì bản sao version, test counts hoặc next task ở đây: đọc CURRENT_STATE, NEXT_TASK và TEST_MATRIX. Baseline tham chiếu khi soạn: RC.9, Phase 6.5, combined physical UAT 6.3–6.5 pending. Roadmap dài hạn và các phase chưa khôi phục nằm tại ROADMAP; không tự mở 6.6 hoặc UI backlog Phase 7.
+Đọc CURRENT_STATE, NEXT_TASK và TEST_MATRIX để biết phiên bản, kiểm thử và việc tiếp theo. Phase 6.6 bổ sung vùng nhớ theo nhu cầu trong Connect Client, giữ đường phát local và pipeline codec hiện có. Phase 6.7/6.8 và UI backlog Phase 7 theo ROADMAP.
 
 ## 6. Cách nạp ngữ cảnh tiết kiệm
 1. Mỗi nhiệm vụ: AGENTS -> CURRENT_STATE -> NEXT_TASK.

@@ -1,10 +1,10 @@
 # ROADMAP.md — DoReMi Master Roadmap
 
-- **Last Updated**: 2026-11-29
-- **Last Verified Checkpoint**: `PHASE-6.5-RESOURCE-POWER-MANAGEMENT-RC9-20261128` (ghi nhận từ tài liệu)
-- **Verification Scope**: Đối chiếu roadmap, CURRENT_STATE, NEXT_TASK, ARCHITECTURE_MAP và handoff; không chạy test.
-- **Source References**: [Core Principles §15](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [NEXT_TASK](NEXT_TASK.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [Stabilization Backlog](../docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md).
-- **Verification Status**: DOCUMENTATION REVIEW ONLY · PHYSICAL UAT PENDING
+- **Last Updated**: 2026-11-30
+- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
+- **Verification Scope**: Lưu kết quả nghiệm thu Phase 6.1–6.5, xác nhận RC9 UAT-fix.3 và tiến độ ứng viên Phase 6.6.
+- **Source References**: [Core Principles §15](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [NEXT_TASK](NEXT_TASK.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [Stabilization Backlog](../docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md), [Phase 6.6 Plan](../docs/phase-6/PHASE_6.6_PLAN.md).
+- **Verification Status**: `RC9 UAT-FIX 16/16 PHYSICAL PASS · FIX3 USER CONFIRMED · PHASE 6.6 AWAITING_PHYSICAL_UAT`
 
 ## 1. Roadmap cấp sản phẩm
 Hai hệ đánh số lịch sử không đồng nhất; không đổi tên migration/test hoặc suy diễn tương ứng 1:1.
@@ -25,18 +25,18 @@ Hai hệ đánh số lịch sử không đồng nhất; không đổi tên migra
 
 Các đợt triển khai lịch sử: 1A–1E Stabilization; 2A–2G Playback; 3A–3L Library; 4A–4N, 4.3–4.5.1 UI/Codec; 5.1 Optimization; 5.2–5.2.1 Personal RC. Xem [CHANGELOG](../CHANGELOG.md).
 
-## 2. Phase 6 — 8 giai đoạn theo thông tin chủ dự án
+## 2. Phase 6 — 8 giai đoạn theo thông tin chủ dự án (`5 of 8 core phase milestones` — `62.5% by phase count`)
 | Phase | Phạm vi | Trạng thái / điều kiện |
 |---|---|---|
-| 6.1 | Personal Hybrid Server Core; LAN, original-byte streaming, read-only library | Implemented; 6.1.1 Smart Shuffle/Auto Continue (rc.3), 6.1.2 Remote Playback Recovery/ALAC (rc.4), 6.1.3 Remote Search State (rc.5) |
-| 6.2 | Secure Device Pairing, Identity & Access Control | Implemented rc.6 |
-| 6.3 | Remote HTTPS / Tailscale Funnel | Implemented rc.7; physical UAT pending |
-| 6.4 | Smart Connection / LAN–Remote Handover | Implemented rc.8; physical UAT pending |
-| 6.5 | Resource & Power Management, long-running stability | Implemented rc.9; physical UAT pending |
-| Gate 6.3–6.5 | Combined Stabilization & Optimization Review | CURRENT; Internet thật, handover, sleep/resume, laptop U/8GB, soak dài; xem NEXT_TASK |
-| 6.6 | Intelligent Playback Buffering | Planned, tên đã xác nhận; đọc trước thích ứng, không transcode; chờ chủ dự án cho phép mở phase |
-| 6.7 | Chưa khôi phục tên/phạm vi gốc | UNCONFIRMED; giả thuyết: Android Client |
-| 6.8 | Chưa khôi phục tên/phạm vi gốc | UNCONFIRMED; giả thuyết: Cross-platform Integration & Stabilization |
+| 6.1 | Personal Hybrid Server Core; LAN, original-byte streaming, read-only library | `COMPLETED`; 6.1.1 Smart Shuffle/Auto Continue (rc.3), 6.1.2 Remote Playback Recovery/ALAC (rc.4), 6.1.3 Remote Search State (rc.5); kết nối LAN & truy xuất thư viện vật lý đã xác nhận |
+| 6.2 | Secure Device Pairing, Identity & Access Control | `COMPLETED` (rc.6 + rc.9-uat-fix; Automated PASS; Physical UAT `2/2 PASS`) |
+| 6.3 | Remote HTTPS / Tailscale Funnel | `COMPLETED` (rc.7 + rc.9-uat-fix; Automated PASS; Physical UAT `7/7 PASS` — phát FLAC qua Hotspot 4G/5G khi Client tắt Tailscale) |
+| 6.4 | Smart Connection / LAN–Remote Handover | `COMPLETED` (rc.8 + rc.9-uat-fix; Automated PASS; Physical UAT `4/4 PASS` — bàn giao hai chiều LAN ↔ Remote, không tự phát khi Pause) |
+| 6.5 | Resource & Power Management, long-running stability | `COMPLETED` (rc.9 + rc.9-uat-fix; Benchmark `25/25 PASS`; Physical UAT `3/3 PASS`; các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`) |
+| Gate 6.3–6.5 | Combined Stabilization & Optimization Review | `COMPLETED` cho phạm vi nghiệm thu cốt lõi (`16/16 PASS` trên 2 máy Windows; đóng `BUG-UAT-001/003/005/006/007`) |
+| 6.6 | Intelligent Playback Buffering | 6.6.1–6.6.6 đã triển khai. UAT ứng viên gốc có lỗi. 6.6.7 Playback Performance, Continuity & Experience Stabilization là phần tiếp nối của mốc này. [Báo cáo 6.6.7](../docs/phase-6/PHASE_6.6.7_REPORT.md). |
+| 6.7 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Android Client) |
+| 6.8 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Cross-platform Integration & Stabilization) |
 
 Android single-APK là định hướng có tài liệu xác nhận, nhưng chưa xác nhận số phase. Không biến giả thuyết 6.7/6.8 thành nhiệm vụ triển khai. Android không cần VPN/Tailscale trên Client, nhạc nằm trên Host; không bắt buộc cloud/VPS/phí định kỳ. Xem [6.1 Architecture](../docs/phase-6/PHASE_6.1_ARCHITECTURE_AND_API.md), [6.3 Architecture](../docs/phase-6/PHASE_6.3_REMOTE_HTTPS_ARCHITECTURE.md).
 
@@ -45,7 +45,7 @@ Android single-APK là định hướng có tài liệu xác nhận, nhưng chư
 |---|---|---|
 | 7.1 | Chưa khôi phục đặc tả | UNCONFIRMED |
 | 7.2 | Source-aware Main Library (All/Local/Remote) | Deferred UI-BACKLOG-02 |
-| 7.3 | Remote Vinyl Rotation, Lyrics Compatibility & Synchronization | Deferred UI-BACKLOG-01/05 |
+| 7.3 | Remote Vinyl Rotation, Lyrics Compatibility & Synchronization | Theo dõi phần còn lại của `UI-BACKLOG-01/05/06` sau nghiệm thu 6.6.7 |
 | 7.4 | Lightweight Host Resource Gauges, Minimalist Server UI | Deferred UI-BACKLOG-03/04 |
 
 Phase 08/09 chưa có đặc tả sub-phase được xác nhận tại lần đối chiếu này.

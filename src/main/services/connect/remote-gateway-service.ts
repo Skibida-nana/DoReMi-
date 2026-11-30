@@ -5,11 +5,13 @@ import {
   CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
   normalizeRemoteMountPath,
 } from '../../../shared/contracts/connect-remote';
+import type { RemoteUpstreamMountBehavior } from '../../../shared/types/connect';
 import { isLoopbackIp } from './network-interfaces';
 
 const MAX_GATEWAY_SOCKETS = 32;
 const MAX_URL_LENGTH = 1024;
-const ENCODED_BYPASS_RE = /%(?:2e|2f|5c|00)/i;
+const ENCODED_BYPASS_RE = /%(?:2e|2f|5c|00)|%25(?:2e|2f|5c|00)/i;
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 
 export interface RemoteGatewayRequestContext {
   req: http.IncomingMessage;
@@ -30,6 +32,7 @@ export class RemoteGatewayService {
   private server: http.Server | null = null;
   private listeningPort: number | null = null;
   private mountPath: string = CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
+  private upstreamMountBehavior: RemoteUpstreamMountBehavior = 'strip-prefix';
   private readonly activeSockets = new Set<Socket>();
 
   // Separate bounded rate-limit window for unauthenticated Internet traffic so public probes
@@ -51,17 +54,29 @@ export class RemoteGatewayService {
     return this.mountPath;
   }
 
+  getUpstreamMountBehavior(): RemoteUpstreamMountBehavior {
+    return this.upstreamMountBehavior;
+  }
+
+  getExpectedApiPrefix(): string {
+    return this.upstreamMountBehavior === 'preserve-prefix'
+      ? `${this.mountPath}${CONNECT_API_PREFIX}`
+      : CONNECT_API_PREFIX;
+  }
+
   async start(options: {
     port?: number;
     mountPath?: string;
+    upstreamMountBehavior?: RemoteUpstreamMountBehavior;
     onAllowlistedRequest: (ctx: RemoteGatewayRequestContext) => Promise<void>;
-  }): Promise<{ port: number; mountPath: string }> {
+  }): Promise<{ port: number; mountPath: string; expectedApiPrefix: string }> {
     await this.stop();
 
     const normalizedMount =
       normalizeRemoteMountPath(options.mountPath ?? CONNECT_REMOTE_DEFAULT_MOUNT_PATH) ??
       CONNECT_REMOTE_DEFAULT_MOUNT_PATH;
     this.mountPath = normalizedMount;
+    this.upstreamMountBehavior = options.upstreamMountBehavior ?? 'strip-prefix';
 
     const server = http.createServer((req, res) => {
       void this.dispatch(req, res, options.onAllowlistedRequest).catch(() => {
@@ -120,6 +135,7 @@ export class RemoteGatewayService {
     return {
       port: addr.port,
       mountPath: this.mountPath,
+      expectedApiPrefix: this.getExpectedApiPrefix(),
     };
   }
 
@@ -197,12 +213,66 @@ export class RemoteGatewayService {
     delete req.headers['tailscale-headers-info'];
 
     const rawUrl = req.url || '';
-    if (!rawUrl || rawUrl.length > MAX_URL_LENGTH || ENCODED_BYPASS_RE.test(rawUrl) || rawUrl.includes('\\')) {
+    if (
+      !rawUrl ||
+      !rawUrl.startsWith('/') ||
+      rawUrl.length > MAX_URL_LENGTH ||
+      rawUrl.includes('\\') ||
+      rawUrl.includes('#') ||
+      CONTROL_CHAR_RE.test(rawUrl) ||
+      /%00/i.test(rawUrl)
+    ) {
       this.sendJson(res, 400, {
         code: 'INVALID_URL',
-        message: 'Rejected malformed or encoded-traversal Remote request URL.',
+        message: 'Rejected malformed or non-origin-form Remote request URL.',
       });
       return;
+    }
+
+    const qIdx = rawUrl.indexOf('?');
+    const rawPathname = qIdx >= 0 ? rawUrl.slice(0, qIdx) : rawUrl;
+    if (ENCODED_BYPASS_RE.test(rawPathname) || rawPathname.includes('//')) {
+      this.sendJson(res, 400, {
+        code: 'INVALID_URL',
+        message: 'Rejected encoded-traversal or duplicate-slash Remote request path.',
+      });
+      return;
+    }
+
+    let decodedPathname: string;
+    try {
+      decodedPathname = decodeURIComponent(rawPathname);
+    } catch {
+      this.sendJson(res, 400, {
+        code: 'INVALID_URL',
+        message: 'Malformed percent-encoding in Remote request path.',
+      });
+      return;
+    }
+
+    if (
+      decodedPathname.includes('\\') ||
+      decodedPathname.includes('//') ||
+      CONTROL_CHAR_RE.test(decodedPathname)
+    ) {
+      this.sendJson(res, 400, {
+        code: 'INVALID_URL',
+        message: 'Path normalization rejected.',
+      });
+      return;
+    }
+
+    // Reject raw dot segments BEFORE `new URL(...)` can collapse `/a/../b` or `/a/./b`
+    const rawSegments = rawPathname.split('/');
+    for (let i = 1; i < rawSegments.length; i += 1) {
+      const seg = rawSegments[i];
+      if (seg === '.' || seg === '..') {
+        this.sendJson(res, 400, {
+          code: 'INVALID_URL',
+          message: 'Dot-segment path traversal rejected.',
+        });
+        return;
+      }
     }
 
     let url: URL;
@@ -214,13 +284,13 @@ export class RemoteGatewayService {
     }
 
     const pathname = url.pathname;
-    if (pathname.includes('..') || pathname.includes('//')) {
+    if (pathname !== rawPathname || pathname.includes('..') || pathname.includes('//')) {
       this.sendJson(res, 400, { code: 'INVALID_URL', message: 'Path normalization rejected.' });
       return;
     }
 
-    const expectedPrefix = `${this.mountPath}${CONNECT_API_PREFIX}`;
-    if (!pathname.startsWith(expectedPrefix)) {
+    const expectedPrefix = this.getExpectedApiPrefix();
+    if (pathname !== expectedPrefix && !pathname.startsWith(`${expectedPrefix}/`)) {
       this.sendJson(res, 404, { code: 'NOT_FOUND', message: 'Endpoint not found.' });
       return;
     }

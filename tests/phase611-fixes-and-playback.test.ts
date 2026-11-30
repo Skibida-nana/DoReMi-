@@ -56,6 +56,7 @@ class FakeAudioElement implements AudioElementLike {
   preload = 'metadata';
   paused = true;
   ended = false;
+  readyState = 0;
   error: { code: number; message?: string } | null = null;
   private listeners = new Map<string, Set<() => void>>();
 
@@ -495,6 +496,111 @@ test('Phase 6.1.1 IMP-04 & SleepTimer precedence: Auto Continue plays sequential
   );
   assert.match(settingsSrc, /settings-auto-continue-toggle/);
   assert.match(settingsSrc, /Tự động phát tiếp khi hết danh sách/);
+});
+
+test('Phase 6.6.7 Search preserves Play Next and manual entries ahead of other results', async () => {
+  const audio = new FakeAudioElement();
+  const engine = new AudioEngine({ createAudioElement: () => audio, createAudioContext: null });
+  const [first, hit, anotherHit, playNext, manual] = Array.from({ length: 5 }, (_, index) =>
+    `11111111-1111-4111-8111-00000000000${index}`);
+  engine.syncTrackCatalog([first, hit, anotherHit, playNext, manual].map((id) => makeTrack(id)));
+  await engine.play(first);
+  engine.queueController.addToQueue(manual);
+  engine.queueController.playNext(playNext);
+  await engine.playFromContext({
+    contextId: 'search-exact', label: 'Search', kind: 'search', trackIds: [hit, playNext, anotherHit],
+  }, hit, false);
+  assert.equal(engine.getPlaybackState().currentTrackId, hit);
+  assert.deepEqual(engine.queueController.getState().upcoming.map((entry) => entry.trackId),
+    [playNext, manual, anotherHit]);
+  audio.emit('ended');
+  await Promise.resolve();
+  assert.equal(engine.getPlaybackState().currentTrackId, playNext);
+  await engine.next();
+  assert.equal(engine.getPlaybackState().currentTrackId, manual);
+});
+
+test('Phase 6.6.7 remote continuation loses to Pause, queue edits and a newer selection', async () => {
+  const audio = new FakeAudioElement();
+  const engine = new AudioEngine({ createAudioElement: () => audio, createAudioContext: null });
+  const first = 'remote::11111111-1111-4111-8111-000000000099::11111111-1111-4111-8111-000000000101';
+  const next = 'remote::11111111-1111-4111-8111-000000000099::11111111-1111-4111-8111-000000000102';
+  const selected = 'remote::11111111-1111-4111-8111-000000000099::11111111-1111-4111-8111-000000000103';
+  let release: (() => void) | undefined;
+  engine.setExternalTrackResolver({
+    ownsTrackId: (id) => id.startsWith('remote::'),
+    getTrack: (id) => makeTrack(id),
+    isTrackPlayable: () => true,
+    resolveMediaUrl: (id) => `lossless-media://fixture/${id}`,
+    resolveAutoContinue: () => new Promise((resolve) => {
+      release = () => resolve({
+        context: { contextId: 'remote-continuation', label: 'Host', kind: 'library', trackIds: [next] },
+      });
+    }),
+  });
+  const playSearch = () => engine.playFromContext({
+    contextId: 'remote-search', label: 'Host search', kind: 'search', trackIds: [first],
+  }, first, false);
+
+  for (const interrupt of [
+    () => engine.pause(),
+    () => engine.queueController.addToQueue(selected),
+    () => engine.setAutoContinueEnabled(false),
+  ]) {
+    await playSearch();
+    audio.emit('ended');
+    assert.ok(release);
+    interrupt();
+    release();
+    release = undefined;
+    await Promise.resolve();
+    assert.equal(engine.getPlaybackState().currentTrackId, first);
+    engine.queueController.clearUpcoming();
+    engine.setAutoContinueEnabled(true);
+  }
+
+  await playSearch();
+  audio.emit('ended');
+  assert.ok(release);
+  await engine.play(selected);
+  release();
+  await Promise.resolve();
+  assert.equal(engine.getPlaybackState().currentTrackId, selected);
+
+  await playSearch();
+  audio.emit('ended');
+  audio.emit('ended');
+  release!();
+  await Promise.resolve();
+  assert.equal(engine.getPlaybackState().currentTrackId, next);
+  assert.equal(engine.queueController.getState().context?.contextId, 'remote-continuation');
+});
+
+test('Phase 6.6.7 remote playback status ignores late media events and recovers on real progress', async () => {
+  const audio = new FakeAudioElement();
+  const engine = new AudioEngine({ createAudioElement: () => audio, createAudioContext: null });
+  const id = 'remote::11111111-1111-4111-8111-000000000099::11111111-1111-4111-8111-000000000101';
+  engine.setExternalTrackResolver({
+    ownsTrackId: (value) => value === id,
+    getTrack: () => makeTrack(id),
+    isTrackPlayable: () => true,
+    resolveMediaUrl: () => 'lossless-media://fixture/remote',
+  });
+  await engine.play(id);
+  audio.readyState = 4;
+  audio.emit('waiting');
+  audio.emit('pause');
+  assert.equal(engine.getPlaybackState().status, 'playing');
+  audio.readyState = 2;
+  audio.emit('waiting');
+  assert.equal(engine.getPlaybackState().status, 'loading');
+  audio.readyState = 4;
+  audio.currentTime = 1;
+  audio.emit('timeupdate');
+  assert.equal(engine.getPlaybackState().status, 'playing');
+  engine.pause();
+  audio.emit('playing');
+  assert.equal(engine.getPlaybackState().status, 'paused');
 });
 
 test('Phase 6.1.1 IMP-05 & IMP-06: Instant Sidebar auto-hide contract & Library Play Random action', async () => {

@@ -279,6 +279,39 @@ function createHarness() {
   };
 }
 
+test('Phase 6.6.7 a filtered Host track continues from an authorized page without changing Search', async () => {
+  const h = createHarness();
+  await h.store.initialize();
+  await h.store.searchRemoteLibrary('102112');
+  const [hit] = h.store.getSnapshot().remoteTracks;
+  assert.ok(hit);
+  await h.store.playRemoteTrack(hit);
+  assert.equal(h.queueController.getState().context?.kind, 'search');
+  const lastTrackId = buildRemoteTrackId(HOST_A_ID, hit.trackId);
+  const nextId = buildRemoteTrackId(HOST_A_ID, h.hostATracks[1].trackId);
+  const omittedId = buildRemoteTrackId(HOST_A_ID, h.hostATracks[2].trackId);
+  const request = {
+    lastTrackId, lastContext: h.queueController.getState().context, shuffleEnabled: true,
+    recentTrackIds: [lastTrackId, omittedId],
+  };
+  const before = h.counters.listTracksCalls;
+  const plan = await h.store.resolveAutoContinue(request);
+  assert.deepEqual(plan?.context.trackIds, [nextId]);
+  assert.equal(h.counters.listTracksCalls, before + 1);
+  assert.deepEqual(h.store.getSnapshot().remoteTracks.map((track) => track.trackId), [hit.trackId]);
+  assert.equal(await h.store.resolveAutoContinue({
+    ...request, recentTrackIds: [...request.recentTrackIds, nextId],
+  }), null);
+
+  let release!: (page: RemoteLibraryPage<RemoteTrackDto>) => void;
+  h.setCustomListTracks(() => new Promise((resolve) => { release = resolve; }));
+  const pending = h.store.resolveAutoContinue(request);
+  h.pushHostDisconnectFromMain();
+  release({ items: h.hostATracks, total: 3, limit: 100, offset: 0, hasMore: false });
+  assert.equal(await pending, null);
+  assert.equal(await h.store.resolveAutoContinue(request), null);
+});
+
 test('Phase 6.1.3 Cases 1-7, 12-15: Initial load, search, clear, play, unmount/return persistence, rapid changes, playback & queue continuity, zero redundant full-library fetches', async () => {
   const h = createHarness();
   await h.store.initialize();

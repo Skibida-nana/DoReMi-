@@ -100,6 +100,13 @@ test('Phase 6.3 Provider-1: Safe Tailscale CLI path finder, sanitization, versio
   const badArg = await safeExec.exec(['status', 'bad\narg']);
   assert.equal(badArg.ok, false);
   assert.equal(badArg.errorCode, 'INVALID_ARGS');
+
+  const abort = new AbortController();
+  abort.abort();
+  const mustNotDiscover = new SafeTailscaleCliExecutor({
+    findExecutable: () => assert.fail('Pre-aborted CLI must exit before executable discovery'),
+  });
+  assert.equal((await mustNotDiscover.exec(['status'], { signal: abort.signal })).errorCode, 'ABORTED');
 });
 
 test('Phase 6.3 Provider-2: Tailscale detection matrix (missing, old version, service down, login required, MagicDNS/HTTPS, Funnel permission, malformed JSON, timeout)', async () => {
@@ -157,8 +164,11 @@ test('Phase 6.3 Provider-2: Tailscale detection matrix (missing, old version, se
 });
 
 test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting private Serve/unrelated routes and cleans up ONLY owned routes', async () => {
+  let persistedTarget: string | undefined;
+  let leaveMountAfterOff = false;
   let funnelCfg: Record<string, unknown> = {
     TCP: { '443': { HTTPS: true } },
+    Foreground: { temporary: { TCP: { '10000': { HTTPS: true } } } },
     Web: {
       [`${VALID_DNS}:443`]: {
         Handlers: {
@@ -180,6 +190,7 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
       const portFlag = args.find((a) => a.startsWith('--https='))!;
       const pathFlag = args.find((a) => a.startsWith('--set-path='))!;
       const target = args[args.length - 1];
+      assert.equal(persistedTarget, target, 'Persist exact candidate before invoking Funnel mutation');
       const port = portFlag.split('=')[1];
       const mount = pathFlag.split('=')[1];
       const key = `${VALID_DNS}:${port}`;
@@ -197,6 +208,7 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
       return okExec('');
     }
     if (args[0] === 'funnel' && args.includes('off')) {
+      if (leaveMountAfterOff) return okExec('');
       const portFlag = args.find((a) => a.startsWith('--https='))!;
       const pathFlag = args.find((a) => a.startsWith('--set-path='))!;
       const port = portFlag.split('=')[1];
@@ -213,16 +225,18 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
   });
 
   const provider = new TailscaleFunnelProvider({ cli });
-  // Port 443 has private Serve route -> detectStatus marks route_conflict for preferred 443, while 8443/10000 available
+  // A private background route occupies 443 and a foreground session occupies 10000.
   const status443 = await provider.detectStatus({ preferredPort: 443 });
   assert.equal(status443.detectionStatus, 'route_conflict');
-  assert.deepEqual(status443.availablePublicPorts, [8443, 10000]);
+  assert.deepEqual(status443.availablePublicPorts, [8443]);
+  assert.equal((await provider.detectStatus({ preferredPort: 10000 })).detectionStatus, 'route_conflict');
 
   // Port 8443 succeeds cleanly without touching port 443!
   const act = await provider.activateRoute({
     localGatewayPort: 51234,
     preferredPublicPort: 8443,
     mountPath: '/doremi-connect',
+    persistCandidate: ({ localTarget }) => { persistedTarget = localTarget; },
   });
   assert.equal(act.ok, true);
   if (act.ok) {
@@ -230,6 +244,17 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
     // Private 443 route remains untouched!
     const inspected443 = inspectServeConfigPorts(JSON.stringify(funnelCfg), VALID_DNS)[443];
     assert.equal(inspected443.handlers['/other-app']?.proxy, 'http://127.0.0.1:9000');
+
+    const originalHandler = cli.handler;
+    cli.exePath = null;
+    assert.equal((await provider.deactivateOwnedRoute(act.ownedRoute)).ok, false);
+    cli.exePath = 'C:\\Program Files\\Tailscale\\tailscale.exe';
+    cli.handler = async () => errExec('No serve config');
+    assert.equal((await provider.deactivateOwnedRoute(act.ownedRoute)).ok, false);
+    cli.handler = originalHandler;
+    leaveMountAfterOff = true;
+    assert.equal((await provider.deactivateOwnedRoute(act.ownedRoute)).ok, false);
+    leaveMountAfterOff = false;
 
     // Verify deactivation sends targeted `--set-path=/doremi-connect off`, NEVER `funnel reset`!
     const deact = await provider.deactivateOwnedRoute(act.ownedRoute);

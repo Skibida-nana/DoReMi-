@@ -191,16 +191,16 @@ export function usePlaybackTimeSeconds(): number {
  */
 export function useActiveLyricGroupIndex(
   lyricGroups: readonly TimedLyricGroup[],
-  enabled: boolean,
+  trackId: string,
 ): number {
   return useSyncExternalStore(
-    (onStoreChange) => (enabled ? engine.subscribe(() => onStoreChange()) : () => {}),
+    (onStoreChange) => (trackId ? engine.subscribe(() => onStoreChange()) : () => {}),
     () => {
-      if (!enabled || lyricGroups.length === 0) {
+      if (!trackId || lyricGroups.length === 0) {
         return -1;
       }
       const state = engine.getPlaybackState();
-      if (!state.currentTrackId) {
+      if (state.currentTrackId !== trackId) {
         return -1;
       }
       return findActiveLyricGroupIndex(lyricGroups, state.currentTimeSeconds);

@@ -22,6 +22,7 @@ import { buildRemoteTrackMediaUrl } from '../src/shared/contracts/media-protocol
 import {
   createIsolatedTestCa,
   createLoopbackLookup,
+  rewriteFunnelMountRequestUrl,
 } from './helpers/test-ca-https';
 
 const REMOTE_HOST_A = 'doremi-alpha.tail8888.ts.net';
@@ -136,12 +137,13 @@ async function startCountingTlsProxy(options: {
         return;
       }
       const urlPath = req.url || '/';
-      if (!urlPath.startsWith(options.mountPath)) {
+      const upstreamPath = rewriteFunnelMountRequestUrl(urlPath, options.mountPath, true);
+      if (upstreamPath === null) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: 'NOT_FOUND' }));
         return;
       }
-      if (options.interceptVerifyHost && urlPath.endsWith('/remote/verify-host')) {
+      if (options.interceptVerifyHost && upstreamPath.endsWith('/remote/verify-host')) {
         const fake = options.interceptVerifyHost();
         if (fake) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -161,7 +163,7 @@ async function startCountingTlsProxy(options: {
         {
           host: '127.0.0.1',
           port: gwPort,
-          path: urlPath,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: false,

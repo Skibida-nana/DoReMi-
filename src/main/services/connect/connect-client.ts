@@ -31,6 +31,7 @@ import type {
   ClientStreamTraceEntry,
   ConnectClientSnapshot,
   ConnectErrorCode,
+  ConnectPlaybackContext,
   ConnectionSelectionMode,
   ConnectTransportMode,
   DiscoveredHostRecord,
@@ -62,10 +63,12 @@ import {
   type FlacStreamPlan,
 } from '../flac-stream-sanitizer';
 import type { ConnectRepository, StoredRememberedHost } from './connect-repository';
+import { ConnectWorkBarrier } from './connect-work-barrier';
 import { LanDiscoveryService } from './lan-discovery-service';
 import { isEligibleLanSocketAddress } from './network-interfaces';
 import { NetworkChangeMonitor } from './network-monitor';
 import { RemoteAlacStreamManager } from './remote-alac-decoder';
+import { RemotePlaybackBuffer, validateCacheableAudioRange } from './remote-playback-buffer';
 import {
   verifyRemoteEndpointDescriptor,
   verifyRemoteHostIdentityProof,
@@ -231,11 +234,21 @@ export class ConnectClientService {
   private reconnectAttempt = 0;
   private enrollmentState: ClientEnrollmentSessionState = { status: 'idle' };
   private activeEnrollmentAbort: AbortController | null = null;
+  private readonly remoteBuffer = new RemotePlaybackBuffer();
+  private managedReadAbort = new AbortController();
+  private playbackContext: (ConnectPlaybackContext & { owner: string }) | null = null;
+  private readonly demandCacheEnabled: boolean;
+  private readonly backgroundWork = new ConnectWorkBarrier();
+  private shuttingDown = false;
   private stateListeners = new Set<(snapshot: ConnectClientSnapshot) => void>();
 
   private readonly remoteAlac = new RemoteAlacStreamManager();
   private readonly remoteTrackMetaCache = new Map<string, RemoteTrackDto>();
-  private readonly inflightTrackMeta = new Map<string, Promise<RemoteTrackDto | null>>();
+  private readonly inflightTrackMeta = new Map<string, {
+    generation: number;
+    signal?: AbortSignal;
+    work: Promise<RemoteTrackDto | null>;
+  }>();
   private readonly remoteLyricsCache = new Map<string, CachedClientLyricsEntry>();
   private readonly inflightLyrics = new Map<string, Promise<ResolvedTrackLyrics>>();
   private readonly scopedAgents = new Map<string, https.Agent>();
@@ -258,11 +271,13 @@ export class ConnectClientService {
     networkMonitor?: NetworkChangeMonitor;
     smartPolicy?: Partial<SmartConnectionPolicyConfig>;
     nowMs?: () => number;
+    demandCacheEnabled?: boolean;
   }) {
     this.connectRepo = options.connectRepo;
     this.secrets = options.secrets;
     this.discovery = options.discovery ?? new LanDiscoveryService();
     this.publicHttpsOptions = options.publicHttpsOptions;
+    this.demandCacheEnabled = options.demandCacheEnabled !== false;
     this.networkMonitor =
       options.networkMonitor ??
       new NetworkChangeMonitor({
@@ -285,9 +300,9 @@ export class ConnectClientService {
           return found;
         },
         prepareLanTransport: (host, signal, overrideEp) =>
-          this.prepareLanTransportInternal(host, signal, overrideEp),
+          this.backgroundWork.run(() => this.prepareLanTransportInternal(host, signal, overrideEp)),
         prepareRemoteTransport: (host, signal) =>
-          this.prepareRemoteTransportInternal(host, signal),
+          this.backgroundWork.run(() => this.prepareRemoteTransportInternal(host, signal)),
         probeActiveTransportHealth: (session, signal) =>
           this.probeSessionHealthInternal(session, signal),
         commitPreparedSession: (session, meta) =>
@@ -436,6 +451,8 @@ export class ConnectClientService {
     preserveValidHostCache?: boolean;
     gracefulDrainMs?: number;
   }): number {
+    this.clearManagedBuffer();
+    if (!options?.preserveValidHostCache) this.playbackContext = null;
     let cancelled = 0;
     if (options?.gracefulDrainMs && options.gracefulDrainMs > 0) {
       const draining = Array.from(this.activeStreamAborts);
@@ -514,6 +531,7 @@ export class ConnectClientService {
       recentTraces: this.recentTraces.map((item) => ({ ...item })),
       recentSecurityEvents: this.securityEvents.map((ev) => ({ ...ev })),
       smartConnection: this.smartManager.getDiagnosticsSnapshot(),
+      remoteBuffer: this.remoteBuffer.snapshot(),
     };
   }
 
@@ -1181,6 +1199,7 @@ export class ConnectClientService {
           remoteCredentialRef: remoteCredRef,
         });
         if (this.activeHost?.hostId === remembered.hostId && this.activeTransport === 'remote-https') {
+          if (this.activeToken !== bundle.remoteCredential) this.clearManagedBuffer();
           this.activeToken = bundle.remoteCredential;
           this.activeRemoteDescriptor = verifiedDescriptor;
         }
@@ -1681,18 +1700,13 @@ export class ConnectClientService {
       const needsRefresh = !Number.isFinite(expMs) || expMs - Date.now() < 7 * 86_400_000;
       if (needsRefresh) {
         // Best-effort background refresh of expiring/expired signed Remote Endpoint Descriptor while on trusted LAN
-        void this.syncRemoteAccessOverLan(session.host.hostId, { silent: true })
-          .then(() => {
-            if (this.activeHost?.hostId === session.host.hostId) {
-              try {
-                this.activeHost =
-                  this.connectRepo.findRememberedHost(session.host.hostId) ?? this.activeHost;
-                this.emitSnapshot();
-              } catch {
-                // Ignore if client database closed during disconnect/shutdown
-              }
-            }
-          })
+        void this.backgroundWork.run(async () => {
+          await this.syncRemoteAccessOverLan(session.host.hostId, { silent: true });
+          if (this.activeHost?.hostId === session.host.hostId) {
+            this.activeHost = this.connectRepo.findRememberedHost(session.host.hostId) ?? this.activeHost;
+            this.emitSnapshot();
+          }
+        })
           .catch(() => {});
       }
     }
@@ -1794,13 +1808,25 @@ export class ConnectClientService {
     return this.getSnapshot();
   }
 
-  async shutdown(): Promise<void> {
+  beginShutdown(): void {
+    if (this.shuttingDown) return;
+    this.shuttingDown = true;
+    this.clearManagedBuffer();
+    this.backgroundWork.close();
+    this.activeEnrollmentAbort?.abort();
+    this.abortActiveUpstreamStreams();
     this.smartManager.shutdown();
+  }
+
+  async shutdown(): Promise<void> {
+    this.beginShutdown();
     await this.disconnect().catch(() => {});
+    await this.backgroundWork.drain();
     this.destroyScopedAgents();
   }
 
   handleSystemSuspend(): void {
+    this.clearManagedBuffer();
     this.abortActiveUpstreamStreams();
     this.destroyScopedAgents();
     this.smartManager.handleSystemSuspend();
@@ -1869,6 +1895,7 @@ export class ConnectClientService {
         }
         const remRef = host.remoteCredentialRef ?? `client.host.${host.hostId}.remoteToken`;
         await this.secrets.setSecret(remRef, rotated.remoteToken);
+        this.clearManagedBuffer();
         this.activeToken = rotated.remoteToken;
         this.destroyScopedAgents({ hostId: host.hostId, transport: 'remote-https' });
       } else {
@@ -1898,6 +1925,7 @@ export class ConnectClientService {
         }
 
         await this.secrets.setSecret(host.credentialRef, rotated.deviceToken);
+        this.clearManagedBuffer();
         this.activeToken = rotated.deviceToken;
         this.destroyScopedAgents({ hostId: host.hostId, transport: 'lan-direct' });
       }
@@ -1950,12 +1978,13 @@ export class ConnectClientService {
     if (options?.query) params.set('q', options.query.slice(0, 120));
     if (options?.albumKey) params.set('albumKey', options.albumKey.slice(0, 48));
     if (options?.artist) params.set('artist', options.artist.slice(0, 120));
+    const hostId = this.activeHost?.hostId;
     const page = await this.requestActiveHostWithRecovery<RemoteLibraryPage<RemoteTrackDto>>(
       `/library/tracks?${params.toString()}`,
     );
-    if (this.activeHost) {
+    if (hostId && this.activeHost?.hostId === hostId) {
       for (const dto of page.items) {
-        this.cacheRemoteTrackDto(this.activeHost.hostId, dto);
+        this.cacheRemoteTrackDto(hostId, dto);
       }
     }
     return page;
@@ -2093,15 +2122,20 @@ export class ConnectClientService {
     trackId: string,
     signal?: AbortSignal,
   ): Promise<RemoteTrackDto | null> {
+    if (signal?.aborted) return null;
     const cleanTrackId = trackId.toLowerCase();
     const cacheKey = `${host.hostId}::${cleanTrackId}`;
     const cached = this.remoteTrackMetaCache.get(cacheKey);
     if (cached) {
       return cached;
     }
+    const generation = this.smartManager.getConnectionGeneration();
     const existing = this.inflightTrackMeta.get(cacheKey);
-    if (existing) {
-      return existing;
+    if (existing?.generation === generation && !existing.signal?.aborted) {
+      const result = await existing.work;
+      if (result || !existing.signal?.aborted || signal?.aborted ||
+          generation !== this.smartManager.getConnectionGeneration()) return result;
+      return this.getRemoteTrackMeta(host, token, trackId, signal);
     }
     const work = (async (): Promise<RemoteTrackDto | null> => {
       try {
@@ -2124,15 +2158,19 @@ export class ConnectClientService {
                 bearerToken: token,
                 signal,
               });
+        if (signal?.aborted || generation !== this.smartManager.getConnectionGeneration() ||
+            this.activeHost?.hostId !== host.hostId || this.activeToken !== token) return null;
         this.cacheRemoteTrackDto(host.hostId, dto);
         return dto;
       } catch {
         return null;
-      } finally {
+      }
+    })().finally(() => {
+      if (this.inflightTrackMeta.get(cacheKey)?.work === work) {
         this.inflightTrackMeta.delete(cacheKey);
       }
-    })();
-    this.inflightTrackMeta.set(cacheKey, work);
+    });
+    this.inflightTrackMeta.set(cacheKey, { generation, signal, work });
     return work;
   }
 
@@ -2146,6 +2184,10 @@ export class ConnectClientService {
     signal?: AbortSignal;
     disarmTimeoutAfterHeaders?: boolean;
   }): Promise<UpstreamOpenResult> {
+    params.signal?.throwIfAborted();
+    if (this.activeHost?.hostId !== params.host.hostId || this.activeToken !== params.token) {
+      throw new ConnectClientRequestError('CONNECTION_FAILED', 'Playback session changed before the range request.');
+    }
     const reqHeaders: Record<string, string> = {
       Authorization: `Bearer ${params.token}`,
       'X-DoReMi-Correlation': params.correlationId,
@@ -2170,6 +2212,11 @@ export class ConnectClientService {
 
     const maxRetries = STREAM_TRANSIENT_RETRY_DELAYS_MS.length;
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      if (streamAbort.signal.aborted || params.signal?.aborted
+          || this.activeHost?.hostId !== params.host.hostId || this.activeToken !== params.token) {
+        cleanupAbortTracking();
+        throw new ConnectClientRequestError('CONNECTION_FAILED', 'Playback range request was cancelled.');
+      }
       let upstream: http.IncomingMessage;
       try {
         upstream =
@@ -2198,17 +2245,22 @@ export class ConnectClientService {
         throw err;
       }
 
-      upstream.once('close', cleanupAbortTracking);
-      upstream.once('end', cleanupAbortTracking);
-      upstream.once('error', cleanupAbortTracking);
-
       const status = upstream.statusCode ?? 502;
       if (status < 400) {
+        upstream.once('close', cleanupAbortTracking);
+        upstream.once('end', cleanupAbortTracking);
+        upstream.once('error', cleanupAbortTracking);
         this.smartManager.recordTransportSuccess(useRemoteHttps ? 'remote-https' : 'lan-direct');
         return { upstream, status, errorBodyText: null, errorApiCode: null };
       }
 
-      const bodyText = await readStreamTextLimited(upstream, 16 * 1024);
+      let bodyText: string;
+      try {
+        bodyText = await readStreamTextLimited(upstream, 16 * 1024);
+      } catch (error) {
+        cleanupAbortTracking();
+        throw error;
+      }
       let apiCode: string | null = null;
       try {
         const parsed = bodyText ? (JSON.parse(bodyText) as { code?: unknown }) : null;
@@ -2221,6 +2273,8 @@ export class ConnectClientService {
       upstream.destroy();
 
       if (status === 401 || status === 403) {
+        cleanupAbortTracking();
+        this.clearManagedBuffer();
         if (apiCode === 'ACCESS_REVOKED' || bodyText.includes('ACCESS_REVOKED')) {
           this.handleTerminalConnectionError(
             'ACCESS_REVOKED',
@@ -2243,15 +2297,98 @@ export class ConnectClientService {
       const isTransientConcurrency =
         (status === 429 && apiCode !== 'CLIENT_LIMIT_REACHED') || status === 503;
 
-      if (isTransientConcurrency && attempt < maxRetries && !params.signal?.aborted) {
-        await delayAbortable(STREAM_TRANSIENT_RETRY_DELAYS_MS[attempt], params.signal);
+      if (isTransientConcurrency && attempt < maxRetries && !streamAbort.signal.aborted) {
+        try {
+          await delayAbortable(STREAM_TRANSIENT_RETRY_DELAYS_MS[attempt], streamAbort.signal);
+        } catch (error) {
+          cleanupAbortTracking();
+          throw error;
+        }
         continue;
       }
 
+      cleanupAbortTracking();
       return { upstream, status, errorBodyText: bodyText, errorApiCode: apiCode };
     }
 
     throw new ConnectClientRequestError('CONNECTION_FAILED', 'Remote Host request retry exhausted.');
+  }
+
+  private managedRangeKey(host: StoredRememberedHost, token: string, trackId: string): string | null {
+    if (!this.demandCacheEnabled || this.shuttingDown || this.activeHost?.hostId !== host.hostId
+        || this.activeHost.pinnedFingerprint !== host.pinnedFingerprint || this.activeToken !== token) return null;
+    const playback = this.playbackContext;
+    if (playback && (playback.state === 'inactive' || playback.hostId !== host.hostId
+        || playback.trackId !== trackId)) return null;
+    return [host.hostId, host.pinnedFingerprint, host.deviceId, trackId].join('::');
+  }
+
+  private clearManagedBuffer(): void {
+    this.managedReadAbort.abort();
+    this.managedReadAbort = new AbortController();
+    this.remoteBuffer.clear();
+  }
+
+  setPlaybackContext(context: ConnectPlaybackContext, owner: string): void {
+    if (this.shuttingDown || context.hostId !== this.activeHost?.hostId ||
+        context.connectionGeneration !== this.smartManager.getConnectionGeneration()) return;
+    const previous = this.playbackContext;
+    if (previous?.owner === owner && previous.connectionGeneration === context.connectionGeneration) {
+      if (context.playbackGeneration < previous.playbackGeneration) return;
+      if (context.state === 'inactive' && previous.trackId !== context.trackId) return;
+    }
+    this.playbackContext = { ...context, owner };
+    if (context.state === 'inactive' || (previous && (previous.trackId !== context.trackId
+        || previous.hostId !== context.hostId || previous.owner !== owner))) this.clearManagedBuffer();
+  }
+
+  private async tryReadManagedRange<T>(params: {
+    host: StoredRememberedHost;
+    token: string;
+    trackId: string;
+    rangeHeader: string;
+    correlationId: string;
+    signal?: AbortSignal;
+    deliver: (body: ReadableStream<Uint8Array>, readHeaders: http.IncomingHttpHeaders) => T;
+  }): Promise<{ hit: T | null; denied?: UpstreamOpenResult }> {
+    const { host, token, trackId, rangeHeader, correlationId, signal, deliver } = params;
+    const key = this.managedRangeKey(host, token, trackId);
+    if (!key || signal?.aborted || !this.remoteBuffer.mayReuse(key, rangeHeader)) return { hit: null };
+    const epoch = this.remoteBuffer.generation;
+    // Validate authorization and revision on the current transport before serving a hit.
+    const validationSignal = signal ? AbortSignal.any([signal, this.managedReadAbort.signal]) : this.managedReadAbort.signal;
+    const startedAt = Date.now();
+    const transport = this.activeTransport ?? undefined;
+    let fresh: UpstreamOpenResult;
+    try {
+      fresh = await this.openPinnedUpstreamWithRetry({
+        host, token, apiSubPath: '/stream/' + trackId, method: 'HEAD', rangeHeader, correlationId,
+        signal: validationSignal,
+      });
+    } catch (error) {
+      if (mapNetworkErrorCode(error) === 'HOST_IDENTITY_MISMATCH') throw error;
+      return { hit: null };
+    }
+    fresh.upstream.resume();
+    this.recordStreamTrace({
+      timestamp: new Date(startedAt).toISOString(),
+      correlationId, hostId: host.hostId, trackId, transport,
+      kind: 'cache-validation', method: 'HEAD', rangeHeader,
+      statusCode: fresh.status, contentType: null,
+      errorCode: null,
+      detail: null, bytesDelivered: 0, durationMs: Date.now() - startedAt,
+    });
+    if (fresh.status === 401 || fresh.status === 403) return { hit: null, denied: fresh };
+    if (fresh.status === 404 || fresh.status === 416) this.clearManagedBuffer();
+    if (epoch !== this.remoteBuffer.generation || validationSignal.aborted ||
+        this.managedRangeKey(host, token, trackId) !== key) return { hit: null };
+    const range = validateCacheableAudioRange(fresh.status, fresh.upstream.headers, rangeHeader);
+    if (!range) {
+      this.clearManagedBuffer();
+      return { hit: null };
+    }
+    const body = this.remoteBuffer.read(key, range, validationSignal);
+    return { hit: body ? deliver(body, fresh.upstream.headers) : null };
   }
 
   private async fetchRemoteByteRange(params: {
@@ -2396,7 +2533,12 @@ export class ConnectClientService {
       });
     }
 
+    const generation = this.smartManager.getConnectionGeneration();
     const meta = await this.getRemoteTrackMeta(host, token, parsed.trackId, request.signal);
+    if (request.signal.aborted || generation !== this.smartManager.getConnectionGeneration() ||
+        this.activeHost?.hostId !== host.hostId || this.activeToken !== token) {
+      return new Response(null, { status: 499, headers: corsHeaders });
+    }
     const containerLower = meta?.container?.toLowerCase() ?? '';
     const codecLower = meta?.codec?.toLowerCase() ?? '';
 
@@ -2715,10 +2857,23 @@ export class ConnectClientService {
     const { host, token, apiSubPath, trackId, kind, request, corsHeaders } = params;
     const range = request.headers.get('range');
     const startedAtMs = Date.now();
+    const traceStart = performance.now();
+    const transport = this.activeTransport ?? undefined;
     const correlationId = this.nextCorrelationId();
+    const key = kind === 'stream' && range && request.method === 'GET'
+      ? this.managedRangeKey(host, token, trackId) : null;
+    const epoch = this.remoteBuffer.generation;
 
     try {
-      const opened = await this.openPinnedUpstreamWithRetry({
+      const reused = key && range ? await this.tryReadManagedRange({
+        host, token, trackId, rangeHeader: range, correlationId, signal: request.signal,
+        deliver: (body, headers) => new Response(body, {
+          status: 206, headers: buildProxyMediaHeaders(corsHeaders, headers, correlationId),
+        }),
+      }) : null;
+      if (reused?.hit) return reused.hit;
+      const networkStart = performance.now();
+      const opened = reused?.denied ?? await this.openPinnedUpstreamWithRetry({
         host,
         token,
         apiSubPath,
@@ -2730,6 +2885,7 @@ export class ConnectClientService {
       });
 
       const { upstream, status, errorBodyText, errorApiCode } = opened;
+      const headersMs = Date.now() - startedAtMs;
       const upstreamContentType =
         typeof upstream.headers['content-type'] === 'string'
           ? upstream.headers['content-type']
@@ -2796,23 +2952,7 @@ export class ConnectClientService {
         );
       }
 
-      const outHeaders = new Headers(corsHeaders);
-      for (const hName of [
-        'content-type',
-        'content-length',
-        'content-range',
-        'accept-ranges',
-        'cache-control',
-        'etag',
-        'x-doremi-source-revision',
-        'x-doremi-transfer-mode',
-      ]) {
-        const val = upstream.headers[hName];
-        if (typeof val === 'string') {
-          outHeaders.set(hName, val);
-        }
-      }
-      outHeaders.set('X-DoReMi-Correlation', correlationId);
+      const outHeaders = buildProxyMediaHeaders(corsHeaders, upstream.headers, correlationId);
 
       if (request.method === 'HEAD') {
         upstream.resume();
@@ -2834,10 +2974,28 @@ export class ConnectClientService {
         return new Response(null, { status, headers: outHeaders });
       }
 
+      const cacheable = range ? validateCacheableAudioRange(status, upstream.headers, range) : null;
+      const capture = key && cacheable && this.remoteBuffer.generation === epoch
+        && this.managedRangeKey(host, token, trackId) === key
+        ? this.remoteBuffer.capture(key, cacheable, request.signal) : null;
+      const sampleEpoch = this.remoteBuffer.generation;
+      let firstByteMs: number | null = null;
       const webBody = createUpstreamWebStream({
         upstream,
         signal: request.signal,
-        onComplete: (bytesDelivered, streamErrCode) => {
+        measureBackpressure: Boolean(capture),
+        onChunk: (chunk) => {
+          firstByteMs ??= performance.now() - networkStart;
+          capture?.append(chunk);
+        },
+        onComplete: (bytesDelivered, streamErrCode, complete, backpressureMs) => {
+          capture?.finish(complete);
+          if (capture && complete && cacheable && firstByteMs !== null && backpressureMs <= 5
+              && bytesDelivered === cacheable.end - cacheable.start + 1
+              && sampleEpoch === this.remoteBuffer.generation) {
+            const bitrate = this.remoteTrackMetaCache.get(host.hostId + '::' + trackId)?.bitrateBps ?? null;
+            this.remoteBuffer.observeNetwork(bytesDelivered, performance.now() - networkStart, firstByteMs, bitrate);
+          }
           this.recordStreamTrace({
             timestamp: new Date(startedAtMs).toISOString(),
             correlationId,
@@ -2852,6 +3010,9 @@ export class ConnectClientService {
             detail: streamErrCode ? 'Upstream stream interrupted before completion' : null,
             bytesDelivered,
             durationMs: Date.now() - startedAtMs,
+            headersMs,
+            firstByteMs: firstByteMs === null ? null : Math.round(networkStart - traceStart + firstByteMs),
+            transport,
           });
         },
       });
@@ -2984,6 +3145,7 @@ export class ConnectClientService {
   }
 
   private handleTerminalConnectionError(code: ConnectErrorCode, message: string): void {
+    this.clearManagedBuffer();
     const hostId = this.activeHost?.hostId ?? this.smartManager.getIntendedHostId();
     const transport: ConnectTransportMode = this.activeTransport ?? 'lan-direct';
     if (hostId) {
@@ -3526,22 +3688,40 @@ async function readUpstreamBinary(
   return Buffer.concat(chunks);
 }
 
+function buildProxyMediaHeaders(
+  cors: Record<string, string>, upstream: http.IncomingHttpHeaders, correlationId: string,
+): Headers {
+  const headers = new Headers(cors);
+  for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control',
+    'etag', 'x-doremi-source-revision', 'x-doremi-transfer-mode']) {
+    const value = upstream[name];
+    if (typeof value === 'string') headers.set(name, value);
+  }
+  headers.set('X-DoReMi-Correlation', correlationId);
+  return headers;
+}
+
 function createUpstreamWebStream(params: {
   upstream: http.IncomingMessage;
   prefixChunk?: Uint8Array | null;
   signal?: AbortSignal;
-  onComplete: (bytesDelivered: number, errorCode: string | null) => void;
+  onChunk?: (bytes: Uint8Array) => void;
+  measureBackpressure?: boolean;
+  onComplete: (bytesDelivered: number, errorCode: string | null, complete: boolean, backpressureMs: number) => void;
 }): ReadableStream<Uint8Array> {
   const { upstream, prefixChunk, signal, onComplete } = params;
   let bytesDelivered = 0;
   let completed = false;
   let closedByUpstream = false;
   let prefixPending = prefixChunk ?? null;
+  let pauseStartedAt: number | null = null;
+  let backpressureMs = 0;
 
-  const finish = (errCode: string | null) => {
+  const finish = (errCode: string | null, complete = false) => {
     if (completed) return;
     completed = true;
-    onComplete(bytesDelivered, errCode);
+    const pausedFor = pauseStartedAt === null ? 0 : performance.now() - pauseStartedAt;
+    onComplete(bytesDelivered, errCode, complete, backpressureMs + pausedFor);
   };
 
   return new ReadableStream<Uint8Array>({
@@ -3581,7 +3761,9 @@ function createUpstreamWebStream(params: {
         bytesDelivered += out.byteLength;
         try {
           controller.enqueue(out);
+          params.onChunk?.(out);
           if ((controller.desiredSize ?? 0) <= 0) {
+            if (params.measureBackpressure) pauseStartedAt ??= performance.now();
             upstream.pause();
           }
         } catch {
@@ -3594,7 +3776,7 @@ function createUpstreamWebStream(params: {
       const onEnd = () => {
         closedByUpstream = true;
         cleanupListeners();
-        finish(null);
+        finish(null, upstream.complete);
         try {
           controller.close();
         } catch {
@@ -3636,6 +3818,10 @@ function createUpstreamWebStream(params: {
     },
     pull() {
       if (!completed) {
+        if (pauseStartedAt !== null) {
+          backpressureMs += performance.now() - pauseStartedAt;
+          pauseStartedAt = null;
+        }
         upstream.resume();
       }
     },

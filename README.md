@@ -1,6 +1,6 @@
 # DoReMi Desktop (Windows) — Offline Hi-Res Audio Player
 
-**Designed & Developed by `kamisamao`** · **Version**: `1.0.0-rc.9` (`RELEASE CANDIDATE - PENDING UAT`)
+**Designed & Developed by `kamisamao`** · **Version**: `1.0.0-rc.9` (`RELEASE CANDIDATE - PHASE 6.1–6.5 CORE UAT 16/16 VERIFIED`)
 
 Ứng dụng nghe nhạc Lossless & Hi-Res chạy **100% cục bộ và offline trên Windows PC**, xây dựng bằng **Electron + React + TypeScript + electron-vite + SQLite (`better-sqlite3`) + `@mgz-dev/alac` + `music-metadata` + `electron-builder`**.
 

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';
 import type net from 'node:net';
+import type { Transform } from 'node:stream';
 
 function encodeDerLength(len: number): Buffer {
   if (len < 0x80) return Buffer.from([len]);
@@ -216,14 +217,42 @@ export function createLoopbackLookup(expectedHostname: string): net.LookupFuncti
 }
 
 /**
+ * Rewrites an incoming Funnel request URL (`req.url`) using Tailscale v1.104.7 `ipn/ipnlocal/serve.go`
+ * `--set-path=<mountPath>` semantics:
+ * - Enforces exact segment boundary (`rawPath === mountPath || rawPath.startsWith(mountPath + '/')`).
+ * - Strips `mountPath` from the upstream path (`/` when exact match) while preserving raw query string.
+ */
+export function rewriteFunnelMountRequestUrl(
+  rawUrl: string | undefined,
+  mountPath: string,
+  stripMountPrefix = true,
+): string | null {
+  const url = rawUrl || '/';
+  const qIdx = url.indexOf('?');
+  const rawPath = qIdx >= 0 ? url.slice(0, qIdx) : url;
+  const rawSearch = qIdx >= 0 ? url.slice(qIdx) : '';
+  if (rawPath !== mountPath && !rawPath.startsWith(`${mountPath}/`)) {
+    return null;
+  }
+  if (!stripMountPrefix) {
+    return `${rawPath}${rawSearch}`;
+  }
+  const strippedPath = rawPath.slice(mountPath.length) || '/';
+  return `${strippedPath}${rawSearch}`;
+}
+
+/**
  * Simulates Tailscale Funnel edge TLS termination proxying ONLY a configured mount path
- * to `http://127.0.0.1:<localGatewayPort>`.
+ * to `http://127.0.0.1:<localGatewayPort>`, stripping `mountPath` before forwarding upstream
+ * just like `tailscale funnel --bg --https=<port> --set-path=<mountPath> http://127.0.0.1:<port>`.
  */
 export async function startSimulatedFunnelTlsProxy(options: {
   certPem: string;
   keyPem: string;
   mountPath: string;
-  localGatewayPort: number;
+  localGatewayPort: number | (() => number | null);
+  stripMountPrefix?: boolean;
+  transformResponse?: (response: http.IncomingMessage, url: string, method?: string) => Transform | undefined;
 }): Promise<{
   port: number;
   close(): Promise<void>;
@@ -235,28 +264,49 @@ export async function startSimulatedFunnelTlsProxy(options: {
       minVersion: 'TLSv1.2',
     },
     (req, res) => {
-      const urlPath = req.url || '/';
-      if (!urlPath.startsWith(options.mountPath)) {
+      const upstreamPath = rewriteFunnelMountRequestUrl(
+        req.url,
+        options.mountPath,
+        options.stripMountPrefix !== false,
+      );
+      if (upstreamPath === null) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ code: 'NOT_FOUND', message: 'Not mounted on Funnel.' }));
         return;
       }
 
+      const resolvedPort =
+        typeof options.localGatewayPort === 'function'
+          ? options.localGatewayPort()
+          : options.localGatewayPort;
+      if (!resolvedPort || resolvedPort <= 0) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 'BAD_GATEWAY', message: 'Remote Gateway unreachable.' }));
+        return;
+      }
+
       const fwdHeaders = { ...req.headers };
       delete fwdHeaders.host;
-      // Edge reverse proxy forwards path unchanged just like Tailscale `funnel --set-path`
       const upstream = http.request(
         {
           host: '127.0.0.1',
-          port: options.localGatewayPort,
-          path: urlPath,
+          port: resolvedPort,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: false,
         },
         (upRes) => {
           res.writeHead(upRes.statusCode ?? 502, upRes.headers);
-          upRes.pipe(res);
+          const transform = options.transformResponse?.(upRes, upstreamPath, req.method);
+          if (transform) {
+            res.once('close', () => { transform.destroy(); upRes.destroy(); });
+            upRes.once('error', () => res.destroy());
+            transform.once('error', () => res.destroy());
+            upRes.pipe(transform).pipe(res);
+          } else {
+            upRes.pipe(res);
+          }
         },
       );
       upstream.on('error', () => {

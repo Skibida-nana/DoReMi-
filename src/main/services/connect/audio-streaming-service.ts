@@ -102,6 +102,19 @@ export class ConnectAudioStreamingService {
     }
 
     const resolved = await this.fsGuard.resolveAuthorizedAudioFile(trackId);
+    // A superseded seek/track can disconnect while the file is being verified.
+    // It must never claim a stream slot or evict a live request.
+    if (res.destroyed || req.socket.destroyed) {
+      if (resolved.ok) await resolved.handle.close().catch(() => {});
+      this.recordTrace({
+        ...traceBase,
+        statusCode: 499,
+        errorCode: 'CLIENT_DISCONNECTED',
+        bytesSent: 0,
+        durationMs: Date.now() - startedAtMs,
+      });
+      return;
+    }
     if (!resolved.ok) {
       res.writeHead(resolved.status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ code: resolved.code, message: resolved.message }));
@@ -239,7 +252,6 @@ export class ConnectAudioStreamingService {
     };
 
     session.signal.addEventListener('abort', onAbort, { once: true });
-    req.once('close', cleanup);
     res.once('close', cleanup);
 
     const statusCode = isPartial ? 206 : 200;
@@ -253,7 +265,6 @@ export class ConnectAudioStreamingService {
       void err;
     } finally {
       session.signal.removeEventListener('abort', onAbort);
-      req.removeListener('close', cleanup);
       res.removeListener('close', cleanup);
       cleanup();
       this.recordTrace({

@@ -1,6 +1,8 @@
 # BÁO CÁO TRIỂN KHAI TỔNG KẾT — DOREMI PHASE 6.5 (`v1.0.0-rc.9`)
 ## Quản lý Tài nguyên, Quản lý Nguồn điện Windows, Tối ưu Runtime Thích ứng & Độ ổn định Máy chủ Chạy dài
 
+**Checkpoint mới nhất**: `RC9 UAT-fix.3` hoàn thành xác minh tự động và đang chờ UAT vật lý. Kết quả 16/16 dưới đây thuộc bản gốc `RC9 UAT-fix`. [Final stabilization và provenance](./PHASE_6.5_FINAL_STABILIZATION.md).
+
 ---
 
 ## 1. Tóm tắt điều hành (Executive Summary)
@@ -171,7 +173,7 @@ Phase 6.5 biến **DoReMi Personal Hybrid Server** thành một máy chủ nhạ
 - `npm.cmd run build` (`electron-vite build && verify-build.mjs`): **`PASSED`** (`out/main/index.js 795.99 kB` + lazy `codec-manager 122.05 kB`, `out/preload/index.cjs 19.66 kB`, gói giao diện chính `out/renderer/assets/index-CByrnQGl.js 677.38 kB` tăng **`+0,00 kB`** so với `rc.8`, chunk tải lười `ServerPage 400.69 kB`).
 
 ## 41. Xác minh Chức năng Bản Đóng gói Thực tế (Packaged Functional Verification)
-- Đã thực thi trực tiếp trên tệp thực thi đóng gói [`release/v1.0.0-rc.9/win-unpacked/DoReMi.exe`](file:///G:/Source%20code%20DoReMi/release/v1.0.0-rc.9/win-unpacked/DoReMi.exe) với hồ sơ `userData` cô lập hoàn toàn (lưu bằng chứng tại [`qa/logs/phase65-packaged-rc9-verification.json`](file:///G:/Source%20code%20DoReMi/qa/logs/phase65-packaged-rc9-verification.json)):
+- Đã thực thi trực tiếp ban đầu trên [`release/v1.0.0-rc.9/win-unpacked/DoReMi.exe`](file:///G:/Source%20code%20DoReMi/release/v1.0.0-rc.9/win-unpacked/DoReMi.exe) và sau đó chạy lại đầy đủ trên bản vá ổn định [`release/v1.0.0-rc.9-uat-fix/win-unpacked/DoReMi.exe`](file:///G:/Source%20code%20DoReMi/release/v1.0.0-rc.9-uat-fix/win-unpacked/DoReMi.exe) (lưu log mới nhất của `rc.9-uat-fix` tại [`qa/logs/phase65-packaged-rc9-verification.json`](file:///G:/Source%20code%20DoReMi/qa/logs/phase65-packaged-rc9-verification.json)):
   1. **Kiểm tra gói ASAR & Native Addon**: Xác minh `app.asar` phiên bản `1.0.0-rc.9`, đầy đủ các mô-đun Phase 6.5 và `app.asar.unpacked/.../better-sqlite3/prebuilds/win32-x64.node`.
   2. **GUI Smoke Test**: `[smoke-electron] OK (packaged=true, electron=45.4.1, rootChildren=2, diagLogs=1)`.
   3. **Boot 1 — Chức năng Thực tế Toàn diện**: Quét nhập FLAC cục bộ -> phát thực tế trên `<audio>` Chromium (`localCanPlay = true`) -> bật Host -> kiểm chứng 3 chế độ nguồn điện cùng `powerSaveBlocker` thực tế (`blockerDuringHostOnPolicy = true`, `blockerDuringFollowPolicy = false`, `blockerDuringStreamGrace = true`) -> ghép nối LAN TLS SPKI -> phát nhạc từ xa trên `<audio>` Chromium (`remoteCanPlay = true`, `durationsMatch = true`) -> lấy mẫu `ScopedHostResourceBreakdown` -> nối lại kết nối (`CONNECTED_LAN`) -> ngắt kết nối & dừng Host (`stoppedBlockerActive = false`, `stoppedActiveStreams = 0`).
@@ -213,13 +215,22 @@ Giữ nguyên 100% không tự ý sửa sớm trong Phase 6.5 đúng theo hiến
 ## 49. Mức độ Sẵn sàng cho Đợt Rà soát Ổn định Hợp nhất Phase 6.3–6.5 (Combined Stabilization Readiness)
 - Toàn bộ cổng kiểm định kỹ thuật **Gate A -> Gate F** của Phase 6.5 đã đạt: mã nguồn ổn định, bộ cài `v1.0.0-rc.9` đã xác minh chức năng thực tế 2 lượt khởi động, công cụ đo benchmark & soak một lệnh đã sẵn sàng, và danh sách kiểm tra gộp 12 bước nhanh (`Q-01`..`Q-12`) cho phép bạn kiểm chứng đồng thời cả Remote Funnel (6.3), Tự động chuyển mạng (6.4) và Chống ngủ/Tài nguyên (6.5) trong một lần thử nghiệm duy nhất. Không tự động chuyển sang Phase 6.6.
 
-## 50. Trạng thái Triển khai Cuối cùng (Final Implementation Status)
-- `IMPLEMENTATION COMPLETE`
-- `AUTOMATED VERIFICATION COMPLETE` (`232/232 PASS`, `0 FAIL`, `0 SKIP`)
-- `RESOURCE BENCHMARK COMPLETE` (`25/25` kịch bản Before vs After + `118,93s` Soak)
-- `PHYSICAL POWER UAT PENDING`
-- `FUNNEL INTEGRATION NOT RUN`
-- `PHYSICAL INTERNET UAT PENDING`
-- `PHYSICAL HANDOVER UAT PENDING`
-- `EXTENDED SOAK TEST NOT RUN`
-- `COMBINED STABILIZATION PENDING`
+## 50. Trạng thái Triển khai & Nghiệm thu Cuối cùng (Final Acceptance Status)
+- `IMPLEMENTATION COMPLETE` (Phase 6.1 → Phase 6.5 + RC9 UAT-fix)
+- `AUTOMATED VERIFICATION COMPLETE` (`237/237 PASS`, `0 FAIL`, `0 SKIP` trên 56 tệp — `PREVIOUSLY_VERIFIED` khớp snapshot cuối)
+- `RESOURCE BENCHMARK COMPLETE` (`25/25 PASS` — `VERIFIED_CURRENT_TASK` tại `qa/logs/phase65-benchmark-after.json` + `118,93s` Soak `PREVIOUSLY_VERIFIED`)
+- `PACKAGED UAT-FIX VERIFICATION COMPLETE` (`release/v1.0.0-rc.9-uat-fix/` khớp 100% `SHA256SUMS.txt`)
+- `USER_CONFIRMED_PHYSICAL_UAT COMPLETE` (**`16/16 PASS`** trên 2 máy Windows vật lý: Phase 6.2 `2/2`, Phase 6.3 `7/7` qua Hotspot 4G/5G tắt Tailscale trên Client, Phase 6.4 `4/4` bàn giao hai chiều, Phase 6.5 `3/3` giữ thức + Sleep/Resume + dọn Funnel)
+- `UAT ISSUES CLOSED` (`BUG-UAT-001`, `BUG-UAT-003`, `UAT-005`, `BUG-UAT-006`, `BUG-UAT-007` đã đóng; `OBS-UAT-002` phân loại `ENVIRONMENT_ISSUE`; `OBS-UAT-004` phân loại `EXPECTED_SECURITY_BEHAVIOR`)
+- `EXTENDED MANUAL CHECKS`: `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` (negative security thủ công ngoài Internet, `powercfg /requests` Admin chi tiết, soak nhiều giờ ngoài Internet, codec ngoài FLAC trên 4G/5G thật)
+- `NEXT PHASE`: **Phase 6.6 — Intelligent Playback Buffering** (`PHASE_6_6_PLAN_READY` tại [`PHASE_6.6_PLAN.md`](./PHASE_6.6_PLAN.md) · `IMPLEMENTATION_NOT_STARTED` · `AWAITING_USER_APPROVAL`)
+
+---
+
+## 51. Phụ lục Ổn định Sau Physical UAT Đợt 1 (`2026-11-29` — `release/v1.0.0-rc.9-uat-fix/`)
+Sau đợt kiểm thử vật lý đầu tiên trên hai máy Windows với Tailscale `v1.104.7`, đội ngũ đã điều tra nguyên nhân gốc, thực hiện sửa lỗi tối thiểu kèm kiểm toán độc lập 2 vòng với Codex CLI (`read-only`, tier `deep`):
+1. **`BUG-UAT-006` (Critical — Tailscale Funnel Prefix Stripping `404`)**: Xác nhận Tailscale `v1.104.7` cắt tiền tố `--set-path=/doremi-connect` trước khi chuyển tiếp lên cổng loopback. Đã bổ sung `upstreamMountBehavior = 'strip-prefix'` và kiểm tra raw origin-form trước `new URL()` trong `RemoteGatewayService`, giữ nguyên 100% `RemoteEndpointDescriptorV1` và allowlist `403`.
+2. **`BUG-UAT-007` (High — False `READY` & Stale Route Ownership)**: Bổ sung kiểm chứng ứng dụng 2 tầng (`probeLoopbackGatewayCapabilities` + `verifyPublicEndpointReadiness` qua DNS công cộng lọc bỏ CGNAT `100.64.0.0/10` & ULA `fc00::/7` của MagicDNS), `parseServeConfigPortsStrict`, bảo toàn `ownedRemoteRoute` khi chưa xác nhận xóa sạch, chặn đổi cổng khi tuyến cũ chưa dọn xong và hủy tức thì khi `dispose`/`before-quit` (`externalUatVerified: false`).
+3. **`BUG-UAT-003` (High — `Buffer is not defined` trên Sandboxed Renderer)**: Thay `Buffer.byteLength` bằng `getUtf8ByteLength()` (`TextEncoder`) trong `src/shared/contracts/connect-pairing.ts`, giữ nguyên giới hạn `2048 B` và toàn bộ cấu hình Electron sandbox.
+4. **`BUG-UAT-001` (High — UI/Store Race & Shutdown Diagnostics)**: Tách `refreshSnapshots({ silent: true })` kèm `hostSnapshotEpoch` + khóa `remoteAccessAction`, gắn `key` riêng cho nút Bật/Tắt, làm `enableRemoteAccess` idempotent khi đã `READY` (giữ sống luồng đang phát) và bổ sung `RemoteShutdownReason` + `remoteLastError`.
+5. **Bộ kiểm thử & Bộ cài mới**: Thêm `tests/phase65-physical-uat-regressions.test.ts` (`5/5 PASS`), nâng tổng kiểm thử Electron lên **`237 / 237 PASS, 0 FAIL, 0 SKIP`**, và xuất bộ cài mới tại [`release/v1.0.0-rc.9-uat-fix/`](file:///G:/Source%20code%20DoReMi/release/v1.0.0-rc.9-uat-fix/) (bảo toàn nguyên vẹn `release/v1.0.0-rc.1`..`rc.9`).

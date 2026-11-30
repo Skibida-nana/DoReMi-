@@ -310,7 +310,7 @@ export function ServerPage() {
       const visible = !document.hidden;
       setIsPageVisible(visible);
       if (visible && isElectronDesktop) {
-        void connectStore.refreshSnapshots();
+        void connectStore.refreshSnapshots({ silent: true });
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -378,7 +378,7 @@ export function ServerPage() {
       return;
     }
     const timer = setInterval(() => {
-      void connectStore.refreshSnapshots();
+      void connectStore.refreshSnapshots({ silent: true });
     }, 3000);
     return () => clearInterval(timer);
   }, [isElectronDesktop, isPageVisible, tab, connect.hostSnapshot?.state]);
@@ -406,6 +406,15 @@ export function ServerPage() {
   const hostState = hostSnap?.state ?? 'STOPPED';
   const isHostRunning = hostState === 'STANDBY' || hostState === 'ACTIVE';
   const isHostBusy = hostState === 'STARTING' || hostState === 'STOPPING';
+  const remoteState = hostSnap?.remoteAccess?.state ?? 'DISABLED';
+  const isRemoteTransitioning =
+    connect.isMutatingRemoteAccess ||
+    remoteState === 'CHECKING_PROVIDER' ||
+    remoteState === 'STARTING_GATEWAY' ||
+    remoteState === 'STARTING_TUNNEL' ||
+    remoteState === 'VERIFYING_ENDPOINT' ||
+    remoteState === 'STOPPING';
+  const isRemoteControlsBusy = connect.isLoadingHost || isRemoteTransitioning;
   const stateInfo = describeHostState(hostState);
 
   const sharedRootIdSet = useMemo(
@@ -815,11 +824,12 @@ export function ServerPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={remotePublicPortDraft}
+                  disabled={isRemoteControlsBusy || remoteState === 'READY'}
                   onChange={(e) =>
                     setRemotePublicPortDraft(Number(e.target.value) as 443 | 8443 | 10000)
                   }
                   aria-label="Cổng HTTPS công cộng của Funnel"
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)]"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] disabled:opacity-55"
                 >
                   <option value={443}>HTTPS :443 (Mặc định)</option>
                   <option value={8443}>HTTPS :8443</option>
@@ -827,38 +837,49 @@ export function ServerPage() {
                 </select>
 
                 <button
+                  key="check-tailscale-btn"
                   type="button"
                   data-testid="check-tailscale-btn"
-                  disabled={connect.isLoadingHost}
+                  disabled={isRemoteControlsBusy}
                   onClick={() => void connectStore.checkRemoteProvider()}
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
                 >
-                  Kiểm tra Tailscale
+                  {connect.remoteAccessPendingAction === 'checking' || remoteState === 'CHECKING_PROVIDER'
+                    ? 'Đang kiểm tra...'
+                    : 'Kiểm tra Tailscale'}
                 </button>
 
-                {hostSnap?.remoteAccess?.state === 'READY' ? (
+                {remoteState === 'READY' || remoteState === 'STOPPING' ? (
                   <button
+                    key="disable-remote-access-btn"
                     type="button"
                     data-testid="disable-remote-access-btn"
-                    disabled={connect.isLoadingHost}
-                    onClick={() => void connectStore.disableRemoteAccess()}
+                    disabled={isRemoteControlsBusy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void connectStore.disableRemoteAccess();
+                    }}
                     className="rounded-xl border border-rose-500/35 bg-rose-500/15 px-3.5 py-1.5 text-[12px] font-semibold text-rose-300 disabled:opacity-50"
                   >
-                    Tắt Remote HTTPS
+                    {connect.remoteAccessPendingAction === 'disabling' || remoteState === 'STOPPING'
+                      ? 'Đang tắt Remote HTTPS...'
+                      : 'Tắt Remote HTTPS'}
                   </button>
                 ) : (
                   <button
+                    key="enable-remote-access-btn"
                     type="button"
                     data-testid="enable-remote-access-btn"
-                    disabled={!isHostRunning || !confirmRemoteExposure || connect.isLoadingHost}
-                    onClick={() =>
+                    disabled={!isHostRunning || !confirmRemoteExposure || isRemoteControlsBusy}
+                    onClick={(e) => {
+                      e.stopPropagation();
                       void connectStore.enableRemoteAccess({
                         confirmPublicExposure: confirmRemoteExposure,
                         preferredPublicPort: remotePublicPortDraft,
-                      })
-                    }
+                      });
+                    }}
                     style={
-                      isHostRunning && confirmRemoteExposure
+                      isHostRunning && confirmRemoteExposure && !isRemoteControlsBusy
                         ? {
                             backgroundColor: `rgba(${userAccent.glowRgb}, 0.22)`,
                             borderColor: userAccent.activeHex,
@@ -867,7 +888,12 @@ export function ServerPage() {
                     }
                     className="rounded-xl border border-[var(--border-glass)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] disabled:opacity-45"
                   >
-                    Bật Remote HTTPS
+                    {connect.remoteAccessPendingAction === 'enabling' ||
+                    remoteState === 'STARTING_GATEWAY' ||
+                    remoteState === 'STARTING_TUNNEL' ||
+                    remoteState === 'VERIFYING_ENDPOINT'
+                      ? 'Đang bật Remote HTTPS...'
+                      : 'Bật Remote HTTPS'}
                   </button>
                 )}
               </div>
@@ -2671,6 +2697,18 @@ export function ServerPage() {
                       Listening Port: {hostSnap.diagnostics.listeningPort ?? 'none'} · Addresses:{' '}
                       {hostSnap.diagnostics.listenAddresses.join(', ') || 'none'}
                     </p>
+                    <p className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                      Remote HTTPS: state={hostSnap.diagnostics.remoteState ?? 'DISABLED'} · stage=
+                      {hostSnap.diagnostics.remoteReadinessStage ?? 'disabled'} · url=
+                      {hostSnap.diagnostics.remotePublicUrl ?? 'null'} · shutdownReason=
+                      {hostSnap.diagnostics.remoteLastShutdownReason ?? 'none'} · probeFailure=
+                      {hostSnap.diagnostics.remoteLastProbeFailureKind ?? 'none'}
+                    </p>
+                    {hostSnap.diagnostics.remoteLastError && (
+                      <p className="text-rose-300">
+                        Remote Last Error: {hostSnap.diagnostics.remoteLastError}
+                      </p>
+                    )}
                     {hostSnap.diagnostics.recentErrors.length === 0 ? (
                       <p className="text-[var(--text-muted)]">Không có lỗi Host nào được ghi nhận.</p>
                     ) : (
@@ -2746,6 +2784,13 @@ export function ServerPage() {
                     )}
                   </div>
                 )}
+                {clientDiag?.remoteBuffer && (
+                  <p className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                    Buffer {formatBytes(clientDiag.remoteBuffer.managedBytes)} · Reserve {formatBytes(clientDiag.remoteBuffer.reservedBytes)}
+                    {' · '}Hit/Miss {clientDiag.remoteBuffer.cacheHitCount}/{clientDiag.remoteBuffer.cacheMissCount}
+                    {' · '}{clientDiag.remoteBuffer.policyState}
+                  </p>
+                )}
                 {clientDiag && clientDiag.recentTraces.length > 0 && (
                   <div>
                     <p className="mb-1 font-semibold text-[var(--text-primary)]">Client Stream Traces ({clientDiag.recentTraces.length}):</p>
@@ -2753,6 +2798,7 @@ export function ServerPage() {
                       {clientDiag.recentTraces.slice(0, 12).map((tr, idx) => (
                         <li key={idx}>
                           [{tr.timestamp}] [{tr.kind}] {tr.method} {tr.trackId.slice(0, 8)} {tr.rangeHeader ?? 'full'} {'->'} {tr.statusCode ?? '-'} {tr.contentType ?? ''} {tr.errorCode ?? 'OK'} ({tr.bytesDelivered} B, {tr.durationMs}ms)
+                          {tr.firstByteMs != null && ` · TTFB ${tr.firstByteMs}ms`}
                         </li>
                       ))}
                     </ul>

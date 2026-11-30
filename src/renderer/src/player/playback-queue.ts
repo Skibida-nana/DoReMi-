@@ -219,6 +219,9 @@ export class PlaybackQueueController {
    */
   startContext(options: StartContextOptions): PlaybackQueueEntry | null {
     const trackIds = [...options.context.trackIds];
+    const explicitEntries = options.context.kind === 'search'
+      ? this.upcoming.filter((entry) => entry.origin !== 'context')
+      : [];
     const nextContext: PlaybackContextDescriptor = {
       ...options.context,
       trackIds,
@@ -316,6 +319,13 @@ export class PlaybackQueueController {
       this.playedIndicesInRound.add(this.currentEntry.contextOrderIndex);
     }
 
+    if (explicitEntries.length > 0) {
+      const explicitIds = new Set(explicitEntries.map((entry) => entry.trackId));
+      this.upcoming = [
+        ...explicitEntries,
+        ...this.upcoming.filter((entry) => !explicitIds.has(entry.trackId)),
+      ];
+    }
     this.resetRepeatRuntimeForCurrent();
     this.emit();
     return this.currentEntry;

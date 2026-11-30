@@ -23,6 +23,7 @@ import { PlaylistService } from './services/playlist-service';
 import { ProfileService } from './services/profile-service';
 import { StatisticsService } from './services/statistics-service';
 import { ConnectClientService } from './services/connect/connect-client';
+import { ConnectWorkBarrier } from './services/connect/connect-work-barrier';
 import { ConnectRepository } from './services/connect/connect-repository';
 import { ConnectHostService } from './services/connect/host-service';
 import { ConnectSecretStorage } from './services/connect/secret-storage';
@@ -33,6 +34,7 @@ import {
   writeBoundedCrashDumpSync,
 } from './utils/runtime-resilience';
 import { resolveSafeUserDataPath } from './utils/user-data-path';
+import { registerQuitCleanup } from './utils/quit-cleanup';
 import { createMainWindow } from './windows/main-window';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
@@ -64,6 +66,7 @@ let diagnosticsService: DiagnosticsService | null = null;
 let activeLibraryService: LibraryService | null = null;
 let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
+const connectWork = new ConnectWorkBarrier();
 let mainWindow: BrowserWindow | null = null;
 const rendererRecoveryLimiter = createCrashRecoveryLimiter(15_000);
 
@@ -302,6 +305,7 @@ function initializeApplication(): void {
     diagnosticsService,
     connectHostService,
     connectClientService,
+    connectWork,
     trackRepo,
     databasePath,
     sqliteVersion: dbConnection.sqliteVersion,
@@ -508,21 +512,67 @@ function initializeApplication(): void {
                 const polFollow = await api.connectSetHostPowerPolicy('follow-system');
                 await api.connectSetHostPowerPolicy('keep-awake-streaming');
 
-                // 3. Shared source + LAN Direct pairing + Remote Track real Chromium <audio> streaming + Streaming Keep-Awake
+                // 3. Shared source + LAN Direct pairing + ServerPage DOM Pairing Payload Preview (BUG-UAT-003) + Remote Track <audio>
                 const roots = libSnap.roots;
                 if (roots.length > 0) {
                   await api.connectAddSharedSource(roots[0].id);
                 }
+                await api.connectUpdateHostConfig({ displayName: 'Phòng Nghe 東京 🎵' });
                 const hostAfterSource = await api.connectGetHostSnapshot();
                 const port = hostAfterSource.listeningPort;
                 const hostId = hostAfterSource.identity.hostId;
                 const probed = await api.connectProbeHost('127.0.0.1', port);
                 const inv = await api.connectCreateInvitation({ autoApproveSingleUse: true });
-                await api.connectEnrollWithHost({
-                  address: '127.0.0.1',
-                  port,
-                  expectedFingerprintSha256: probed.observedFingerprintSha256,
-                  inviteCode: inv.inviteCode,
+
+                // Verify real packaged/dev sandboxed Renderer (window.Buffer === undefined) renders ServerPage pairing preview without crashing
+                const waitForSelector = async (sel, timeoutMs = 6000) => {
+                  const t0 = Date.now();
+                  while (Date.now() - t0 < timeoutMs) {
+                    const el = document.querySelector(sel);
+                    if (el) return el;
+                    await new Promise((r) => setTimeout(r, 40));
+                  }
+                  throw new Error('Timed out waiting for selector: ' + sel);
+                };
+                const setTextareaReactValue = (el, val) => {
+                  const setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLTextAreaElement.prototype,
+                    'value',
+                  ).set;
+                  setter.call(el, val);
+                  el.dispatchEvent(new Event('input', { bubbles: true }));
+                };
+
+                const navServerBtn = await waitForSelector('[data-testid="sidebar-nav-server"]');
+                navServerBtn.click();
+                await waitForSelector('[data-testid="server-page"]');
+                const connectTabBtn = await waitForSelector('[data-testid="server-tab-connect"]');
+                connectTabBtn.click();
+                const payloadTextarea = await waitForSelector('[data-testid="client-pairing-payload-input"]');
+
+                const utf8Bytes = new TextEncoder().encode(inv.pairingPayload).byteLength;
+                const padTo2048 = 2048 - utf8Bytes;
+                const exact2048Payload =
+                  padTo2048 > 0
+                    ? inv.pairingPayload.replace('"protocol":', ' '.repeat(padTo2048) + '"protocol":')
+                    : inv.pairingPayload;
+                const over2049Payload = inv.pairingPayload.replace(
+                  '"protocol":',
+                  ' '.repeat(Math.max(1, padTo2048 + 1)) + '"protocol":',
+                );
+
+                setTextareaReactValue(payloadTextarea, exact2048Payload);
+                const previewEl = await waitForSelector('[data-testid="pairing-payload-preview"]');
+                const validPreviewText = previewEl.textContent || '';
+
+                setTextareaReactValue(payloadTextarea, over2049Payload);
+                await new Promise((r) => setTimeout(r, 60));
+                const overLimitPreviewText =
+                  (document.querySelector('[data-testid="pairing-payload-preview"]')?.textContent) || '';
+                setTextareaReactValue(payloadTextarea, '');
+
+                await api.connectEnrollFromPairingPayload({
+                  rawPayload: inv.pairingPayload,
                   deviceName: 'Packaged RC9 Verifier',
                 });
                 const remoteLib = await api.connectListRemoteTracks({ offset: 0, limit: 10 });
@@ -544,6 +594,7 @@ function initializeApplication(): void {
                 const clientReconnected = await api.connectGetClientSnapshot();
                 await api.connectDisconnectClient();
                 const clientDisconnected = await api.connectGetClientSnapshot();
+                const remoteBuffer = (await api.connectGetClientDiagnostics()).remoteBuffer;
                 const stoppedHost = await api.connectStopHost();
 
                 return {
@@ -563,6 +614,11 @@ function initializeApplication(): void {
                   stoppedState: stoppedHost.state,
                   stoppedBlockerActive: stoppedHost.power.blockerActive,
                   stoppedActiveStreams: stoppedHost.activeSessions.length,
+                  playbackContextIpcAvailable: typeof api.connectSetPlaybackContext === 'function',
+                  remoteBuffer: remoteBuffer ?? null,
+                  rendererHasGlobalBuffer: typeof window.Buffer !== 'undefined',
+                  pairingPreviewValid2048: validPreviewText.includes('Payload hợp lệ'),
+                  pairingPreviewRejected2049: overLimitPreviewText.includes('PAYLOAD_TOO_LARGE'),
                 };
               })()
             `)) as Record<string, unknown>;
@@ -571,13 +627,7 @@ function initializeApplication(): void {
           clearTimeout(smokeTimer);
           writeSmokeResult({ ok: true, isPackaged: app.isPackaged, ...probe, extendedReport });
           console.log('DOREMI_SMOKE_OK');
-          await activeConnectClientService?.shutdown().catch(() => {});
-          await activeConnectHostService?.dispose().catch(() => {});
-          await diagnosticsService?.flush();
-          disposeSharedAlacStreamManager();
-          dbConnection?.close();
-          dbConnection = null;
-          app.exit(0);
+          app.quit();
         } catch (err) {
           clearTimeout(smokeTimer);
           failSmoke(err instanceof Error ? err.message : String(err));
@@ -607,15 +657,29 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+registerQuitCleanup(app, async () => {
+  connectWork.close();
   activeLibraryService?.cancelActiveScan();
   activeLibraryService = null;
-  void activeConnectHostService?.dispose().catch(() => {});
-  void activeConnectClientService?.shutdown().catch(() => {});
+  const hostSvc = activeConnectHostService;
+  const clientSvc = activeConnectClientService;
   activeConnectHostService = null;
   activeConnectClientService = null;
-  void diagnosticsService?.flush();
+
+  hostSvc?.beginShutdown();
+  clientSvc?.beginShutdown();
+  await connectWork.drain();
+  await Promise.allSettled([
+    hostSvc?.dispose() ?? Promise.resolve(),
+    clientSvc?.shutdown() ?? Promise.resolve(),
+  ]);
+
+  await diagnosticsService?.flush().catch(() => {});
   disposeSharedAlacStreamManager();
-  dbConnection?.close();
+  try {
+    dbConnection?.close();
+  } catch {
+    // Ignore already-closed database
+  }
   dbConnection = null;
 });

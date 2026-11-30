@@ -263,13 +263,23 @@ async function main() {
   const edgeServer = https.createServer(
     { cert: leaf.certPem, key: leaf.keyPem, minVersion: 'TLSv1.2' },
     (req, res) => {
+      const urlPath = req.url || '/';
+      const qIdx = urlPath.indexOf('?');
+      const rawPath = qIdx >= 0 ? urlPath.slice(0, qIdx) : urlPath;
+      const rawSearch = qIdx >= 0 ? urlPath.slice(qIdx) : '';
+      if (rawPath !== '/doremi-connect' && !rawPath.startsWith('/doremi-connect/')) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 'NOT_FOUND' }));
+        return;
+      }
+      const upstreamPath = `${rawPath.slice('/doremi-connect'.length) || '/'}${rawSearch}`;
       const fwdHeaders = { ...req.headers };
       delete fwdHeaders.host;
       const upstream = http.request(
         {
           host: '127.0.0.1',
           port: gwPort,
-          path: req.url,
+          path: upstreamPath,
           method: req.method,
           headers: fwdHeaders,
           agent: edgeAgent,
