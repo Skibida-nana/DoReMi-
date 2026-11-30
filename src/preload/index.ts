@@ -313,6 +313,8 @@ const losslessApi: LosslessDesktopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_GET_LYRICS, hostId, trackId),
   connectGetClientDiagnostics: () =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_GET_DIAGNOSTICS),
+  connectSetPlaybackContext: (context) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_PLAYBACK_CONTEXT, context),
   onConnectClientStateChanged: (callback: (snapshot: ConnectClientSnapshot) => void) => {
     const listener = (_ipcEvent: IpcRendererEvent, payload: ConnectClientSnapshot) => {
       callback(payload);

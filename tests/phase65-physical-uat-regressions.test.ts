@@ -1675,13 +1675,15 @@ test('Phase 6.5 UAT Security & Lifecycle Hardening: Public-DNS tailnet IP reject
   // 2. Strict `funnel status --json` parser & provider protection against malformed/failed status reads
   assert.equal(parseServeConfigPortsStrict('{truncated', UAT_REMOTE_HOSTNAME).ok, false);
   assert.equal(parseServeConfigPortsStrict('[]', UAT_REMOTE_HOSTNAME).ok, false);
-  assert.equal(parseServeConfigPortsStrict('No serve config', UAT_REMOTE_HOSTNAME).ok, true);
   assert.equal(parseServeConfigPortsStrict('null', UAT_REMOTE_HOSTNAME).ok, true);
   assert.equal(parseServeConfigPortsStrict('{}', UAT_REMOTE_HOSTNAME).ok, true);
   const hp = `${UAT_REMOTE_HOSTNAME}:443`;
   for (const invalid of [
     '',
+    'No serve config',
     'No serve config; unable to query',
+    '{"TCP":{"443":{"HTTPS":true}},"TCP":{}}',
+    '{"Web":{"' + hp + '":{"Handlers":{"/":"bad","\\/":{"Text":"ok"}}}}}',
     JSON.stringify({ TCP: { 443: null } }),
     JSON.stringify({ TCP: { 443: { HTTPS: 'true' } } }),
     JSON.stringify({ Web: { [hp]: [] } }),
@@ -1702,6 +1704,7 @@ test('Phase 6.5 UAT Security & Lifecycle Hardening: Public-DNS tailnet IP reject
   let probeHangMs = 0;
   let funnelEnableCalls = 0;
   let failAfterMutation = false;
+  let failBeforeRouteVisible: 'TIMEOUT' | 'ABORTED' | null = null;
   let stallOffUntilAbort = false;
   let slowOffAborted = false;
   let onProbeLookup: (() => void) | undefined;
@@ -1775,6 +1778,14 @@ test('Phase 6.5 UAT Security & Lifecycle Hardening: Public-DNS tailnet IP reject
         activePortInCli = Number(pArg?.split('=')[1] ?? 443) === 8443 ? 8443 : 443;
         activeTargetInCli = args[args.length - 1] ?? '';
         assert.equal(connectRepo.getOwnedRemoteRoute()?.localTarget, activeTargetInCli);
+        assert.equal(connectRepo.getOwnedRemoteRoute()?.activationPending, true);
+        if (failBeforeRouteVisible) {
+          return {
+            ...errCli(failBeforeRouteVisible),
+            timedOut: failBeforeRouteVisible === 'TIMEOUT',
+            aborted: failBeforeRouteVisible === 'ABORTED',
+          };
+        }
         funnelStatusMode = 'active';
         if (failAfterMutation) throw new Error('Interrupted after Funnel mutation');
         return okCli('Funnel started');
@@ -1880,6 +1891,25 @@ test('Phase 6.5 UAT Security & Lifecycle Hardening: Public-DNS tailnet IP reject
     const malformedSnap = await host.enableRemoteAccess({ confirmPublicExposure: true, preferredPublicPort: 443 });
     assert.equal(malformedSnap.remoteAccess?.state, 'ERROR');
     assert.equal(connectRepo.getOwnedRemoteRoute(), null);
+
+    allowFunnelOff = true;
+    for (const outcome of ['TIMEOUT', 'ABORTED'] as const) {
+      failBeforeRouteVisible = outcome;
+      funnelStatusMode = 'empty';
+      const failed = await host.enableRemoteAccess({ confirmPublicExposure: true, preferredPublicPort: 443 });
+      assert.equal(failed.remoteAccess?.state, 'ERROR');
+      assert.equal(failed.remoteAccess?.gatewayListeningPort, null);
+      const pending = connectRepo.getOwnedRemoteRoute();
+      assert.equal(pending?.activationPending, true);
+      await host.disableRemoteAccess();
+      assert.deepEqual(connectRepo.getOwnedRemoteRoute(), pending);
+      // The daemon applies the exact route after the earlier empty reads.
+      funnelStatusMode = 'active';
+      await host.disableRemoteAccess();
+      assert.equal(connectRepo.getOwnedRemoteRoute(), null);
+    }
+    failBeforeRouteVisible = null;
+    allowFunnelOff = false;
 
     funnelStatusMode = 'empty';
     failAfterMutation = true;

@@ -332,6 +332,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
   onSeekToLine,
 }: FocusMinimalLyricsProps) {
   const safeActiveIndex = clampLyricGroupIndex(activeGroupIndex, lyricGroups.length);
+  const playingGroupIndex = activeGroupIndex < 0 ? -1 : safeActiveIndex;
 
   const [isBrowseMode, setIsBrowseMode] = useState<boolean>(() =>
     Boolean(
@@ -726,7 +727,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
       data-testid="focus-minimal-lyrics"
       data-lyrics-mode={isBrowseMode ? 'browse' : 'follow'}
       data-visible-slot-count={effectiveSlotCount}
-      data-active-index={safeActiveIndex}
+      data-active-index={playingGroupIndex}
       data-viewed-index={viewedIndex}
       data-transition-direction={animState.direction}
       tabIndex={0}
@@ -743,7 +744,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
         {slots.map((slot) => {
           const isExiting = slot.role === 'exiting-top' || slot.role === 'exiting-bottom';
           const isCenterSlot = slot.slotDelta === 0;
-          const isRealPlayingLine = slot.groupIndex === safeActiveIndex;
+          const isRealPlayingLine = slot.groupIndex === playingGroupIndex;
           const absDist = Math.abs(slot.slotDelta);
 
           const layoutPos = multilineLayout.positionsByDelta.get(slot.slotDelta);
@@ -860,6 +861,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
                         : 'mt-0.5 block whitespace-normal line-clamp-2 leading-[1.24] opacity-84'
                     }
                     style={{
+                      overflowWrap: 'anywhere',
                       fontSize:
                         subIdx === 0
                           ? `${slotFontSize}px`

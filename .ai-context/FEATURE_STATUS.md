@@ -1,10 +1,10 @@
 # FEATURE_STATUS.md — Trạng thái chức năng & Ma trận Phase 6 DoReMi
 
-- **Last Updated**: 2026-11-30T01:22+07:00
+- **Last Updated**: 2026-11-30
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
 - **Verification Scope**: Ma trận tổng hợp đủ 8 giai đoạn của Phase 6 (`6.1..6.8`) và trạng thái chi tiết tính năng sau nghiệm thu thực địa 2 máy Windows (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên `release/v1.0.0-rc.9-uat-fix/`).
 - **Source References**: [`ROADMAP.md`](./ROADMAP.md), [`CURRENT_STATE.md`](./CURRENT_STATE.md), [`TEST_MATRIX.md`](./TEST_MATRIX.md), [`docs/phase-6/PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md), `src/main/*`, `src/renderer/src/*`, `src/shared/*`
-- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED (5 of 8 core phase milestones — 62.5% by phase count) · PHASE 6.6 PLANNING READY`
+- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED · PHASE 6.6 WINDOWS CANDIDATE VERIFIED · PHYSICAL_UAT_PENDING`
 
 ---
 
@@ -19,7 +19,7 @@
 | `6.3` | Remote HTTPS / Tailscale Funnel | `COMPLETED` | `PASS` (`phase63-*` + `BUG-UAT-006/007`) | `7/7 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: phát FLAC qua Hotspot 4G/5G, Client tắt Tailscale) | `COMPLETED` | Bảo toàn `strip-prefix`, Public-DNS readiness & allowlist `403` |
 | `6.4` | Smart Connection / LAN–Remote Handover | `COMPLETED` | `PASS` (`phase64-*`) | `4/4 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: `Automatic` ưu tiên LAN, bàn giao LAN ↔ Remote, giữ Pause) | `COMPLETED` | Bảo toàn `SmartConnectionManager` & handover khi làm 6.6 |
 | `6.5` | Resource & Power Management, long-running stability | `COMPLETED` | `PASS` (`phase65-*` + Benchmark `25/25 PASS`) | `3/3 PASS` (`USER_CONFIRMED_PHYSICAL_UAT`: giữ thức khi phát xa, Sleep → Resume, tắt Host dọn Funnel)* | `COMPLETED` *(Core scope)* | *Các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
-| `6.6` | Intelligent Playback Buffering | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `NEXT / PLANNING` | Chờ người dùng phê duyệt [`PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md) |
+| `6.6` | Intelligent Playback Buffering | `IMPLEMENTED` | `PASS` | `PENDING` | `AWAITING_PHYSICAL_UAT` | [Báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md) |
 | `6.7` | *Chưa khôi phục tên/phạm vi gốc* *(giả thuyết: Android Client)* | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `PENDING / UNCONFIRMED` | Chờ chủ dự án chốt tên & đặc tả chính thức |
 | `6.8` | *Chưa khôi phục tên/phạm vi gốc* *(giả thuyết: Cross-platform Integration & Stabilization)* | `NOT_STARTED` | `NOT_EXECUTED` | `NOT_EXECUTED` | `PENDING / UNCONFIRMED` | Chờ chủ dự án chốt tên & đặc tả chính thức |
 
@@ -35,5 +35,7 @@
 | `FEAT-64-SMART-HANDOVER` | Smart Connection (`Automatic` ưu tiên LAN, `LAN Only`, `Remote Only`), Bidirectional LAN ↔ Remote Handover giữ trạng thái Play/Pause | 6.4 | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`237/237`, 6 định dạng trên Chromium) | `USER_CONFIRMED_PHYSICAL_UAT` (`4/4 PASS` giữa 2 máy Windows) | `smart-connection-manager.ts`, `audio-engine.ts` |
 | `FEAT-65-POWER-RESOURCE` | `HostPowerManager` (`prevent-app-suspension`), Sleep/Resume fail-closed, `ScopedHttpsAgentPool`, SQLite touch throttling, Remote Funnel & Socket Cleanup | 6.5 + UAT-fix | `IMPLEMENTED_TESTED` | `RUNTIME_OPT_IN` | `PASSED` (`237/237` + `VERIFIED_CURRENT_TASK` Benchmark `25/25`) | `USER_CONFIRMED_PHYSICAL_UAT` (`3/3 PASS`: giữ thức khi phát xa, Sleep → Resume, tắt Host dọn Funnel) | `powercfg /requests` Admin chi tiết & soak nhiều giờ ngoài Internet thuộc `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` |
 | `FEAT-65-RESOURCE-SAMPLER` | `HostResourceSampler` (`ScopedHostResourceBreakdown`, `0` idle timers) làm hợp đồng backend cho Phase 7.4 | 6.5 | `IMPLEMENTED_TESTED` | `ON_DEMAND_IPC` | `PASSED` (`237/237` + Packaged RC.9) | `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE` | Giao diện đồng hồ (`UI-BACKLOG-03`) thuộc Phase 7.4 |
-| `FEAT-66-BUFFERING` | Intelligent Playback Buffering (đọc trước thích ứng không chuyển mã cho đường truyền từ xa) | 6.6 | `NOT_STARTED` | `PLANNED` | `NOT_EXECUTED` | `NOT_EXECUTED` | Kế hoạch tại `docs/phase-6/PHASE_6.6_PLAN.md` (`AWAITING_USER_APPROVAL`) |
-| `UI-BACKLOG-01..05` | 5 hạng mục giao diện & điều tra Lyrics hoãn sang Phase 7.2–7.4 | Phase 7.2–7.4 | `BACKLOGGED` (`03` có backend) | `UNMODIFIED` | `N/A` (Backend `03` `PASSED`) | `DEFERRED` | Giữ nguyên 100% theo hiến pháp `AGENTS.md` |
+| `FEAT-66-BUFFERING` | Cache byte gốc theo nhu cầu cho range đã xác thực | 6.6 | `ENABLED` | `DEMAND_ONLY` | `PASS` | `PENDING` | Speculative network tắt. [Báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md) |
+| `RC9 UAT-fix.3` | Strict Serve status, pending route recovery, Connect IPC shutdown | Phase 6.5 | `IMPLEMENTED` | Không đổi renderer | Electron 238/238 · benchmark 25/25 · 2-boot PASS | `PHYSICAL_UAT_PENDING` | [Báo cáo](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md) |
+| `FEAT-667-CONTINUITY` | Search continuation cùng nguồn, ALAC 16 bit khởi động theo cửa sổ ngắn và đồng bộ Vinyl/Lyrics | 6.6.7 | `IMPLEMENTED` | `DEMAND_ONLY` | Xem [báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md) | `PENDING` | Còn kiểm chứng rebuffering thật và ca Lyrics của người dùng. |
+| `UI-BACKLOG-02/03/04` | Library thống nhất, gauges và Server UI Phase 7.2–7.4 | Phase 7.2–7.4 | `BACKLOGGED` (`03` có backend) | `UNMODIFIED` | `N/A` (Backend `03` `PASSED`) | `DEFERRED` | Theo dõi Vinyl và Lyrics ở [KNOWN_ISSUES](./KNOWN_ISSUES.md). |

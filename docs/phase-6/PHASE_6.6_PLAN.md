@@ -1,7 +1,7 @@
 # KẾ HOẠCH TRIỂN KHAI CHÍNH THỨC — DOREMI PHASE 6.6
 ## `Phase 6.6 — Intelligent Playback Buffering`
 
-- **Trạng thái kế hoạch**: `PHASE_6_6_PLAN_READY` · `IMPLEMENTATION_NOT_STARTED` · **`AWAITING_USER_APPROVAL`**
+- **Trạng thái kế hoạch**: `6.6.1–6.6.6 COMPLETED` trong phạm vi Codex · gate RC9 UAT-fix.3 đã xác nhận · ứng viên Phase 6.6 đang chờ UAT máy thật. [Báo cáo](./PHASE_6.6_REPORT.md).
 - **Quy tắc bất biến**: **KHÔNG triển khai bất kỳ thay đổi mã nguồn production, database migration hay dependency mới nào cho đến khi người dùng phê duyệt kế hoạch này.**
 - **Nguồn định nghĩa chính thức**: [`.ai-context/ROADMAP.md`](../../.ai-context/ROADMAP.md) (§2), [`AI_HANDOFF.md`](../../AI_HANDOFF.md) (§17.2), [`.ai-context/ARCHITECTURE_MAP.md`](../../.ai-context/ARCHITECTURE_MAP.md), [`PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md`](./PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md) (`STAB-P63-02`), [`PHASE_6.5_REPORT.md`](./PHASE_6.5_REPORT.md) (§46.3).
 
@@ -15,7 +15,7 @@ Xây dựng cơ chế đọc trước và quản lý cửa sổ đệm byte-rang
 
 ### 3. User-Facing Value (Giá trị mang lại cho người dùng)
 - Phát các tệp FLAC / Hi-Res FLAC / ALAC / WAV từ xa qua 4G/5G hoặc Wi-Fi công cộng mượt hơn, ít bị ngắt tiếng khi băng thông relay Funnel dao động ngắn hạn.
-- Chuyển sang bài kế tiếp trong Hàng đợi (Queue) phản hồi nhanh hơn nhờ nạp mồi có kiểm soát phần đầu bài kế tiếp khi bài hiện tại sắp kết thúc, mà không tải tràn lan làm hao hụt dung lượng 4G/5G.
+- Nếu warmup được duyệt riêng, thử giảm độ trễ chuyển sang bài kế tiếp trong Hàng đợi bằng cách nạp mồi có kiểm soát phần đầu bài kế tiếp khi bài hiện tại sắp kết thúc, mà không tải tràn lan làm hao hụt dung lượng 4G/5G.
 - Chuyển đổi mạng `LAN ↔ Remote` (`SmartConnectionManager`) tận dụng được dữ liệu đã đệm hợp lệ cùng `X-DoReMi-Source-Revision` thay vì phải tải lại từ đầu vùng byte liền kề.
 
 ### 4. Existing Functionality to Preserve (Chức năng bắt buộc bảo toàn 100%)
@@ -26,16 +26,10 @@ Xây dựng cơ chế đọc trước và quản lý cửa sổ đệm byte-rang
 - `ScopedHttpsAgentPool`, gom nhịp ghi SQLite `30s`, `HostPowerManager` (`follow-system`, `keep-awake-streaming`, `keep-awake-host-on`), và dọn sạch socket/handle khi dừng.
 
 ### 5. In-Scope Features (Phạm vi triển khai của Phase 6.6)
-1. **Cửa sổ đệm đọc trước theo đoạn (`Bounded Sliding Range Read-Ahead`) cho bài đang phát từ xa**:
-   - Đọc trước theo khối cố định (ví dụ `256 KB – 1 MB`) phía trước con trỏ đọc hiện tại của `<audio>` / `RemoteAlacStreamManager`, điều chỉnh kích thước cửa sổ theo loại transport (`LAN Direct` nhỏ, độ trễ thấp vs `Remote HTTPS` sâu hơn có kiểm soát để hấp thụ jitter relay).
-2. **Ưu tiên tuyệt đối luồng đang phát & Hủy tức thì khi Tua (`Seek Preemption`)**:
-   - Mọi yêu cầu `HTTP 206` trực tiếp tại vị trí tua mới của người dùng được ưu tiên ngay lập tức; các yêu cầu đọc trước xa vị trí mới bị hủy sạch bằng `AbortController` để không tranh chấp băng thông Funnel hay slot `MAX_CONCURRENT_STREAMS_PER_DEVICE`.
-3. **Nạp mồi có điều kiện cho bài kế tiếp (`Conditional Next-Track Head Warmup` — *Proposed Optional Scope, chờ người dùng xác nhận riêng*)**:
-   - Chỉ nạp trước phần header + vài giây đầu (ví dụ `<= 512 KB – 1 MB`, hoặc `moov` + cửa sổ đầu cho ALAC) của **duy nhất 1 bài kế tiếp** trong Queue khi bài hiện tại còn ít thời gian (`<= 15–20 giây`) và đường truyền hiện tại đang rảnh, tôn trọng chế độ tiết kiệm dữ liệu trên `Remote HTTPS`.
-4. **Kiểm tra nhất quán nguồn (`Source Revision Validation`)**:
-   - Mọi khối đệm trong RAM gắn chặt với khóa `(hostId, trackId, sourceRevision / ETag)`; tự động vô hiệu hóa ngay nếu tệp gốc trên Host thay đổi hoặc quyền thiết bị bị thu hồi.
-5. **Chẩn đoán bộ đệm đã làm sạch (`Sanitized Buffer Diagnostics`)**:
-   - Bổ sung chỉ số nhẹ (byte đang đệm, tỉ lệ cache hit/miss, số lượt hủy khi seek, trạng thái warmup) vào snapshot chẩn đoán Client hiện có mà không làm lại giao diện `ServerPage`.
+1. Thử nghiệm đọc theo demand trước. Bật đọc trước bài hiện tại sau khi đo chứng minh Chromium hoặc Remote ALAC thực sự tái sử dụng range, với foreground admission ở §7.
+2. Hủy đọc trước ngay khi Pause/Stop, seek, đổi track, đổi quyền, đổi Host hoặc generation. Seek mới ưu tiên hơn mọi speculative work.
+3. Nạp mồi bài kế tiếp là `PROPOSED_OPTIONAL_SCOPE`, cần phê duyệt riêng. Chỉ thử 512 KiB–1 MiB cho một bài dự đoán chắc chắn. Đánh giá Smart Shuffle, Repeat One/All, Auto Continue, Next/Previous và ALAC `moov`; bỏ phương án nếu pipeline phải tải lại dữ liệu.
+4. Chẩn đoán nhẹ qua snapshot Connect hiện có. Đo bytes, reservations, range hit, duplicate bytes và cancel reason theo session. Giữ giao diện hiện tại.
 
 ### 6. Out-of-Scope Features (Ngoài phạm vi — Cấm làm trong Phase 6.6)
 - **Không** transcode, nén lossy, hạ sample rate hay hạ bit depth trên Host hoặc Client (`P1 Audio Quality`).
@@ -44,34 +38,47 @@ Xây dựng cơ chế đọc trước và quản lý cửa sổ đệm byte-rang
 - **Không** triển khai sớm bất kỳ mục nào trong `UI-BACKLOG-01..05` (Phase 7.2–7.4) và không thiết kế lại giao diện `ServerPage` / `NowPlayingPage`.
 
 ### 7. Dependencies on Phase 6.1–6.5
-- Tái sử dụng `ScopedHttpsAgentPool` (Phase 6.5) để các yêu cầu đọc trước đi trên kết nối Keep-Alive sẵn có mà không phát sinh bắt tay TLS mới.
-- Tái sử dụng header `ETag` và `X-DoReMi-Source-Revision` (`<size>:<mtimeMs>`) từ `audio-streaming-service.ts` (Phase 6.4).
-- Phối hợp với giới hạn `MAX_CONCURRENT_STREAMS_PER_DEVICE = 4` (cơ chế tự trục xuất luồng cũ nhất khi chạm trần trong `resource-budget.ts`, Phase 6.3): chỉ khởi chạy tối đa `1` yêu cầu đọc trước khi số luồng phát chính đang mở của thiết bị `<= 1` (tổng đồng thời `<= 2`, cách xa ngưỡng `4`), tuyệt đối không bao giờ kích hoạt cơ chế trục xuất luồng `<audio>` đang phát.
-- Phối hợp với `HostPowerManager` (`keep-awake-streaming`, Phase 6.5): ngay khi người dùng bấm **Pause** hoặc **Stop**, mọi yêu cầu mạng đọc trước đang chạy hoặc đang xếp hàng bị **dừng/hủy ngay lập tức** (không tiếp tục tải nốt cửa sổ), bảo đảm không phát sinh lưu lượng mạng giữ khóa chống ngủ của Host quá cửa sổ đệm `45s`.
+- Giữ LAN SPKI, Remote TLS/Host proof, tokens và pools cách ly theo transport. Host gửi `X-DoReMi-Source-Revision` dạng `<size>:<mtimeMs>` từ `audio-streaming-service.ts`.
+- Host hiện có 4 slot mỗi thiết bị và đuổi stream cũ nhất khi đạt trần. Một prefetch không đủ để đảm bảo an toàn. Chỉ thí nghiệm khi cùng bộ admission đếm tất cả request range, ALAC index, handover và request đang drain. Ưu tiên playback → seek → recovery → read-ahead → warmup. Khi không chứng minh còn slot, tắt speculative network. Thay Host admission/HTTP contract cần phê duyệt riêng.
+- Pause/Stop hủy speculative request đang chạy và đang xếp hàng ngay. Đo Host nhả blocker quanh cửa sổ 45 giây theo chính sách hiện có; không suy ra từ việc hủy request.
 
 ### 8. Architecture Impact
-- Bổ sung mô-đun cô lập `src/main/services/connect/remote-playback-buffer.ts` (tên dự kiến) nằm gọn bên trong tầng Main `connect/`, đứng giữa `ConnectClientService.resolveRemoteTrackMediaResponse` / `RemoteAlacStreamManager` và mạng HTTP Range.
-- `AudioEngine` trong Renderer vẫn đọc URL `lossless-media://remote-track/...` chuẩn như cũ; chỉ cần một tín hiệu IPC một chiều siêu nhẹ thông báo `nextTrackHint` (hoặc trạng thái Pause/Stop) nếu bật tính năng nạp mồi bài kế tiếp.
-- Khi không kết nối Host hoặc đang phát nhạc cục bộ: mô-đun buffer giữ `0` byte RAM, `0` socket, `0` timer.
+```text
+Chromium <audio> + Web Audio (native buffered time ranges)
+  → lossless-media://remote-track → Main audio protocol → ConnectClientService
+     → ALAC: pinned range → compressed atoms/index → WASM → PCM window → WAV media
+     → FLAC: range → FlacByteSource metadata mapping (khi cần) → transport output
+     → format khác: pinned HTTPS Range passthrough
+  → LAN SPKI hoặc Remote TLS + signed Host proof → Host auth → stream budget → file
+```
+- `HTMLMediaElement.buffered` mô tả các khoảng thời gian media trình duyệt đã đệm. Nó không cung cấp offset gốc, bytes sở hữu hoặc TTL quyền. `AudioEngine` theo dõi `timeupdate`, `waiting`, `playing` và lỗi của media; harness đo thêm `seeked` và đọc `buffered` trực tiếp. Handover có thể gắn lại nguồn, chờ metadata, seek rồi resume theo intent. Native buffer có thể mất khi gắn lại nguồn.
+- Buffer hiện có gồm native Chromium, Node streams/TLS backpressure, metadata/lyrics caches, FLAC header-plan cache và ALAC index/window. FLAC giữ ánh xạ `normalizedHeader + original frame bytes`. ALAC có tối đa 3 index và 6 MiB settled PCM; probe `moov` tối đa 16 MiB mỗi phép đọc ngoài PCM. Hai representation có offset riêng. Giữ nguyên local protocol.
+- **A · Native awareness**: ít RAM/CPU, thuận lợi Android ở tầng chính sách, tận dụng native buffering và telemetry, giới hạn kiểm soát range reuse. Là cấu hình so sánh bắt buộc.
+- **B · Bounded demand cache**: chỉ áp dụng ở tầng Connect Main trên representation đã xác minh. Có thể reuse qua custom protocol nếu mọi read đi qua cùng range source. Tốn RAM, cần chặn stale auth/revision, nhưng kiểm thử được và dễ tách khỏi UI. Chọn B cho Stage A với đường passthrough hiện có làm fallback và ALAC raw integration hoãn đến khi parity đạt.
+- **C · Hybrid read-ahead**: thêm speculative reads vào B, có thể giúp jitter ngắn nhưng có nguy cơ tải trùng và tốn dữ liệu, CPU, RAM. Chỉ mở ở Stage B sau A/B test demand reuse và admission; tính linh động Android ở thiết kế estimator/byte cache, không dựa Chromium API phía Main.
+- **Estimator thụ động**: lấy bytes/elapsed, TTFB, demand/bitrate, thông tin `waiting` và `buffered` nếu có signal theo generation. EWMA theo request, khởi tạo lạnh bằng cửa sổ nhỏ. Đề xuất `α=0.25`, tối thiểu 4 mẫu theo transport generation, tăng sau 2 cửa sổ ổn định với throughput/bitrate >1.5, hạ khi <1.1 hoặc đang stall. Giãn 5 giây giữa các lần tăng, hạ/hủy ngay khi foreground cần. Các giá trị là điểm thử QA, không phải kết quả đo. Không ping, speedtest hay timer khi idle. Nếu throughput dưới bitrate kéo dài, giữ chất lượng âm thanh và ưu tiên demand.
 
 ### 9. Data Model Impact
 - **SQLite Schema**: Giữ nguyên **`SQLite schema v10`** (`0` migration mới). Nếu có tùy chọn cấu hình chế độ đệm (ví dụ `Tự động` / `Tiết kiệm dữ liệu Remote`), lưu dưới dạng khóa đơn giản trong bảng `app_preferences` sẵn có.
 
 ### 10. IPC and Shared Contract Impact
-- Mở rộng tối thiểu `ClientDiagnosticsSnapshot` trong `src/shared/types/connect.ts` với thống kê bộ đệm chỉ-đọc (`RemoteBufferDiagnostics`).
-- *(Proposed Optional Scope nếu bật Next-Track Warmup)*: Thêm tối đa 1 kênh IPC nhẹ thông báo ngữ cảnh phát từ xa (`activeTrackId`, `nextTrackId`, `isPaused`) từ Renderer xuống `ConnectClientService` với trình kiểm tra đầu vào chặt chẽ trong `validators.ts` / `register-ipc.ts`. Không thay đổi bất kỳ hợp đồng HTTP `/api/v1/*` nào trên Host hay `RemoteEndpointDescriptorV1`.
+- Snapshot chẩn đoán có thể bổ sung counters nhẹ trong `src/shared/types/connect.ts`. Không thay public HTTP API hay descriptor.
+- Phase 6.6 dùng tín hiệu lifecycle từ ConnectStore/player qua IPC mang host, track, generation và state, có validation ở main. Pause/Stop phải hủy network speculative ngay nếu bật đọc trước trong tương lai. Warmup bài kế tiếp cần duyệt riêng.
+- Điểm protected nếu cần: `AudioEngine.getPlaybackState()`/subscription hoặc nơi phát sự kiện Pause/Stop trong `audio-engine.ts`. Ưu tiên đọc bên ngoài. Nếu đường tín hiệu bắt buộc cần diff nhỏ trong protected file, trình lý do và xin phê duyệt rõ trước; chạy Playback/DSP/seek/user-intent/handover.
 
 ### 11. Renderer / UI Impact
 - Giữ tối thiểu tuyệt đối (tuân thủ `UI-BACKLOG-04` hoãn sang Phase 7.4): chỉ hiển thị dòng thông số chẩn đoán bộ đệm trong khu vực Chẩn đoán sẵn có của `ServerPage.tsx` (và tối đa 1 lựa chọn nhỏ nếu thật sự cần thiết). **Không chạm** `HomePage.tsx`, `NowPlayingPage.tsx`, `MiniPlayer.tsx`, `LibraryPage.tsx`.
 
 ### 12. Security Impact
-- Mọi yêu cầu đọc trước bắt buộc đi qua đúng `ConnectClientService` với đầy đủ kiểm tra SPKI SHA-256 (LAN) hoặc CA công cộng + `RemoteEndpointDescriptorV1` + `verify-host` + token `r1.*` (Remote HTTPS).
-- Ngay khi `disconnect()`, đổi Host, xoay token hoặc nhận lỗi `401`/`403` thu hồi quyền: **xóa trắng tức thì toàn bộ các khối PCM/audio đang giữ trong RAM** (`zero-retention after revocation`).
-- Chặn mọi phản hồi `status >= 400` hoặc `Content-Type` không phải âm thanh trước khi ghi vào bộ đệm để chống lỗi `JSON-to-Audio poisoning`.
+- Key theo trusted Host fingerprint, authorization epoch, track ID, revision và representation. Generation chốt khi reserve và khi commit; không dùng token làm key/log. Native time ranges không chứng minh tương đương byte.
+- Validate 206, `Content-Range`, interval/total và length, `Content-Type` theo thực tế, revision và trạng thái hủy. Không lưu JSON lỗi, 200 thay cho partial, chunk ngắn, revision thiếu hoặc representation không rõ. Fallback đọc network hiện có.
+- Cache chỉ phục vụ trong kết nối đã xác thực và auth epoch hiện hành. Khi gặp 401/403, disconnect, đổi Host, token/revision/generation không tương thích thì hủy và xóa cache. Không bật phát offline từ cache khi mất mạng. Client không thể biết revocation tức thời khi không liên lạc được Host.
+- Handover có thể reuse sau khi transport mới hoàn tất TLS/Host proof/auth và xác minh revision/representation tương đương. Nếu thiếu bằng chứng, đọc lại. Không chia sẻ TLS session hay credential giữa transports.
 
 ### 13. Resource and Performance Impact
-- Áp trần bộ nhớ cứng trên toàn Client (ví dụ tổng dung lượng các khối đệm thô trong RAM **không vượt quá `16 MB – 24 MB`**, kết hợp trần `6 MB` sẵn có của `RemoteAlacStreamManager`), tự thu hồi theo LRU và tự giải phóng về `0 MB` sau `30–60 giây` không phát từ xa hoặc khi chuyển về phát nhạc cục bộ.
-- Giới hạn tối đa **1 yêu cầu đọc trước bay song song (`maxInflightPrefetch = 1`)** để không bao giờ gây nghẽn mạng hay chiếm quá 2/4 slot stream của thiết bị trên Host.
+- Dùng **MiB = 1.048.576 bytes**. Trần audio do Phase 6.6 kiểm soát thông qua managed buffer **24 MiB**: tối đa **16 MiB dữ liệu thô đã settle + 2 MiB** reservations, bản sao tạm, bookkeeping và hàng chờ **+ 6 MiB PCM** hiện có. 2 MiB là ngân sách chung, không được cộng thêm ngoài trần và phải tính các view giữ nguyên backing buffer. Mặc định thử 4 MiB raw, tối đa cấu hình 16 MiB, block 256 KiB và tối đa 1 request speculative. Reserve trước allocation; khi hết budget dùng passthrough, hủy prefetch hoặc trả partial phù hợp với contract hiện có.
+- Chromium native, TLS/kernel buffers, FLAC header-plan cache (8 MiB settled hiện có) và ALAC metadata/index/WASM scratch hiện có đo riêng, không suy luận từ trần PCM. Nếu Stage A/B muốn đưa probe ALAC vào managed path, phải budget riêng các allocation `moov` và WASM trong test trước khi bật. Không mở rộng caps cũ để đạt feature.
+- 0 managed remote audio bytes, reservations và prefetch timers khi không có session Remote hay chuyển về local. Stop, disconnect, đổi Host, revoke và quit xóa ngay; Pause hủy network ngay, data thụ động chỉ giữ trong phiên hợp lệ theo TTL và xóa khi idle được chọn. Không đồng nhất managed bytes với process RSS.
 
 ### 14. Backward Compatibility
 - Tương thích ngược 100% với Host `v1.0.0-rc.9` (`RC9 UAT-fix`), thư viện `library.db` (`v10`), danh sách thiết bị đã ghép nối, chứng chỉ Host và cấu hình nguồn điện hiện có.
@@ -85,10 +92,15 @@ Xây dựng cơ chế đọc trước và quản lý cửa sổ đệm byte-rang
 - Nếu cần đọc trạng thái thời gian còn lại để gợi ý `nextTrackId`, ưu tiên lắng nghe bên ngoài từ store thay vì can thiệp sâu vào `audio-engine.ts` / `player-store.ts` (nếu buộc phải chạm 1 hook nhỏ ở `audio-engine.ts`, phải nêu rõ và chạy đủ toàn bộ bài test Playback/DSP/Handover).
 
 ### 17. Implementation Stages (Các bước thực hiện khi được phê duyệt)
-1. **Stage 6.6-A — Thiết kế chi tiết & Đơn vị lõi `RemotePlaybackBuffer`**: Xây dựng cửa sổ trượt theo đoạn, khóa `sourceRevision`, trần RAM cứng, ưu tiên seek/abort, và kiểm thử đơn vị độc lập.
-2. **Stage 6.6-B — Tích hợp `ConnectClientService` & `RemoteAlacStreamManager`**: Nối vào luồng `HTTP 206` cho FLAC/WAV/AAC/OGG/Opus và luồng đọc `mdat` của ALAC, đảm bảo tương thích với `SmartConnectionManager` handover và `HostPowerManager` pause-release.
-3. **Stage 6.6-C — Conditional Next-Track Head Warmup & Diagnostics**: Nạp mồi có điều kiện bài kế tiếp + hiển thị chỉ số chẩn đoán nhẹ.
-4. **Stage 6.6-D — Regression Suite, Resource Benchmark & Codex `deep` Review**: Chạy toàn bộ test Electron + đo mô phỏng đường truyền trễ cao / băng thông hẹp + kiểm toán độc lập với Codex CLI.
+Triển khai Phase 6.6.2–6.6.6 trong **một nhiệm vụ** sau khi người dùng duyệt. UAT vật lý của bản ổn định mới là acceptance gate trước production implementation.
+
+| Stage / phạm vi | Tệp & thứ tự | Acceptance, test và checkpoint | Rollback & bất biến |
+|---|---|---|---|
+| A · 6.6.2 Adaptive Buffer Core | Session generation từ `connect-client.ts`; module range cache cô lập, estimator và reservation trước khi cấp phát; sau đó nối demand passthrough. | Test cache key, malformed partial/length/revision, auth và concurrent reservation; đo B so với A cùng fixture. Lưu evidence và next stage. | Flag nội bộ off/passthrough. 24 MiB, 0 khi idle và 0 speculative ở A. |
+| B · 6.6.3 Intelligent Prefetch | Chứng minh range reuse ở `connect-client.ts`, FLAC/ALAC fetcher; chỉ thêm admission và hủy nếu chứng minh tránh slot eviction. | Đo duplicate byte và request counts với Chromium, coalescing và rapid seek. Lưu số đo và trạng thái từng format. | Tắt speculative; tối đa 1. Warmup cần phê duyệt riêng. |
+| C · 6.6.4 Recovery & Handover | Nối seek/pause và generation ở `connect-store-core.ts`, `smart-connection-manager.ts`. IPC đã duyệt nếu cần. | LAN ↔ Remote hai chiều, giữ intent Pause/Play, invalidation trước callback muộn, refetch khi mismatch. Lưu latency và byte parity. | Tắt cross-transport reuse, giữ handover runtime hiện tại. |
+| D · 6.6.5 Resource & Security | Rà budgets/teardown, auth epoch, Host power và diagnostics; UI giữ design tokens và component hiện có. | Test revoke, transient allocations, 0 managed bytes/timers khi idle, Pause >60 giây và Host nhả blocker. Lưu bảng invariants. | Tắt từng đường optional; không sửa Host API hoặc protected UI. |
+| E · 6.6.6 QA & Packaging | Chạy full tests, QoS before/after, range/PCM parity, packaging và smoke, user UAT checklist và memory. | So với §20, hash đúng artifacts, structured review, UAT vật lý trước đóng phase. | Dùng ứng viên trước qua thư mục riêng; phiên bản và DB schema theo phê duyệt. |
 
 ### 18. Regression Test Requirements
 - **Đối chiếu toàn vẹn theo đúng biểu diễn tầng transport/decoder hiện có**: khớp tuyệt đối mã băm **SHA-256 từng byte đường truyền** đối với các luồng passthrough nguyên bản (`WAV`, `AAC`, `FLAC` chuẩn không cần chuẩn hóa header), khớp tuyệt đối luồng đầu ra của `FlacByteSource` đối với tệp `FLAC` có `ID3v2`/metadata cần ánh xạ ảo, và khớp tuyệt đối **SHA-256 từng mẫu PCM giải mã** qua `RemoteAlacStreamManager` đối với `ALAC 16/44.1 & 24/96 + EOF moov` kể cả khi kéo tua ngẫu nhiên 30 lần liên tiếp.
@@ -99,21 +111,23 @@ Xây dựng cơ chế đọc trước và quản lý cửa sổ đệm byte-rang
 - Kiểm thử trên 2 máy Windows vật lý (Máy A Host bật Tailscale Funnel, Máy B Client qua Hotspot 4G/5G tắt Tailscale): phát tệp FLAC / Hi-Res FLAC và ALAC dung lượng lớn, kéo tua nhanh, chuyển bài kế tiếp, tạm dừng `> 60s` rồi phát tiếp, và chuyển mạng `4G/5G ↔ Wi-Fi LAN`.
 
 ### 20. Acceptance Criteria
-- `0` lỗi TypeScript, `0` lỗ hổng `npm audit --omit=dev`, `100%` bộ test Electron PASS (`0` FAIL, `0` SKIP).
-- Bộ nhớ đệm không bao giờ vượt trần cấu hình, `openFileHandlesDelta === 0`, `activeStreams` không vượt ngân sách thiết bị, `0` tác động lên phát nhạc cục bộ.
-- Hoàn tất Codex `read-only` review (`deep`) không còn blocker và vượt qua Physical UAT của người dùng.
+- Lint/build, audit và full Electron đạt 0 fail/0 skip. SHA-256 byte/PCM parity theo §18, 0 tác động tăng managed footprint ở Local, không trục xuất foreground, 0 byte stale được phục vụ.
+- Cùng harness và fixture baseline, chạy ít nhất 5 lượt. Ở profile có đủ bandwidth lâu dài, so median/p95 startup, seek và handover với khoảng đo baseline và báo biến thiên. Stable LAN/Remote giữ 0 rebuffer trong fixture sau khi phát. Nếu baseline có rebuffer ở jitter/outage, C chỉ lên default khi giảm tổng thời gian rebuffer và không tăng bytes trùng. Nếu baseline không có stall, kéo dài fixture/đổi profile có kiểm soát trước khi kết luận tăng hiệu năng.
+- Ngưỡng QA sơ bộ cho cùng máy và fixture: p95 Remote ổn định tới `playing` ≤100 ms (baseline 6–38 ms), seek trong vùng đệm ≤100 ms (0–3 ms), LAN → Remote ≤1.500 ms (1.254–1.269 ms), Remote → LAN ≤250 ms (135–166 ms). Hiệu chỉnh bằng nhiều lượt baseline trước khi áp làm hard gate. Giá trị này dành cho loopback, không suy rộng sang Internet.
+- Below-bitrate là phép thử fail-safe: giữ byte/PCM và không tăng speculative network khi unsafe. Không bắt buộc xóa stall trên đường truyền dưới bitrate. Định lượng startup/latency bằng số liệu trong [baseline](./PHASE_6.6_BASELINE_REPORT.md), so theo cùng cách đo.
+- Cap ở §13, 0 extra active handles sau cleanup theo baseline, không phát thêm request khi Pause/Stop/idle. Codex structured review và UAT vật lý tách riêng.
 
 ### 21. Risks and Mitigations
-- **Rủi ro 1 — Nghẽn tuyến khi người dùng tua liên tục**: Giải quyết bằng `maxInflightPrefetch = 1` và hủy tức thì yêu cầu đọc trước cũ trước khi gửi yêu cầu `206` tại vị trí tua mới.
-- **Rủi ro 2 — Hao tốn dữ liệu 4G/5G khi người dùng chỉ nghe vài giây đầu bài**: Áp dụng khởi động cửa sổ nhỏ (tăng dần theo nhu cầu đọc thực tế) và tắt đọc trước ngay khi đang `Pause`.
-- **Rủi ro 3 — Ngăn Host nhả khóa chống ngủ khi Client Pause**: Dừng hoàn toàn mọi yêu cầu mạng đọc trước ngay khi bài hát ở trạng thái `Paused`, đảm bảo sau `45s` không còn hoạt động mạng nào giữ `keep-awake-streaming`.
+- Rủi ro tải trùng: đóng speculative default nếu profiler không chứng minh buffer hit từng representation.
+- Rủi ro eviction và power: yêu cầu admission thực tế, hủy khi Pause/Seek và đo Host, dùng fallback demand nếu chưa có tín hiệu đáng tin.
+- Rủi ro sai nguồn: revision, generation và auth epoch cùng phải hợp lệ. Nội dung FLAC đã chuẩn hóa và PCM ALAC có offset riêng. Không trộn chúng với transport raw.
+- Rủi ro baseline loopback đánh giá thấp mạng di động: tái đo trên 2 máy và qua hotspot khi UAT.
 
 ### 22. Codex Review Checkpoints
-- **Round 1 (Design & Core Implementation Review — tier `deep`)**: Kiểm toán thiết kế giới hạn bộ nhớ, điều kiện đua khi seek/handover/revoke và bảo toàn toàn vẹn byte gốc.
-- **Round 2 (Final Diff & Benchmark Review — tier `deep`)**: Kiểm toán toàn bộ `git diff`, bộ kiểm thử hồi quy mới và kết quả đo tài nguyên trước khi bàn giao UAT.
+- Codex thực hiện targeted testing, tự review có cấu trúc và kiểm tra diff cuối. Có thể dùng phiên Codex read-only riêng khi thực sự cần. Phân loại blocker và ghi bằng chứng theo `AGENTS.md` §7.
 
 ### 23. Documentation Update Requirements
 - Cập nhật `.ai-context/{CURRENT_STATE,NEXT_TASK,FEATURE_STATUS,FILE_INDEX,DECISIONS,TEST_MATRIX,KNOWN_ISSUES,ROADMAP}.md`, `CHANGELOG.md`, `docs/phase-6/PHASE_6.6_REPORT.md` và `PHASE_6.6_WINDOWS_UAT.md` (kèm `docs:sync` nếu cập nhật Chương 13 User Guide).
 
 ### 24. Definition of Done
-Phase 6.6 chỉ được coi là hoàn tất khi: **(1)** Toàn bộ tiêu chí ở Mục 18 & 20 đạt 100% kèm bằng chứng log thực tế; **(2)** Codex `deep` review không còn blocker; **(3)** Đóng gói bản thử nghiệm tách biệt kèm `SHA256SUMS.txt` mà không ghi đè các bản cũ; **(4)** Người dùng xác nhận Physical UAT thành công trên hai máy thật; và **(5)** Đồng bộ đầy đủ bộ nhớ dự án `.ai-context/*`.
+Phase 6.6.1 đã có kiến trúc và baseline. Sau xác nhận RC9 UAT-fix.3, production chọn Option B cho range direct-original đã xác thực. Option C giữ tắt do thiếu admission an toàn. Nghiệm thu cuối Phase 6.6 yêu cầu các gate QA, review, binary riêng có hash, project memory và UAT thật của ứng viên Phase 6.6. [Checklist Windows](./PHASE_6.6_WINDOWS_UAT.md).

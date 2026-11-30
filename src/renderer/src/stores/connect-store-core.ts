@@ -1,4 +1,5 @@
 import {
+  buildRemoteTrackId,
   isRemoteTrackId,
   mapRemoteTrackDtoToTrackRecord,
   parseRemoteTrackId,
@@ -25,6 +26,7 @@ import type { PlaybackContextDescriptor, PlaybackQueueEntry, PlaybackState } fro
 import type { TrackRecord } from '../../../shared/types/track';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import type { PrototypeTrack } from '../data/prototype-catalog';
+import type { AutoContinueRequest, AutoContinueResolution } from '../player/audio-engine';
 import type { PlaybackQueueController } from '../player/playback-queue';
 import { formatTrackAudioSpecs } from '../utils/formatters';
 
@@ -1425,15 +1427,61 @@ export class ConnectStore {
       })
       .filter((id): id is string => Boolean(id));
 
+    const isSearch = Boolean(this.state.remoteSearchQuery);
     const context: PlaybackContextDescriptor = {
-      contextId: `remote-host-${host.hostId}`,
+      contextId: `remote-${isSearch ? 'search' : 'host'}-${host.hostId}`,
       label: `Remote · ${host.displayName}`,
-      kind: 'library',
+      kind: isSearch ? 'search' : 'library',
       trackIds: contextIds.includes(recordId) ? contextIds : [recordId],
     };
 
     const entry = this.queueController.playTrackInCurrentOrNewContext(recordId, context);
     await this.playbackActions.playQueueEntry(entry);
+  }
+
+  async resolveAutoContinue(request: AutoContinueRequest): Promise<AutoContinueResolution | null> {
+    const parsed = parseRemoteTrackId(request.lastTrackId);
+    const snapshot = this.state.clientSnapshot;
+    const host = snapshot?.activeHost;
+    const api = this.getApi();
+    if (!parsed || snapshot?.status !== 'connected' || host?.hostId !== parsed.hostId ||
+        !api?.connectListRemoteTracks) return null;
+
+    const anchor = this.getRemoteTrackRecord(request.lastTrackId!);
+    const recent = new Set(request.recentTrackIds);
+    const score = (track: RemoteTrackDto) =>
+      (anchor?.artist && track.artist === anchor.artist ? 4 : 0) +
+      (anchor?.album && track.album === anchor.album ? 2 : 0) +
+      (anchor?.genre && track.genre === anchor.genre ? 1 : 0);
+
+    try {
+      // Run only at queue exhaustion, using the existing authenticated Host library endpoint.
+      const page = await api.connectListRemoteTracks({ offset: 0, limit: 100 });
+      const current = this.state.clientSnapshot;
+      if (current?.status !== 'connected' || current.activeHost?.hostId !== host.hostId ||
+          current.connectionGeneration !== snapshot.connectionGeneration) return null;
+
+      this.cacheRemoteTrackDtos(host.hostId, page.items);
+      const candidates = new Set<string>();
+      for (const track of [...page.items].sort((a, b) => score(b) - score(a))) {
+        const id = buildRemoteTrackId(host.hostId, track.trackId);
+        if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id)) {
+          candidates.add(id);
+          if (candidates.size === 64) break;
+        }
+      }
+      if (candidates.size === 0) return null;
+      return {
+        context: {
+          contextId: `remote-auto-continue-${host.hostId}`,
+          label: `Phát tiếp · ${host.displayName}`,
+          kind: 'library',
+          trackIds: [...candidates],
+        },
+      };
+    } catch {
+      return null;
+    }
   }
 
   private clearRemotePlaybackState(): void {

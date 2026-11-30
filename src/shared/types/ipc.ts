@@ -345,6 +345,7 @@ export interface LosslessDesktopApi {
   }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
   connectGetRemoteLyrics?(hostId: string, trackId: string): Promise<ResolvedTrackLyrics>;
   connectGetClientDiagnostics?(): Promise<import('./connect').ClientDiagnosticsSnapshot>;
+  connectSetPlaybackContext?(context: import('./connect').ConnectPlaybackContext): Promise<void>;
   onConnectClientStateChanged?(
     callback: (snapshot: import('./connect').ConnectClientSnapshot) => void,
   ): () => void;

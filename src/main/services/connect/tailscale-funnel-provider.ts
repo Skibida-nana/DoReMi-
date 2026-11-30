@@ -595,6 +595,10 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
 
     for (const p of CONNECT_REMOTE_ALLOWED_PORTS) {
       const info = portsMap[p];
+      if (info.hasForegroundConfig) {
+        conflicts.push(':' + p + ' đang có phiên Tailscale Serve foreground');
+        continue;
+      }
       if (info.hasRawTcpNonHttp) {
         conflicts.push(`:${p} đang chạy TCP forwarder khác`);
         continue;
@@ -734,7 +738,8 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     if (params.signal?.aborted) {
       return { ok: false, code: 'ABORTED', message: 'Đã hủy kích hoạt Funnel.', providerStatus: preStatus };
     }
-    params.persistCandidate(candidateOwnedRoute);
+    const pendingRoute: RemoteOwnedRouteRecord = { ...candidateOwnedRoute, activationPending: true };
+    params.persistCandidate(pendingRoute);
 
     // Configure ONLY the DoReMi-owned path using modern Tailscale CLI (`--bg --https=<port> --set-path=<mount>`)
     const enableRes = await this.cli.exec(
@@ -751,7 +756,7 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     if (!enableRes.ok) {
       const errDetail = sanitizeTailscaleText(enableRes.stderr || enableRes.stdout);
       // A timed-out or partially executed CLI call may have persisted the Funnel route; attempt targeted cleanup
-      const deact = await this.deactivateOwnedRoute(candidateOwnedRoute, params.cleanupSignal).catch(() => ({
+      const deact = await this.deactivateOwnedRoute(pendingRoute, params.cleanupSignal).catch(() => ({
         ok: false,
         staleRouteWarning:
           'Lệnh bật Tailscale Funnel gặp lỗi và chưa thể xác nhận đã dọn sạch tuyến trên cổng công khai.',
@@ -761,11 +766,13 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
         code: 'FUNNEL_ENABLE_FAILED',
         message: `Không thể kích hoạt tuyến Tailscale Funnel (${errDetail || 'CLI error'}).`,
         providerStatus: preStatus,
-        unconfirmedOwnedRoute: deact.ok ? null : candidateOwnedRoute,
+        unconfirmedOwnedRoute: deact.ok ? null : pendingRoute,
         staleRouteWarning: deact.ok ? null : deact.staleRouteWarning,
       };
     }
 
+    // A successful CLI exit acknowledges the daemon write.
+    params.persistCandidate(candidateOwnedRoute);
     const verify = await this.verifyOwnedRouteActive(candidateOwnedRoute, params.signal);
     if (!verify.active) {
       // Attempt immediate targeted cleanup if verification failed; preserve ownership record if removal is unconfirmed
@@ -818,7 +825,7 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     }
     const portEntry = parsed.ports[ownedRoute.publicPort];
     const handler = portEntry?.handlers[ownedRoute.mountPath];
-    if (!portEntry || !portEntry.allowFunnel || !handler) {
+    if (!portEntry || portEntry.hasForegroundConfig || !portEntry.allowFunnel || !handler) {
       return {
         active: false,
         detail: 'Tuyến Funnel của DoReMi chưa xuất hiện hoặc chưa bật AllowFunnel.',
@@ -1324,7 +1331,12 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
     const portEntry = parsedPre.ports[ownedRoute.publicPort];
     const handler = portEntry?.handlers[ownedRoute.mountPath];
     if (!handler) {
-      // Validated empty/absent — nothing to remove
+      if (ownedRoute.activationPending) {
+        return {
+          ok: false,
+          staleRouteWarning: 'Chưa thấy tuyến Funnel, nhưng Tailscale chưa xác nhận kết thúc lệnh bật. DoReMi giữ bản ghi để đối soát lại.',
+        };
+      }
       return { ok: true, staleRouteWarning: null };
     }
 
@@ -1343,6 +1355,16 @@ export class TailscaleFunnelProvider implements RemoteTransportProvider {
         ok: false,
         staleRouteWarning:
           'Phát hiện tuyến Funnel đang trỏ về cổng loopback khác không thuộc phiên sở hữu của DoReMi; đã đóng Gateway cục bộ và giữ nguyên cấu hình Tailscale.',
+      };
+    }
+
+    // The CLI applies "off" to the current node name, which may differ from a
+    // persisted origin after a rename or profile switch.
+    const nodeStatus = await this.cli.exec(['status', '--json'], { signal });
+    if (!nodeStatus.ok || parseTailscaleStatusJson(nodeStatus.stdout)?.dnsName !== originInfo.hostname) {
+      return {
+        ok: false,
+        staleRouteWarning: 'Không xác nhận được tên máy Tailscale khớp với tuyến Funnel đã lưu.',
       };
     }
 

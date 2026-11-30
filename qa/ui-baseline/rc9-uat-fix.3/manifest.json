@@ -1,0 +1,191 @@
+{
+  "version": "1.0.0-rc.9",
+  "revision": "21f1dc4a1cff73741cf85f669f37f4030285ae7d",
+  "artifact": "Controlled QA run of compiled RC9 UAT-fix.3 out/main/index.js",
+  "mainSha256": "893f69b8f858764c72ef454bbf6cbadbb9c3e3929d78377e1d1cbf8930fe7d7f",
+  "captureMethod": "Electron webContents.capturePage with isolated userData and three synthetic FLAC tracks",
+  "capturedAt": "2026-11-29T19:26:40.798Z",
+  "screens": [
+    {
+      "screen": "home",
+      "file": "home-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "library",
+      "file": "library-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "mini-player",
+      "file": "mini-player-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 920,
+        "height": 82
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "queue",
+      "file": "queue-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "now-playing",
+      "file": "now-playing-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "focus-vinyl",
+      "file": "focus-vinyl-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "settings",
+      "file": "settings-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "server",
+      "file": "server-dark.png",
+      "theme": "dark",
+      "imageSize": {
+        "width": 1366,
+        "height": 768
+      },
+      "contentSize": [
+        1366,
+        768
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "home",
+      "file": "home-light.png",
+      "theme": "light",
+      "imageSize": {
+        "width": 1440,
+        "height": 900
+      },
+      "contentSize": [
+        1440,
+        900
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    },
+    {
+      "screen": "library",
+      "file": "library-light.png",
+      "theme": "light",
+      "imageSize": {
+        "width": 1440,
+        "height": 900
+      },
+      "contentSize": [
+        1440,
+        900
+      ],
+      "dynamicRegions": [
+        "Fixture artwork",
+        "Playback time and progress",
+        "Resource counters where displayed"
+      ]
+    }
+  ],
+  "unavailable": []
+}

@@ -87,6 +87,14 @@ function sha256(buf: Uint8Array): string {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+function seekOffsets(bytes: number, sliceLength: number, count: number): number[] {
+  let seed = 66;
+  return Array.from({ length: count }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed % (bytes - sliceLength + 1);
+  });
+}
+
 function createMockFunnelCli() {
   let routeTarget = '';
   return {
@@ -243,6 +251,9 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
 
   let proxy: { port: number; close(): Promise<void> } | null = null;
   const clientConn = openLibraryDatabase(path.join(clientDir, 'library.db'));
+  const optionA = process.env.DOREMI_PHASE66_COMPARISON_MODE === 'A';
+  let measuredRangePath: string | null = null;
+  const measuredRequests: Array<{ method: string | undefined; contentLength: number }> = [];
 
   try {
     await host.start();
@@ -253,9 +264,16 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
       keyPem: leaf.keyPem,
       mountPath: '/doremi-connect',
       localGatewayPort: enabled.remoteAccess!.gatewayListeningPort!,
+      transformResponse: (upstream, url, method) => {
+        if (url === measuredRangePath) {
+          measuredRequests.push({ method, contentLength: Number(upstream.headers['content-length']) });
+        }
+        return undefined;
+      },
     });
 
     const client = new ConnectClientService({
+      demandCacheEnabled: !optionA,
       connectRepo: new ConnectRepository(clientConn.db),
       secrets: new ConnectSecretStorage({ userDataDir: clientDir }),
       publicHttpsOptions: {
@@ -288,6 +306,89 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
 
     const page = await client.listRemoteTracks({ limit: 50 });
     assert.equal(page.items.length, defs.length);
+
+    const wavTrack = tracks.find((track) => track.title === 'WAV16')!;
+    const compareUrl = buildRemoteTrackMediaUrl(hostId, wavTrack.id);
+    measuredRangePath = '/api/v1/stream/' + wavTrack.id;
+    const fixture = await fs.readFile(w16);
+    const comparisonCpu = process.cpuUsage();
+    const comparisonStartedAt = performance.now();
+    const timingsMs: number[] = [];
+    for (const start of [0, 65536, 32768, 0]) {
+      const startedAt = performance.now();
+      const resp = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=' + start + '-' + (start + 65535) },
+      }));
+      assert.equal(resp.status, 206);
+      assert.equal(sha256(Buffer.from(await resp.arrayBuffer())), sha256(fixture.subarray(start, start + 65536)));
+      timingsMs.push(performance.now() - startedAt);
+    }
+    measuredRangePath = null;
+    const bufferDiagnostics = client.getClientDiagnosticsSnapshot().remoteBuffer!;
+    assert.equal(bufferDiagnostics.cacheHitCount, optionA ? 0 : 2);
+    assert.equal(bufferDiagnostics.reusedBytes, optionA ? 0 : 131072);
+    assert.deepEqual(measuredRequests.map((row) => row.method), optionA ? ['GET', 'GET', 'GET', 'GET'] : ['GET', 'GET', 'HEAD', 'HEAD']);
+    const reportPath = process.env.DOREMI_PHASE66_COMPARISON_REPORT;
+    if (reportPath) {
+      await fs.writeFile(reportPath, JSON.stringify({
+        mode: optionA ? 'A' : 'B',
+        source: 'actual ConnectClient protocol, HTTPS loopback with isolated CA',
+        fixtureBytes: fixture.length,
+        requestOffsets: [0, 65536, 32768, 0],
+        networkRequests: measuredRequests.length,
+        downloadedBodyBytes: measuredRequests.filter((row) => row.method === 'GET')
+          .reduce((total, row) => total + row.contentLength, 0),
+        duplicateBodyBytes: optionA ? 131072 : 0,
+        timingsMs,
+        cpu: process.cpuUsage(comparisonCpu),
+        wallMs: performance.now() - comparisonStartedAt,
+        arrayBufferBytes: process.memoryUsage().arrayBuffers,
+        ...bufferDiagnostics,
+      }, null, 2));
+    }
+    for (const start of seekOffsets(fixture.length, 16384, 16)) {
+      const end = start + 16384;
+      const response = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=' + start + '-' + (end - 1) },
+      }));
+      assert.equal(response.status, 206);
+      assert.equal(sha256(new Uint8Array(await response.arrayBuffer())), sha256(fixture.subarray(start, end)));
+    }
+    if (!optionA) {
+      const context = {
+        hostId, trackId: wavTrack.id, connectionGeneration: remSnap.connectionGeneration!,
+        playbackGeneration: 10, state: 'active' as const,
+      };
+      client.setPlaybackContext(context, 'phase66-fixture');
+      const hitsBeforeMutation = client.getClientDiagnosticsSnapshot().remoteBuffer?.cacheHitCount;
+      // Replace only fixture bytes and bump mtime. An authenticated HEAD must
+      // reject the old revision even when the requested interval still fits.
+      const changed = Buffer.from(fixture);
+      changed[2048] ^= 0x7f;
+      await fs.writeFile(w16, changed);
+      const freshTime = new Date(Date.now() + 5_000);
+      await fs.utimes(w16, freshTime, freshTime);
+      const fresh = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=0-65535' },
+      }));
+      assert.deepEqual(Buffer.from(await fresh.arrayBuffer()), changed.subarray(0, 65536));
+      assert.equal(client.getClientDiagnosticsSnapshot().remoteBuffer?.cacheHitCount, hitsBeforeMutation);
+      const refill = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=0-65535' },
+      }));
+      await refill.arrayBuffer();
+      assert.equal(client.getClientDiagnosticsSnapshot().remoteBuffer?.managedBytes, 65536);
+      client.setPlaybackContext({ ...context, state: 'paused' }, 'phase66-fixture');
+      assert.equal(client.getClientDiagnosticsSnapshot().remoteBuffer?.policyState, 'SPECULATIVE_NETWORK_DISABLED');
+      client.setPlaybackContext({ ...context, playbackGeneration: 11, state: 'inactive' }, 'phase66-fixture');
+      assert.equal(client.getClientDiagnosticsSnapshot().remoteBuffer?.managedBytes, 0);
+      client.setPlaybackContext(context, 'phase66-fixture');
+      const afterStaleSignal = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=0-65535' },
+      }));
+      await afterStaleSignal.arrayBuffer();
+      assert.equal(client.getClientDiagnosticsSnapshot().remoteBuffer?.managedBytes, 0);
+    }
 
     // 1. Original-byte integrity over Remote HTTPS (FLAC 24/96 & WAV)
     for (const checkDef of [
@@ -335,15 +436,17 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
       const remoteWav = Buffer.from(await remoteResp.arrayBuffer());
       assert.equal(sha256(remoteWav), sha256(localWav), `${item.title} Remote HTTPS WAV PCM parity mismatch`);
 
-      // Partial 206 seek range
-      const seekResp = await client.resolveRemoteTrackMediaResponse(
-        new Request(buildRemoteTrackMediaUrl(hostId, dto.id), {
-          headers: { Range: 'bytes=65536-131071' },
-        }),
-      );
-      assert.equal(seekResp.status, 206);
-      const seekSlice = Buffer.from(await seekResp.arrayBuffer());
-      assert.equal(sha256(seekSlice), sha256(localWav.subarray(65536, 131072)));
+      for (const start of [65536, ...seekOffsets(localWav.length, 65536, 30)]) {
+        const end = start + 65536;
+        const seekResp = await client.resolveRemoteTrackMediaResponse(
+          new Request(buildRemoteTrackMediaUrl(hostId, dto.id), {
+            headers: { Range: 'bytes=' + start + '-' + (end - 1) },
+          }),
+        );
+        assert.equal(seekResp.status, 206);
+        const seekSlice = Buffer.from(await seekResp.arrayBuffer());
+        assert.equal(sha256(seekSlice), sha256(localWav.subarray(start, end)));
+      }
     }
     localAlac.dispose();
 

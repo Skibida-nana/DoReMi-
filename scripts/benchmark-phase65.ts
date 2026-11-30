@@ -679,6 +679,7 @@ async function main() {
       connectRepo: new ConnectRepository(conn.db),
       secrets: new ConnectSecretStorage({ userDataDir: dir, allowFileFallback: true }),
       networkMonitor: monitor,
+      demandCacheEnabled: process.env.DOREMI_PHASE66_COMPARISON_MODE !== 'A',
       publicHttpsOptions: {
         ca: ca.caCertPem,
         lookup: createLoopbackLookup(REMOTE_HOSTNAME),
@@ -1505,6 +1506,7 @@ async function main() {
       generatedAt: new Date().toISOString(),
       phase,
       appVersion,
+      bufferMode: process.env.DOREMI_PHASE66_COMPARISON_MODE === 'A' ? 'A' : 'B',
       environment: {
         platform: process.platform,
         arch: process.arch,
@@ -1521,6 +1523,9 @@ async function main() {
           'NOT RUN on physical i5-5200U / i5-1035G1 hardware (desktop measurements never extrapolated as low-end hardware numbers).',
       },
       tailscaleReadOnlySnapshot: tsProcessSample,
+      remoteBufferAfterShutdown: [client1, client2, client3].map((client) =>
+        client.getClientDiagnosticsSnapshot().remoteBuffer ?? null,
+      ),
       cumulativeTotals: {
         ...counters,
         finalPostShutdownRssMb: round2(finalMem.rss / (1024 * 1024)),

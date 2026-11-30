@@ -1,5 +1,18 @@
 # Changelog — DoReMi Desktop (Windows)
 
+## RC9 Phase 6.6.7 UAT fix — 2026-11-30
+
+- Sửa Auto Continue khi hết Search trên Host và giữ ưu tiên của Play Next và các bài đã thêm vào Queue.
+- Giảm cửa sổ PCM đầu của ALAC 16 bit đến 48 kHz, hủy request Connect cũ và chặn request đã đóng lấy slot Host. Read-ahead và warmup giữ tắt.
+- Đồng bộ trạng thái media cho Vinyl và khóa Lyrics theo bài đang phát. Dòng có timestamp được đánh dấu khi Client tới vị trí tương ứng.
+- 248/248 Electron, benchmark 25/25 và smoke hai boot. Mục tiêu giảm rebuffering ngoài lab cần UAT. [Báo cáo](docs/phase-6/PHASE_6.6.7_REPORT.md).
+
+## RC9 UAT-fix.3 — 2026-11-30
+
+- Sửa bốn ca biên của Tailscale status, Foreground Serve, recovery sau lệnh Funnel chưa xác nhận và quit Connect. Electron 238/238, benchmark 25/25, packaged smoke hai boot PASS. UAT vật lý đang chờ. [Báo cáo](docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md).
+- Chuyển sang Codex Only, lưu Code/UI DNA và mười ảnh baseline. Hoàn thành kiến trúc và baseline 6.6.1.
+- Phase 6.6 bổ sung cache RAM giới hạn cho byte gốc của range đã được yêu cầu trong Connect. Mỗi hit xác thực lại quyền và phiên bản nguồn. Speculative prefetch giữ tắt. [Báo cáo Phase 6.6](docs/phase-6/PHASE_6.6_REPORT.md).
+
 ## [1.0.0-rc.9] — 2026-11-30 (`RELEASE CANDIDATE - PHASE 6.1–6.5 CORE PHYSICAL UAT 16/16 PASSED · STABLE CHECKPOINT RC9 UAT-FIX`)
 
 ### Verified in Two-Machine Windows Physical UAT (`USER_CONFIRMED_PHYSICAL_UAT` on `release/v1.0.0-rc.9-uat-fix/`)

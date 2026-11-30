@@ -210,6 +210,7 @@ export interface RemoteOwnedRouteRecord {
   mountPath: string;
   localTarget: string;
   createdAt: string;
+  activationPending?: true;
 }
 
 export interface RemoteEndpointDescriptorV1 {
@@ -555,7 +556,7 @@ export interface ClientStreamTraceEntry {
   correlationId: string;
   hostId: string;
   trackId: string;
-  kind: 'stream' | 'alac-probe' | 'alac-decode' | 'flac-sanitize' | 'artwork';
+  kind: 'stream' | 'alac-probe' | 'alac-decode' | 'flac-sanitize' | 'artwork' | 'cache-validation';
   transport?: ConnectTransportMode;
   method: string;
   rangeHeader: string | null;
@@ -566,6 +567,7 @@ export interface ClientStreamTraceEntry {
   bytesDelivered: number;
   durationMs: number;
   firstByteMs?: number | null;
+  headersMs?: number;
 }
 
 export interface ClientDiagnosticsSnapshot {
@@ -583,6 +585,31 @@ export interface ClientDiagnosticsSnapshot {
   recentTraces: ClientStreamTraceEntry[];
   recentSecurityEvents?: SecurityAuditEvent[];
   smartConnection?: SmartConnectionDiagnostics;
+  remoteBuffer?: RemoteBufferDiagnostics;
+}
+
+export interface RemoteBufferDiagnostics {
+  managedBytes: number;
+  reservedBytes: number;
+  peakManagedBytes: number;
+  peakReservedBytes: number;
+  cacheHitCount: number;
+  cacheMissCount: number;
+  reusedBytes: number;
+  duplicateDownloadedBytes: number;
+  networkSamples: number;
+  estimatedThroughputBps: number | null;
+  estimatedFirstByteMs: number | null;
+  networkHeadroom: boolean;
+  policyState: 'SPECULATIVE_NETWORK_DISABLED';
+}
+
+export interface ConnectPlaybackContext {
+  connectionGeneration: number;
+  playbackGeneration: number;
+  hostId: string;
+  trackId: string;
+  state: 'active' | 'paused' | 'inactive';
 }
 
 export interface ConnectDiagnosticsSnapshot {

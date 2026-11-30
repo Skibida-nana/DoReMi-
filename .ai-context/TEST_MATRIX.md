@@ -1,10 +1,10 @@
 # TEST_MATRIX.md — Bản đồ Kiểm thử & Nguồn Bằng chứng DoReMi
 
-- **Last Updated**: 2026-11-30T02:01+07:00
-- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-- **Verification Scope**: Kết quả kiểm thử hiện hành của `RC9 UAT-fix.2` và bằng chứng lịch sử của `RC9 UAT-fix` (`v1.0.0-rc.9`). Kết quả UAT vật lý thuộc bản gốc.
+- **Last Updated**: 2026-11-30
+- **Last Verified Checkpoint**: `PHASE-6.6.7-WINDOWS-CANDIDATE-20261130`
+- **Verification Scope**: Hồi quy playback, Search, Vinyl/Lyrics, hiệu năng lab và đóng gói 6.6.7.
 - **Source References**: `tests/*.test.ts`, `tests/phase65-physical-uat-regressions.test.ts`, `qa/logs/phase65-benchmark-after.json`, `qa/logs/phase65-packaged-rc9-verification.json`, [`docs/phase-6/PHASE_6.5_WINDOWS_UAT.md`](../docs/phase-6/PHASE_6.5_WINDOWS_UAT.md)
-- **Verification Status**: `RC9 UAT-FIX.2: ELECTRON 237/237, BENCHMARK 25/25, PACKAGED SMOKE PASS, REVIEW ROUND 2 NEEDS_FIX, PHYSICAL UAT PENDING · RC9 UAT-FIX: USER_CONFIRMED_PHYSICAL_UAT 16/16`
+- **Verification Status**: `6.6.7 ELECTRON 248/248 · BENCHMARK 25/25 · PACKAGED PASS · PHYSICAL UAT PENDING`
 
 ---
 
@@ -14,6 +14,9 @@ Các hàng sau `TG-RC9-UAT-FIX2` ghi lại bằng chứng của checkpoint `RC9 
 
 | Group ID | Phạm vi kiểm thử | Nguồn bằng chứng (`Evidence Status`) | Kết quả | Chi tiết & Đối chiếu Snapshot Mã nguồn |
 |---|---|---|---|---|
+| `TG-PHASE667-WINDOWS` | Search Local/LAN/HTTPS, byte và PCM parity, 31 seek mỗi fixture ALAC, ALAC profile, Vinyl/Lyrics, đóng gói | `VERIFIED_CURRENT_TASK` | **248/248, 0 fail/skip · benchmark 25/25 · 2 boot PASS** | [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md), [UAT PENDING](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md). |
+| `TG-PHASE66-WINDOWS` | Byte/PCM parity, cache/auth/lifecycle, Chromium A/B, resource và ứng viên gốc | `PREVIOUSLY_VERIFIED · UAT_ISSUES_FOUND` | **243/243, 0 fail/skip · A/B 10/10 · benchmark 25/25 · 2 boot PASS** | [Evidence](../qa/logs/phase66-validation.json), [báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md). |
+| `TG-RC9-UAT-FIX3` | Final Connect stabilization và Phase 6.6.1 baseline | `PREVIOUSLY_VERIFIED · USER_CONFIRMED_PHYSICAL_UAT` | **238/238, 0 fail/skip · 25/25, 0 lỗi · 2-boot PASS · UAT PASS tổng thể** | [Evidence](../qa/logs/phase65-rc9-uat-fix3-evidence.json), [baseline](../docs/phase-6/PHASE_6.6_BASELINE_REPORT.md), [xác nhận](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md). |
 | `TG-RC9-UAT-FIX2` | RC9 UAT-fix.2: Electron với FFmpeg và encoder Foobar2000, benchmark tài nguyên và hai lần khởi động bộ đóng gói | `VERIFIED_CURRENT_TASK` | **237/237, 0 fail, 0 skip · 25/25 kịch bản, 0 lỗi · smoke PASS** | `qa/logs/phase65-rc9-uat-fix2-electron.log`, `qa/logs/phase65-rc9-uat-fix2-benchmark.json`, `qa/logs/phase65-packaged-rc9-uat-fix2-verification.json`. Danh tính snapshot và SHA-256 nằm trong `qa/logs/phase65-rc9-uat-fix2-evidence.json`. UAT vật lý của bản vá đang chờ. |
 | `TG-LINT-DOCSYNC` | TypeScript `tsc --noEmit` & đồng bộ `docs/USER_GUIDE.md` (`v1.0.0-rc.9`) | `VERIFIED_CURRENT_TASK` | **PASS** | Chạy trực tiếp trong nhiệm vụ chốt checkpoint; `0` lỗi TS, `docs:sync -- --check` `OK`; `src/` không đổi từ `2026-11-29 17:07`. |
 | `TG-P65-BENCHMARK` | Đo tài nguyên 25 kịch bản tiêu chuẩn (`scripts/benchmark-phase65.ts --phase after`) | `VERIFIED_CURRENT_TASK` | **PASS (`25 / 25`)** | Chạy lại khớp chính xác snapshot `src/` cuối (`qa/logs/phase65-benchmark-after.json`): `lanTcpConnections = 38` (`-64.8%`), `remoteTlsHandshakes = 21` (`-80.6%`), `sqliteDeviceTouches = 10` (`-93.9%`), `finalPostShutdownRssMb = 111.77 MB`, `finalPostShutdownArrayBuffersMb = 0`. |

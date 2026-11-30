@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { Transform } from 'node:stream';
 import test from 'node:test';
 import { openLibraryDatabase } from '../src/main/database/connection';
 import { ArtworkRepository } from '../src/main/database/artwork-repository';
@@ -133,6 +134,26 @@ function createMockFunnelCli() {
 }
 
 test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Version)", ALAC 24/48, WAV, AAC, Hi-Res FLAC, User Intent, Search/Queue/Stats & Source Consistency', async (t) => {
+  const baselinePath = process.env.DOREMI_PHASE66_BASELINE_REPORT;
+  const stabilizationProfile = Boolean(baselinePath && process.env.DOREMI_PHASE667_PLAYBACK_PROFILE);
+  const demandCacheEnabled = process.env.DOREMI_PHASE66_COMPARISON_MODE !== 'A';
+  const baselineStartedAt = new Date().toISOString();
+  const profiles = {
+    stable: { rate: 0, jitter: 0, pause: 0 },
+    limited: { rate: 256 * 1024, jitter: 0, pause: 0 },
+    variable: { rate: 256 * 1024, jitter: 0, pause: 0 },
+    jitter: { rate: 256 * 1024, jitter: 125, pause: 0 },
+    outage: { rate: 256 * 1024, jitter: 0, pause: 1500 },
+    'extended-outage': { rate: 256 * 1024, jitter: 0, pause: 5000 },
+    'below-bitrate': { rate: 64 * 1024, jitter: 0, pause: 0 },
+    'alac-rtt': { rate: 96 * 1024, jitter: 50, pause: 0 },
+    'continuous-outage': { rate: 408 * 1024, jitter: 30, pause: 2200 },
+  };
+  let activeProfile: keyof typeof profiles | undefined;
+  const samples: Array<{
+    profile: string; bytes: number; contentRange: string | null;
+    firstBodyDelayMs: number | null; elapsedMs: number;
+  }> = [];
   const ffmpeg = findFfmpegPath();
   if (!ffmpeg) {
     t.skip('ffmpeg binary not available for Phase 6.4 playback handover fixtures');
@@ -161,12 +182,14 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
   const alac24Eof = path.join(musicDir, '08-alac-24-48-eof.m4a');
   const mutableWav = path.join(musicDir, '09-mutable-source.wav');
   const localWav = path.join(localClientMusicDir, 'local-song.wav');
+  const localFlac = path.join(localClientMusicDir, 'local-song.flac');
 
   await fs.writeFile(wav16, createToneWavBuffer(10, 44100, 16, 440));
   await fs.writeFile(wav24, createToneWavBuffer(10, 48000, 24, 523));
   await fs.writeFile(wav96, createToneWavBuffer(8, 96000, 24, 659));
   await fs.writeFile(mutableWav, createToneWavBuffer(6, 44100, 16, 330));
   await fs.writeFile(localWav, createToneWavBuffer(6, 44100, 16, 392));
+  if (baselinePath) execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', localWav, '-c:a', 'flac', localFlac]);
 
   execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', wav16, '-c:a', 'flac', flac16]);
   execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', wav96, '-c:a', 'flac', flacHiRes]);
@@ -195,6 +218,17 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
     { p: flacHiRes, title: 'HIRES_FLAC_24_96', codec: 'FLAC', container: 'FLAC', sr: 96000, bits: 24, dur: 8000 },
     { p: mutableWav, title: 'MUTABLE_SOURCE', codec: 'PCM', container: 'WAV', sr: 44100, bits: 16, dur: 6000 },
   ];
+  if (baselinePath) {
+    for (const profile of Object.keys(profiles)) {
+      if (profile === 'stable' || profile === 'alac-rtt' ||
+          (profile === 'continuous-outage' && !stabilizationProfile)) continue;
+      const fixturePath = path.join(musicDir, 'qa-' + profile + '.wav');
+      const duration = profile === 'continuous-outage' ? 132 : 10;
+      if (duration === 10) await fs.copyFile(wav16, fixturePath);
+      else await fs.writeFile(fixturePath, createToneWavBuffer(duration, 44100, 16));
+      defs.push({ p: fixturePath, title: 'QA_WAV_' + profile, codec: 'PCM', container: 'WAV', sr: 44100, bits: 16, dur: duration * 1000 });
+    }
+  }
 
   const rows = [];
   for (const d of defs) {
@@ -249,6 +283,12 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
   // Small local HTTP control server so Chromium driver can toggle LAN gate & mutate/unshare source files deterministically
   const ctrlServer = http.createServer(async (req, res) => {
     const u = req.url || '/';
+    const name = u.slice('/baseline-'.length);
+    if (baselinePath && u.startsWith('/baseline-') && Object.hasOwn(profiles, name)) {
+      activeProfile = name as keyof typeof profiles;
+      res.end('ok');
+      return;
+    }
     if (u === '/lan-off') {
       lanGateOpen = false;
       for (const s of activeLanSockets) s.destroy();
@@ -336,21 +376,56 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
       keyPem: leaf.keyPem,
       mountPath: '/doremi-connect',
       localGatewayPort: enabled.remoteAccess!.gatewayListeningPort!,
+      transformResponse: (upstream, url) => {
+        if (!activeProfile || !url.includes('/stream/')) return;
+        const currentProfile = activeProfile;
+        const profile = profiles[currentProfile];
+        const startedAt = performance.now();
+        const sample = {
+          profile: activeProfile,
+          contentRange: upstream.headers['content-range'] ?? null,
+          bytes: 0,
+          firstBodyDelayMs: null as number | null,
+          elapsedMs: 0,
+        };
+        samples.push(sample);
+        let chunkIndex = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        return new Transform({
+          transform(chunk: Buffer, _encoding, callback) {
+            const rate = currentProfile === 'variable' && chunkIndex % 3 === 1 ? profile.rate / 3 : profile.rate;
+            const latency = currentProfile === 'alac-rtt' && chunkIndex === 0 ? 110 : 0;
+            const outage = chunkIndex === 2 ||
+              (currentProfile === 'continuous-outage' && chunkIndex % 40 === 30);
+            const delay = (rate ? chunk.length * 1000 / rate : 0) + latency
+              + (chunkIndex % 2 === 1 ? profile.jitter : 0) + (outage ? profile.pause : 0);
+            chunkIndex++;
+            timer = setTimeout(() => {
+              sample.elapsedMs = Math.round(performance.now() - startedAt);
+              sample.firstBodyDelayMs ??= sample.elapsedMs;
+              sample.bytes += chunk.length;
+              callback(null, chunk);
+            }, delay);
+          },
+          destroy(error, callback) { clearTimeout(timer); callback(error); },
+        });
+      },
     });
 
     // Insert 1 local track into Client's own SQLite DB to test switching from Remote Playback -> Local Playback!
     const clientTrackRepo = new TrackRepository(clientConn.db);
-    const localSt = await fs.stat(localWav);
+    const localPath = baselinePath ? localFlac : localWav;
+    const localSt = await fs.stat(localPath);
     clientTrackRepo.upsertBatch([
       {
-        original_path: localWav,
-        normalized_path: normalizeTrackPath(localWav),
+        original_path: localPath,
+        normalized_path: normalizeTrackPath(localPath),
         title: 'LOCAL_CLIENT_SONG',
         artist: 'Local Artist',
         album: 'Local Album',
         duration_ms: 6000,
-        codec: 'PCM',
-        container: 'WAV',
+        codec: baselinePath ? 'FLAC' : 'PCM',
+        container: baselinePath ? 'FLAC' : 'WAV',
         sample_rate_hz: 44100,
         bit_depth: 16,
         bitrate_bps: 1411200,
@@ -435,7 +510,9 @@ import { isRemoteTrackId, parseRemoteTrackId } from ${JSON.stringify(path.resolv
 import { buildRemoteTrackMediaUrl } from ${JSON.stringify(path.resolve('src/shared/contracts/media-protocol.ts'))};
 
 const sessions: Array<{ sessionId: string; trackId: string; totalPlayedSeconds: number; completed: boolean }> = [];
+const audio = new Audio();
 const engine = getAudioEngine({
+  createAudioElement: () => audio,
   verifyTrack: async (trackId) => ({ trackId, exists: true, status: 'available' }),
   onSessionCheckpoint: (s) => {
     const idx = sessions.findIndex((x) => x.sessionId === s.sessionId);
@@ -466,10 +543,11 @@ engine.setExternalTrackResolver({
     return buildRemoteTrackMediaUrl(p.hostId, p.trackId);
   },
   isTrackPlayable: (id) => store.isRemoteTrackPlayable(id),
+  resolveAutoContinue: (request) => store.resolveAutoContinue(request),
   resolveRemoteDiagnosticHint: (id) => store.resolveRemoteFailureHintForTrack(id),
 });
 
-(window as any).__harness = { engine, store, sessions };
+(window as any).__harness = { engine, store, sessions, audio };
 `;
     await fs.writeFile(rendererEntryTs, rendererCode, 'utf8');
 
@@ -533,6 +611,7 @@ app.whenReady().then(async () => {
     const conn = openLibraryDatabase(${JSON.stringify(path.join(clientDir, 'library.db'))});
     const trackRepo = new TrackRepository(conn.db);
     const client = new ConnectClientService({
+      demandCacheEnabled: ${demandCacheEnabled},
       connectRepo: new ConnectRepository(conn.db),
       secrets: new ConnectSecretStorage({ userDataDir: ${JSON.stringify(clientDir)}, allowFileFallback: true }),
       publicHttpsOptions: {
@@ -633,7 +712,7 @@ app.whenReady().then(async () => {
           }
           return false;
         };
-        const { engine, store, sessions } = window.__harness;
+        const { engine, store, sessions, audio } = window.__harness;
         const localTrack = window.__testPayload.localTrack;
         const hostId = window.__testPayload.hostId;
         engine.syncTrackCatalog([localTrack]);
@@ -663,6 +742,7 @@ app.whenReady().then(async () => {
 
         async function verifyHandoverOnTrack(title) {
           const dto = byTitle(title);
+          const startRequested = performance.now();
           await store.playRemoteTrack(dto);
           const compositeId = 'remote::' + hostId + '::' + dto.trackId;
           const started = await waitUntil(() => {
@@ -670,9 +750,16 @@ app.whenReady().then(async () => {
             return pb.currentTrackId === compositeId && pb.status === 'playing' && pb.currentTimeSeconds >= 0.35;
           }, 8000);
           if (!started) throw new Error('Track failed initial LAN start: ' + title);
+          const startupToMedia350Ms = Math.round(performance.now() - startRequested);
 
+          const seekRequested = performance.now();
+          let seekedAt = null;
+          const seeked = () => { seekedAt = performance.now(); };
+          audio.addEventListener('seeked', seeked, { once: true });
           await engine.seek(2.1);
           await sleep(160);
+          audio.removeEventListener('seeked', seeked);
+          const seekToEventMs = seekedAt === null ? null : Math.round(seekedAt - seekRequested);
           const posBeforeLanDrop = engine.getPlaybackState().currentTimeSeconds;
           const t0 = performance.now();
 
@@ -721,6 +808,8 @@ app.whenReady().then(async () => {
 
           handoverMetrics.push({
             title,
+            startupToMedia350Ms,
+            seekToEventMs,
             lanToRemoteMs,
             remoteToLanMs,
             posBeforeLanDrop,
@@ -782,15 +871,153 @@ app.whenReady().then(async () => {
           searchCountBefore === 1;
 
         // 4. Switch cleanly to Local Playback!
+        const localStart = performance.now();
         await engine.play(localTrack.id);
         const localPlayed = await waitUntil(
           () => engine.getPlaybackState().currentTrackId === localTrack.id && engine.getPlaybackState().status === 'playing',
           5000,
         );
+        const localToPlayingMs = localPlayed ? Math.round(performance.now() - localStart) : null;
         engine.stop('user-stop');
+
+        const remotePlayback = [];
+        if (${Boolean(baselinePath)}) {
+          await store.clearRemoteSearch();
+          await store.connectToRememberedHost(hostId, undefined, undefined, 'remote-https');
+          if (store.getSnapshot().clientSnapshot?.activeTransport !== 'remote-https') {
+            throw new Error('Failed to enter Remote HTTPS for shaped baseline');
+          }
+          const wav = byTitle('WAV_16_44');
+          const scenarios = [
+            ['stable', wav], ['stable', flacDto],
+            ...['limited', 'variable', 'jitter', 'outage', 'extended-outage', 'below-bitrate'].map(profile => [profile, byTitle('QA_WAV_' + profile)]),
+            ['stable', byTitle('HIRES_FLAC_24_96')],
+            ['stable', byTitle('ALAC_24_48_EOF')],
+          ];
+          if (${stabilizationProfile}) {
+            for (let sample = 0; sample < 5; sample++) {
+              scenarios.push(['alac-rtt', byTitle('Có Thể (102112 Version)')]);
+              scenarios.push(['alac-rtt', byTitle('ALAC_24_48_EOF')]);
+            }
+            scenarios.push(['continuous-outage', byTitle('QA_WAV_continuous-outage')]);
+          }
+          for (const [profile, track] of scenarios) {
+            await window.testBridge.ctrl('baseline-' + profile);
+            const startedAt = performance.now();
+            let playingAt = null;
+            let canPlayAt = null;
+            let firstPositionAt = null;
+            let stalledEvents = 0;
+            let stallStartedAt = null;
+            let rebufferCount = 0;
+            let rebufferMs = 0;
+            let maxRebufferMs = 0;
+            const sample = (event) => {
+              const now = performance.now();
+              if (event.type === 'canplay') canPlayAt ??= now;
+              if (event.type === 'stalled') stalledEvents++;
+              if (event.type === 'timeupdate' && playingAt !== null && audio.currentTime > 0) {
+                firstPositionAt ??= now;
+              }
+              if (event.type === 'waiting' && playingAt !== null && stallStartedAt === null) {
+                stallStartedAt = now;
+                rebufferCount++;
+              } else if (event.type === 'playing') {
+                playingAt ??= now;
+                if (stallStartedAt !== null) {
+                  rebufferMs += now - stallStartedAt;
+                  maxRebufferMs = Math.max(maxRebufferMs, now - stallStartedAt);
+                  stallStartedAt = null;
+                }
+              }
+            };
+            audio.addEventListener('waiting', sample);
+            audio.addEventListener('playing', sample);
+            audio.addEventListener('canplay', sample);
+            audio.addEventListener('stalled', sample);
+            audio.addEventListener('timeupdate', sample);
+            try {
+              await store.playRemoteTrack(track);
+              await sleep(profile === 'continuous-outage' ? 120000 : 2500);
+              const buffered = [...Array(audio.buffered.length).keys()].map((i) => [audio.buffered.start(i), audio.buffered.end(i)]);
+              remotePlayback.push({
+                profile, title: track.title,
+                toPlayingMs: playingAt === null ? null : Math.round(playingAt - startedAt),
+                toCanPlayMs: canPlayAt === null ? null : Math.round(canPlayAt - startedAt),
+                toPositionMs: firstPositionAt === null ? null : Math.round(firstPositionAt - startedAt),
+                stalledEvents,
+                sampleDurationMs: Math.round(performance.now() - startedAt),
+                positionSeconds: audio.currentTime, buffered,
+                rebufferCount, rebufferMs: Math.round(rebufferMs + (stallStartedAt === null ? 0 : performance.now() - stallStartedAt)),
+                maxRebufferMs: Math.round(Math.max(maxRebufferMs, stallStartedAt === null ? 0 : performance.now() - stallStartedAt)),
+              });
+            } finally {
+              audio.removeEventListener('waiting', sample);
+              audio.removeEventListener('playing', sample);
+              audio.removeEventListener('canplay', sample);
+              audio.removeEventListener('stalled', sample);
+              audio.removeEventListener('timeupdate', sample);
+              engine.stop('user-stop');
+              await sleep(150);
+            }
+          }
+        }
+
+        const searchContinuity = [];
+        if (${!baselinePath}) {
+          engine.setShuffle(false);
+          engine.setRepeatMode('off');
+          for (const transport of ['lan-direct', 'remote-https']) {
+            // Handover exercised every existing fixture. Start this scenario with
+            // fresh history so the no-repeat filter still has usable candidates.
+            engine.queueController.initializeIdleContext({
+              contextId: 'search-test-idle', label: 'Search test', kind: 'single', trackIds: [],
+            });
+            await store.connectToRememberedHost(hostId, undefined, undefined, transport);
+            await store.searchRemoteLibrary('WAV_16_44');
+            const [hit] = store.getSnapshot().remoteTracks;
+            if (!hit || store.getSnapshot().remoteTracks.length !== 1 ||
+                store.getSnapshot().clientSnapshot?.activeTransport !== transport) {
+              throw new Error('Expected a single Search result over ' + transport);
+            }
+            const startedAt = performance.now();
+            await store.playRemoteTrack(hit);
+            const searchStartupMs = Math.round(performance.now() - startedAt);
+            const searchedId = engine.getPlaybackState().currentTrackId;
+            if (engine.queueController.getState().context?.kind !== 'search') {
+              throw new Error('Search origin lost over ' + transport);
+            }
+            let endedAt = null;
+            audio.addEventListener('ended', () => { endedAt = performance.now(); }, { once: true });
+            engine.seek(audio.duration - 0.25);
+            const advanced = await waitUntil(() => endedAt !== null &&
+              engine.getPlaybackState().currentTrackId !== searchedId &&
+              engine.getPlaybackState().status === 'playing');
+            if (!advanced || !engine.getPlaybackState().currentTrackId?.startsWith('remote::' + hostId + '::')) {
+              const state = engine.getPlaybackState();
+              throw new Error('Search Auto Continue failed over ' + transport + ': ' +
+                JSON.stringify({ ended: endedAt !== null, status: state.status, time: state.currentTimeSeconds,
+                  mediaDuration: audio.duration, error: state.playbackError?.code,
+                  sameTrack: state.currentTrackId === searchedId, hostState: store.getSnapshot().clientSnapshot?.status }));
+            }
+            const naturalMs = Math.round(performance.now() - endedAt);
+            const nextAt = performance.now();
+            const prior = engine.getPlaybackState().currentTrackId;
+            await engine.next();
+            if (engine.getPlaybackState().status !== 'playing' ||
+                engine.getPlaybackState().currentTrackId === prior) {
+              throw new Error('Manual Next failed over ' + transport);
+            }
+            searchContinuity.push({ transport, searchStartupMs, naturalMs, nextMs: Math.round(performance.now() - nextAt) });
+            engine.stop('user-stop');
+          }
+        }
 
         return {
           handoverMetrics,
+          remotePlayback,
+          searchContinuity,
+          localToPlayingMs,
           pausePreserved,
           resumedOk,
           controlsPreserved,
@@ -848,7 +1075,7 @@ app.whenReady().then(async () => {
           // ignore
         }
         reject(new Error(`Phase 6.4 Chromium Handover E2E timed out after 60s. stderr=${stderr}`));
-      }, 60_000);
+      }, stabilizationProfile ? 350_000 : baselinePath ? 120_000 : 60_000);
       proc.on('error', (e) => {
         clearTimeout(timer);
         reject(e);
@@ -871,6 +1098,7 @@ app.whenReady().then(async () => {
         resumedOk: boolean;
         controlsPreserved: boolean;
         searchPreserved: boolean;
+        searchContinuity: Array<{ transport: string; searchStartupMs: number; naturalMs: number; nextMs: number }>;
         lyricsLines: number;
         localPlayed: boolean;
         sessions: Array<{ sessionId: string; trackId: string }>;
@@ -897,6 +1125,19 @@ app.whenReady().then(async () => {
     // Verify zero duplicate session IDs for any single continuous track play
     const uniqueSessionIds = new Set(parsed.report.sessions.map((s) => s.sessionId));
     assert.equal(uniqueSessionIds.size, parsed.report.sessions.length);
+    const continuityReport = process.env.DOREMI_PHASE667_CONTINUITY_REPORT;
+    if (continuityReport) {
+      await fs.writeFile(continuityReport, JSON.stringify(parsed.report.searchContinuity, null, 2));
+    }
+    if (baselinePath) {
+      await fs.writeFile(baselinePath, JSON.stringify({
+        startedAt: baselineStartedAt, completedAt: new Date().toISOString(),
+        gitRevision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+        electron: process.versions.electron, mode: demandCacheEnabled ? 'B' : 'A',
+        method: 'Real AudioEngine and Chromium, synthetic fixtures, loopback LAN and private CA-verified HTTPS proxy, no real Funnel',
+        profiles, audioProxyResponses: samples, ...parsed.report,
+      }, null, 2));
+    }
   } finally {
     await prepClientRef?.shutdown().catch(() => {});
     if (!clientConnClosed) {

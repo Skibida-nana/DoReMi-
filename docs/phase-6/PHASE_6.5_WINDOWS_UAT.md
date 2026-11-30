@@ -1,5 +1,16 @@
 # HƯỚNG DẪN NGHIỆM THU THỰC TẾ TRÊN WINDOWS (PHASE 6.5 UAT — `v1.0.0-rc.9`)
 
+## Nghiệm thu ứng viên RC9 UAT-fix.3
+
+`USER_CONFIRMED_PHYSICAL_UAT_PASS`. Chủ dự án xác nhận “UAT đạt, tiếp tục” cho bản `.3`. Không có số lượng theo từng mục trong xác nhận. Checklist dưới đây được giữ để tái kiểm tra. Đối chiếu [SHA256SUMS](../../release/v1.0.0-rc.9-uat-fix.3/SHA256SUMS.txt) trước khi chạy lại trên hai máy Windows.
+
+1. Host bật Funnel đúng cổng và Client qua hotspot chơi FLAC, tua và tiếp tục phát. Đối chiếu UI với thực tế khi trạng thái Funnel không đọc được.
+2. Nếu có phiên Foreground Serve thử riêng, xác nhận cổng khác không chặn DoReMi. Cùng cổng phải báo xung đột. Chỉ làm trên cấu hình thử đã được chủ máy xác nhận.
+3. Hủy hoặc đóng Host trong lúc kích hoạt, xác nhận Gateway đóng. Khi CLI chưa xác minh được kết quả, bản ghi giữ lại để đối soát lần sau. Với route thử được xác minh, kiểm tra dọn đúng mount.
+4. Rà Sleep/Resume, tắt Host và thoát ứng dụng. Dùng hồ sơ thử nếu chạy xoay định danh hoặc token, sau đó mở lại để kiểm tra DB và kết nối ổn định.
+
+Ghi riêng timestamp, hash, nền Windows và kết quả. Phân bố 16/16 của bản gốc ở các phần sau là evidence lịch sử.
+
 Tài liệu này giúp bạn kiểm tra thực tế các nâng cấp về **Tiết kiệm tài nguyên, Quản lý nguồn điện chống ngủ máy Host và Độ ổn định chạy dài** của bản **`DoReMi v1.0.0-rc.9`** trước khi bước sang đợt rà soát hợp nhất Phase 6.3 + 6.4 + 6.5.
 
 Quy ước đánh dấu kết quả: **`PASS`** (Đạt) · **`FAIL`** (Lỗi) · **`SKIP`** (Bỏ qua có chủ đích) · **`NOT RUN`** (Chưa chạy).

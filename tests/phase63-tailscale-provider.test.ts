@@ -168,6 +168,7 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
   let leaveMountAfterOff = false;
   let funnelCfg: Record<string, unknown> = {
     TCP: { '443': { HTTPS: true } },
+    Foreground: { temporary: { TCP: { '10000': { HTTPS: true } } } },
     Web: {
       [`${VALID_DNS}:443`]: {
         Handlers: {
@@ -224,10 +225,11 @@ test('Phase 6.3 Provider-3: Route conflict protection refuses overwriting privat
   });
 
   const provider = new TailscaleFunnelProvider({ cli });
-  // Port 443 has private Serve route -> detectStatus marks route_conflict for preferred 443, while 8443/10000 available
+  // A private background route occupies 443 and a foreground session occupies 10000.
   const status443 = await provider.detectStatus({ preferredPort: 443 });
   assert.equal(status443.detectionStatus, 'route_conflict');
-  assert.deepEqual(status443.availablePublicPorts, [8443, 10000]);
+  assert.deepEqual(status443.availablePublicPorts, [8443]);
+  assert.equal((await provider.detectStatus({ preferredPort: 10000 })).detectionStatus, 'route_conflict');
 
   // Port 8443 succeeds cleanly without touching port 443!
   const act = await provider.activateRoute({

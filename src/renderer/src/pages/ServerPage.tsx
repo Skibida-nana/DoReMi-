@@ -2784,6 +2784,13 @@ export function ServerPage() {
                     )}
                   </div>
                 )}
+                {clientDiag?.remoteBuffer && (
+                  <p className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                    Buffer {formatBytes(clientDiag.remoteBuffer.managedBytes)} · Reserve {formatBytes(clientDiag.remoteBuffer.reservedBytes)}
+                    {' · '}Hit/Miss {clientDiag.remoteBuffer.cacheHitCount}/{clientDiag.remoteBuffer.cacheMissCount}
+                    {' · '}{clientDiag.remoteBuffer.policyState}
+                  </p>
+                )}
                 {clientDiag && clientDiag.recentTraces.length > 0 && (
                   <div>
                     <p className="mb-1 font-semibold text-[var(--text-primary)]">Client Stream Traces ({clientDiag.recentTraces.length}):</p>
@@ -2791,6 +2798,7 @@ export function ServerPage() {
                       {clientDiag.recentTraces.slice(0, 12).map((tr, idx) => (
                         <li key={idx}>
                           [{tr.timestamp}] [{tr.kind}] {tr.method} {tr.trackId.slice(0, 8)} {tr.rangeHeader ?? 'full'} {'->'} {tr.statusCode ?? '-'} {tr.contentType ?? ''} {tr.errorCode ?? 'OK'} ({tr.bytesDelivered} B, {tr.durationMs}ms)
+                          {tr.firstByteMs != null && ` · TTFB ${tr.firstByteMs}ms`}
                         </li>
                       ))}
                     </ul>

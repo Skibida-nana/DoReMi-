@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';
 import type net from 'node:net';
+import type { Transform } from 'node:stream';
 
 function encodeDerLength(len: number): Buffer {
   if (len < 0x80) return Buffer.from([len]);
@@ -251,6 +252,7 @@ export async function startSimulatedFunnelTlsProxy(options: {
   mountPath: string;
   localGatewayPort: number | (() => number | null);
   stripMountPrefix?: boolean;
+  transformResponse?: (response: http.IncomingMessage, url: string, method?: string) => Transform | undefined;
 }): Promise<{
   port: number;
   close(): Promise<void>;
@@ -296,7 +298,15 @@ export async function startSimulatedFunnelTlsProxy(options: {
         },
         (upRes) => {
           res.writeHead(upRes.statusCode ?? 502, upRes.headers);
-          upRes.pipe(res);
+          const transform = options.transformResponse?.(upRes, upstreamPath, req.method);
+          if (transform) {
+            res.once('close', () => { transform.destroy(); upRes.destroy(); });
+            upRes.once('error', () => res.destroy());
+            transform.once('error', () => res.destroy());
+            upRes.pipe(transform).pipe(res);
+          } else {
+            upRes.pipe(res);
+          }
         },
       );
       upstream.on('error', () => {

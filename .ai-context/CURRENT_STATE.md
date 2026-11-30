@@ -1,19 +1,21 @@
 # CURRENT_STATE.md — Bộ nhớ ngắn hạn DoReMi
 
-- **Bản ứng viên**: `PHASE-6.5-RC9-UAT-FIX2` có Electron `237/237 PASS, 0 FAIL, 0 SKIP`, benchmark `25/25` kịch bản với `0` lỗi và smoke test hai lần khởi động `PASS` trên `release/v1.0.0-rc.9-uat-fix.2/win-unpacked/DoReMi.exe`. Review chéo vòng 2 trả `NEEDS_FIX` với bốn điểm tại `KNOWN_ISSUES.md`. Bản gốc giữ kết quả UAT vật lý `16/16`. UAT vật lý của bản vá đang chờ.
+- **Bản đã nghiệm thu gần nhất**: `release/v1.0.0-rc.9-uat-fix.3/` · Chủ dự án xác nhận “UAT đạt, tiếp tục”. Xác nhận tổng thể cho đúng bản `.3`, chưa có số lượng theo từng mục. Bản RC9 UAT-fix gốc có kết quả riêng 16/16. [Báo cáo](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md).
+- **Ứng viên 6.6.7**: `release/v1.0.0-rc.9-phase66-uat-fix/` · 248/248 Electron, benchmark 25/25, smoke hai boot và 5 SHA-256. Cần UAT lại Windows trên LAN và Funnel. [Checklist](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
 
-- **Last Updated**: 2026-11-30T02:01+07:00
-- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-- **Verification Scope**: Nghiệm thu cuối, đóng đợt ổn định Phase 6.1–6.5 trên bản ứng viên ổn định `release/v1.0.0-rc.9-uat-fix/` và chuẩn bị kế hoạch Phase 6.6 (`IMPLEMENTATION_NOT_STARTED`).
-- **Source References**: `qa/logs/phase65-rc9-uat-fix2-evidence.json`, [`ROADMAP.md`](./ROADMAP.md), [`NEXT_TASK.md`](./NEXT_TASK.md), [`FEATURE_STATUS.md`](./FEATURE_STATUS.md), [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md), [`TEST_MATRIX.md`](./TEST_MATRIX.md), [`docs/phase-6/PHASE_6.5_REPORT.md`](../docs/phase-6/PHASE_6.5_REPORT.md), [`docs/phase-6/PHASE_6.5_WINDOWS_UAT.md`](../docs/phase-6/PHASE_6.5_WINDOWS_UAT.md), [`docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md`](../docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md), [`docs/phase-6/PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md)
-- **Verification Status**: `RC9 UAT-FIX: USER_CONFIRMED_PHYSICAL_UAT 16/16 PASS · RC9 UAT-FIX.2: ELECTRON 237/237 PASS, BENCHMARK 25/25 PASS, PACKAGED SMOKE PASS, REVIEW ROUND 2 NEEDS_FIX, PHYSICAL UAT PENDING · PHASE 6.6 PLAN READY`
+- **Last Updated**: 2026-11-30
+- **6.6.7**: Search tiếp tục cùng nguồn, hủy request Connect cũ, giảm cửa sổ PCM đầu cho ALAC 16 bit và sửa đồng bộ media/Lyrics. Bản gốc `phase66` có lỗi khi thử thực tế. ALAC 16 bit cải thiện trong lab, giảm rebuffer ngoài thực địa chưa chứng minh. [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md).
+- **Last Verified Checkpoint**: `PHASE-6.6.7-WINDOWS-CANDIDATE-20261130`
+- **Verification Scope**: Source, so sánh lab, kiểm thử và đóng gói ứng viên Windows 6.6.7.
+- **Source References**: [Phase 6.5 Final Stabilization](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md), [Phase 6.6 Report](../docs/phase-6/PHASE_6.6_REPORT.md), [Phase 6.6 UAT](../docs/phase-6/PHASE_6.6_WINDOWS_UAT.md), [NEXT_TASK](./NEXT_TASK.md), [TEST_MATRIX](./TEST_MATRIX.md).
+- **Verification Status**: `CODEX_ONLY · 6.6.7 PARTIAL · FINAL ACCEPTANCE AWAITING USER VALIDATION`
 
 ---
 
 ## 1. Trạng thái hiện tại
-- **Version & Stable Candidate**: `package.json`: `"version": "1.0.0-rc.9"`, `appId`: `com.losslessplayer.desktop`, `userData`: `%APPDATA%\Lossless Player` (**SQLite schema `v10`** bảo toàn 100%). Bản ứng viên ổn định hiện tại: `release/v1.0.0-rc.9-uat-fix/` (`setup.exe`, `portable.exe`, `portable.zip`, `win-unpacked/DoReMi.exe`, `SHA256SUMS.txt` đã đối chiếu khớp 100%), bảo toàn `release/v1.0.0-rc.1/`..`v1.0.0-rc.9/`.
+- **Version**: `1.0.0-rc.9`, appId `com.losslessplayer.desktop`, userData `%APPDATA%\Lossless Player`, SQLite schema `v10`. Phase 6.6 có thư mục riêng và manifest 5 tệp. Các manifest của RC9, RC9 UAT-fix, .2 và .3 khớp 17/17 mục đã kiểm tra.
 - **Completed Milestones**: Hoàn tất triển khai và nghiệm thu mục tiêu cốt lõi **Phase 6.1 → Phase 6.5** (`5 of 8 core phase milestones` — `62.5% by phase count`, tính theo số mốc giai đoạn trong [`ROADMAP.md`](./ROADMAP.md), không phải khối lượng toàn dự án).
-- **Next Phase**: **Phase 6.6 — Intelligent Playback Buffering** (`PLANNING / AWAITING_USER_APPROVAL` · **`IMPLEMENTATION_NOT_STARTED`** — không triển khai code trước khi người dùng phê duyệt).
+- **Phase 6.6**: Cache demand direct-original 4 MiB với HEAD xác thực mỗi hit. Read-ahead và warmup giữ tắt vì admission cho speculative chưa được kiểm chứng. Review 6.6.7 `APPROVED_WITH_NOTES`. [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md).
 
 ## 2. Tóm tắt kiến trúc & ổn định hiện hành (`RC9 UAT-fix`)
 - **Offline-First & Music Player First**: Phát nhạc cục bộ qua `lossless-media://` (`HTTP 206`), `@mgz-dev/alac 0.1.1` WASM, `FlacByteSource` sanitizer và `AudioDspGraph`; Codec Engine cô lập hoàn toàn (`ISOLATED`, lazy chunk).
@@ -24,9 +26,8 @@
 
 ## 3. Tổng hợp bằng chứng kiểm chứng & giới hạn phạm vi
 - **Physical UAT (`USER_CONFIRMED_PHYSICAL_UAT` trên 2 máy Windows vật lý, bản `RC9 UAT-fix`)**: **`16 / 16 PASS`** (`Phase 6.2`: `2/2 PASS`, `Phase 6.3`: `7/7 PASS` gồm phát FLAC từ xa qua Hotspot 4G/5G khi máy Client tắt Tailscale, `Phase 6.4`: `4/4 PASS` bàn giao hai chiều LAN ↔ Remote, `Phase 6.5`: `3/3 PASS` giữ thức khi phát từ xa, Sleep → Resume và dọn sạch Funnel khi tắt Host).
-- **Automated & Benchmark Validation**:
-  - `test:electron` (`VERIFIED_CURRENT_TASK` trên toàn bộ **56 tệp test**, `20,898.72 ms`): **`237 / 237 PASS, 0 FAIL, 0 SKIP`**; `lint` & `docs:sync -- --check` (`VERIFIED_CURRENT_TASK`): **`PASSED`**; Resource Benchmark (`VERIFIED_CURRENT_TASK` tại `qa/logs/phase65-benchmark-after.json`): **`25 / 25 PASS`** (`lanTcpConnections: 38` `-64.8%`, `remoteTlsHandshakes: 21` `-80.6%`, `sqliteDeviceTouches: 10` `-93.9%`, `finalPostShutdownRssMb: 111.77 MB`, `finalPostShutdownArrayBuffersMb: 0`).
-  - Packaged GUI Smoke & 2-boot `DoReMi.exe` DOM/E2E (`PREVIOUSLY_VERIFIED` lúc `2026-11-29 17:18` trên chính bộ binary `release/v1.0.0-rc.9-uat-fix/`, kèm đối chiếu SHA-256 `VERIFIED_CURRENT_TASK` cho `setup.exe`, `portable.exe`, `portable.zip`, `win-unpacked/DoReMi.exe` & `app.asar`): **`PASSED`**; `npm audit --omit=dev` (`PREVIOUSLY_VERIFIED`): `0` lỗ hổng.
+- **Bằng chứng lịch sử RC9**: RC9 UAT-fix gốc đạt Electron 237/237, benchmark 25/25 và smoke hai boot. RC9 UAT-fix.3 đạt Electron 238/238, benchmark 25/25 và smoke hai boot. [Phase 6.5](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md), [TEST_MATRIX](./TEST_MATRIX.md).
+- **Ứng viên Phase 6.6**: Electron 243/243, 0 fail/skip, benchmark 25/25 và smoke hai boot. Không đưa Windows vào Sleep vì `powercfg /requests` yêu cầu quyền quản trị. [Validation](../qa/logs/phase66-validation.json).
 - **Codex Final Checkpoint Audit (`PHASE-6.5-FINAL-CHECKPOINT-AUDIT`, `qa/logs/codex-phase65-final-checkpoint.json`)**:
-  - Audit bản `RC9 UAT-fix` xác nhận nguyên nhân gốc của `UAT-001/003/006/007` và ghi nhận ba ca biên `CHK-BLK-01..03`. Người dùng chọn xử lý trong `RC9 UAT-fix.2`. Thay đổi bản vá nằm trong working tree trên `df3e500`.
+  - Audit bản `RC9 UAT-fix` xác nhận nguyên nhân gốc của `UAT-001/003/006/007` và ghi nhận ba ca biên `CHK-BLK-01..03`. Người dùng chọn xử lý trong `RC9 UAT-fix.2`. Thay đổi bản vá nằm trong working tree tại checkpoint lịch sử `df3e500`. Bản `.3` dùng `21f1dc4` và diff local đã đo.
 - **Giới hạn nghiệm thu (`NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`)**: Ma trận kiểm thử bảo mật âm tính thủ công qua Internet thật, kiểm tra chi tiết `powercfg /requests` quyền Admin & đo giây nhả khóa chính xác, chạy ngâm nhiều giờ qua Internet, các codec ngoài FLAC trên mạng di động thực tế, và cấu hình mạng đặc biệt (xem [`TEST_MATRIX.md`](./TEST_MATRIX.md) & [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md)).

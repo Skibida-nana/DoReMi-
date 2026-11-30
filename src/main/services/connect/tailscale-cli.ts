@@ -199,6 +199,7 @@ export interface ParsedServePortInspection {
   hasAnyConfig: boolean;
   allowFunnel: boolean;
   hasRawTcpNonHttp: boolean;
+  hasForegroundConfig: boolean;
   handlers: Record<string, { proxy?: string; otherType?: boolean }>;
 }
 
@@ -210,38 +211,58 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// Run only after JSON.parse validates the grammar. Decode property names so
+// escaped and literal spellings are checked for duplicates in the same object.
+function hasDuplicateJsonKeys(json: string): boolean {
+  const objects: Set<string>[] = [];
+  for (const [token, key] of json.matchAll(/("(?:[^"\\]|\\.)*")\s*:|"(?:[^"\\]|\\.)*"|[{}]/gs)) {
+    if (token === '{') {
+      objects.push(new Set());
+    } else if (token === '}') {
+      objects.pop();
+    } else if (key !== undefined) {
+      const keys = objects[objects.length - 1];
+      const name: string = JSON.parse(key);
+      if (keys.has(name)) return true;
+      keys.add(name);
+    }
+  }
+  return false;
+}
+
+function emptyServePort(port: ParsedServePortInspection['port']): ParsedServePortInspection {
+  return {
+    port, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false,
+    hasForegroundConfig: false, handlers: Object.create(null),
+  };
+}
+
 export function parseServeConfigPortsStrict(
   rawJson: string,
   dnsName: string,
 ): StrictServeConfigParseResult {
-  const cleanDns = dnsName.replace(/\.$/, '').toLowerCase();
-  const baseResult: Record<443 | 8443 | 10000, ParsedServePortInspection> = {
-    443: { port: 443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
-    8443: { port: 8443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
-    10000: { port: 10000, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: Object.create(null) },
-  };
-
-  const trimmed = rawJson.trim();
-  // Tailscale uses JSON null for a missing ServeConfig.
-  if (trimmed === 'null' || trimmed === 'No serve config') {
-    return { ok: true, ports: baseResult };
-  }
-
-  let parsed: Record<string, unknown>;
+  let parsed: unknown;
   try {
-    const p = JSON.parse(trimmed);
-    if (!isJsonObject(p)) {
-      return { ok: false, reason: 'Tailscale serve/funnel status JSON is not an object.' };
+    parsed = JSON.parse(rawJson);
+    if (hasDuplicateJsonKeys(rawJson)) {
+      return { ok: false, reason: 'Duplicate key in Tailscale status JSON.' };
     }
-    parsed = p as Record<string, unknown>;
   } catch {
     return { ok: false, reason: 'Malformed Tailscale serve/funnel status JSON.' };
   }
+  if (parsed !== null && !isJsonObject(parsed)) {
+    return { ok: false, reason: 'Tailscale serve/funnel status JSON is not an object.' };
+  }
+  return inspectServeConfig(parsed ?? {}, dnsName.replace(/\.$/, '').toLowerCase(), true);
+}
 
+function inspectServeConfig(
+  parsed: Record<string, unknown>, cleanDns: string, acceptForeground: boolean,
+): StrictServeConfigParseResult {
+  const baseResult = { 443: emptyServePort(443), 8443: emptyServePort(8443), 10000: emptyServePort(10000) };
   const { TCP: tcpMap = {}, Web: webMap = {}, AllowFunnel: allowFunnelMap = {}, Foreground = {} } = parsed;
   if (!isJsonObject(tcpMap) || !isJsonObject(webMap) || !isJsonObject(allowFunnelMap) ||
-      !isJsonObject(Foreground) || Object.keys(Foreground).length > 0 ||
-      Object.keys(parsed).some((key) => !['TCP', 'Web', 'AllowFunnel', 'Foreground', 'Services'].includes(key)) ||
+      !isJsonObject(Foreground) || (!acceptForeground && Object.keys(Foreground).length > 0) ||
       (parsed.Services !== undefined && !isJsonObject(parsed.Services))) {
     return { ok: false, reason: 'Unsupported Serve/Funnel configuration shape.' };
   }
@@ -299,8 +320,9 @@ export function parseServeConfigPortsStrict(
     // Match exact hostPortKey or case-insensitive trailing dot variants
     for (const [k, val] of Object.entries(allowFunnelMap)) {
       const normK = normalizeHostPort(k);
-      if (normK === hostPortKey && val === true) {
-        entry.allowFunnel = true;
+      if (normK.endsWith(':' + port)) {
+        entry.hasAnyConfig = true;
+        if (normK === hostPortKey && val === true) entry.allowFunnel = true;
       }
     }
 
@@ -330,6 +352,17 @@ export function parseServeConfigPortsStrict(
     }
   }
 
+  for (const session of Object.values(Foreground)) {
+    if (!isJsonObject(session)) {
+      return { ok: false, reason: 'Invalid foreground session in Tailscale status JSON.' };
+    }
+    const inspected = inspectServeConfig(session, cleanDns, false);
+    if (!inspected.ok) return inspected;
+    for (const port of [443, 8443, 10000] as const) {
+      const entry = inspected.ports[port];
+      baseResult[port].hasForegroundConfig ||= entry.hasAnyConfig || entry.hasRawTcpNonHttp;
+    }
+  }
   return { ok: true, ports: baseResult };
 }
 
@@ -342,9 +375,7 @@ export function inspectServeConfigPorts(
     return strict.ports;
   }
   return {
-    443: { port: 443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
-    8443: { port: 8443, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
-    10000: { port: 10000, hasAnyConfig: false, allowFunnel: false, hasRawTcpNonHttp: false, handlers: {} },
+    443: emptyServePort(443), 8443: emptyServePort(8443), 10000: emptyServePort(10000),
   };
 }
 

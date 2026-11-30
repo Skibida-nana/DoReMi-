@@ -7,6 +7,7 @@ import {
   CONNECT_MIN_SUPPORTED_API_VERSION,
 } from '../../../shared/contracts/connect-api';
 import { normalizeFullFingerprint } from '../../../shared/contracts/connect-pairing';
+import { ConnectWorkBarrier } from './connect-work-barrier';
 import {
   CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
   isAllowedFunnelPublicPort,
@@ -198,6 +199,9 @@ export class ConnectHostService {
   private remoteWorkAbort = new AbortController();
   private readonly remoteCleanupAbort = new AbortController();
   private disposal: Promise<void> | null = null;
+  private shuttingDown = false;
+  private remoteCleanupTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly httpWork = new ConnectWorkBarrier();
   private reconciledStaleStartup = false;
 
   private libraryViewCache: CachedLibraryView | null = null;
@@ -468,7 +472,7 @@ export class ConnectHostService {
 
   async start(): Promise<HostSnapshot> {
     await this.enqueueTransition(async () => {
-      if (this.disposal) return;
+      if (this.shuttingDown) return;
       if (this.state === 'STANDBY' || this.state === 'ACTIVE') {
         return;
       }
@@ -493,7 +497,7 @@ export class ConnectHostService {
           port: config.port,
           certificatePem: identity.certificatePem,
           privateKeyPem: identity.privateKeyPem,
-          requestHandler: (req, res) => this.handleHttpRequest(req, res),
+          requestHandler: (req, res) => this.runHttpWork(res, () => this.handleHttpRequest(req, res)),
         });
 
         if (this.enableMdns) {
@@ -577,11 +581,19 @@ export class ConnectHostService {
     return this.getSnapshot();
   }
 
+  beginShutdown(): void {
+    if (this.shuttingDown) return;
+    this.shuttingDown = true;
+    this.httpWork.close();
+    this.cancelPendingRemoteWork();
+    this.remoteCleanupTimer = setTimeout(() => this.remoteCleanupAbort.abort(), 5_000);
+  }
+
   dispose(): Promise<void> {
+    this.beginShutdown();
     if (!this.disposal) {
-      const timer = setTimeout(() => this.remoteCleanupAbort.abort(), 5_000);
-      this.disposal = this.stop('app_dispose').then(() => {}).finally(() => {
-        clearTimeout(timer);
+      this.disposal = this.stop('app_dispose').then(() => this.httpWork.drain()).finally(() => {
+        clearTimeout(this.remoteCleanupTimer);
         this.powerManager.dispose();
       });
     }
@@ -641,7 +653,7 @@ export class ConnectHostService {
   private async reconcileOnSystemResumeInternal(): Promise<void> {
     const signal = this.remoteWorkAbort.signal;
     await this.enqueueTransition(async () => {
-      if (this.disposal || signal.aborted) return;
+      if (this.shuttingDown || signal.aborted) return;
       this.cachedNetworkAvailable = null;
       this.authService.recordSecurityEvent({
         category: 'power_resume',
@@ -664,7 +676,7 @@ export class ConnectHostService {
             port: cfg.port,
             certificatePem: this.activeIdentity.certificatePem,
             privateKeyPem: this.activeIdentity.privateKeyPem,
-            requestHandler: (req, res) => this.handleHttpRequest(req, res),
+            requestHandler: (req, res) => this.runHttpWork(res, () => this.handleHttpRequest(req, res)),
           });
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1086,7 +1098,7 @@ export class ConnectHostService {
   }): Promise<HostSnapshot> {
     const activationSignal = this.remoteWorkAbort.signal;
     await this.enqueueTransition(async () => {
-      if (this.disposal || activationSignal.aborted) return;
+      if (this.shuttingDown || activationSignal.aborted) return;
       if (this.state !== 'STANDBY' && this.state !== 'ACTIVE') {
         this.remoteState = 'ERROR';
         this.remoteReadinessStage = 'failed';
@@ -1261,7 +1273,7 @@ export class ConnectHostService {
           port: 0,
           mountPath,
           upstreamMountBehavior: this.remoteProvider.upstreamMountBehavior ?? 'strip-prefix',
-          onAllowlistedRequest: (ctx) => this.handleRemoteGatewayRequest(ctx),
+          onAllowlistedRequest: (ctx) => this.runHttpWork(ctx.res, () => this.handleRemoteGatewayRequest(ctx)),
         });
         this.startRemoteStreamSweepTimer();
 
@@ -1479,7 +1491,7 @@ export class ConnectHostService {
   async disableRemoteAccess(): Promise<HostSnapshot> {
     this.cancelPendingRemoteWork();
     await this.enqueueTransition(async () => {
-      if (this.disposal) return;
+      if (this.shuttingDown) return;
       await this.shutdownRemoteAccessInternal('user_action');
       this.emitSnapshot();
     });
@@ -1750,6 +1762,14 @@ export class ConnectHostService {
     };
     this.budget.updateCacheSizes(1, this.artworkCache.size, this.lyricsCache.size);
     return this.libraryViewCache;
+  }
+
+  private async runHttpWork(res: http.ServerResponse, work: () => Promise<void>): Promise<void> {
+    if (this.shuttingDown) {
+      sendJson(res, 503, { code: 'HOST_STOPPING', message: 'Host is shutting down.' });
+      return;
+    }
+    await this.httpWork.run(work);
   }
 
   private async handleHttpRequest(

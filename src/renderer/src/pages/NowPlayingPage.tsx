@@ -556,9 +556,25 @@ export function NowPlayingPage() {
   // =========================================================================
   // Resolved Lyrics (Synchronized LRC + Plain TXT — stale-safe)
   // =========================================================================
-  const [resolvedLyrics, setResolvedLyrics] = useState<ResolvedTrackLyrics>(() =>
+  const [loadedLyrics, setLoadedLyrics] = useState<ResolvedTrackLyrics>(() =>
     uiStore.getWebResolvedLyrics(activeTrackId),
   );
+  const activeLyricsTrackRef = useRef(activeTrackId);
+  activeLyricsTrackRef.current = activeTrackId;
+  const setResolvedLyrics = useCallback((next: ResolvedTrackLyrics) => {
+    if (next.trackId === activeLyricsTrackRef.current) setLoadedLyrics(next);
+  }, []);
+  const emptyLyrics = useMemo<ResolvedTrackLyrics>(() => ({
+    trackId: activeTrackId,
+    source: 'none',
+    format: 'none',
+    rawContent: '',
+    timedLines: [],
+    plainLines: [],
+    hasCustomLyrics: false,
+    sidecarPath: null,
+  }), [activeTrackId]);
+  const resolvedLyrics = loadedLyrics.trackId === activeTrackId ? loadedLyrics : emptyLyrics;
   const [isLoadingLyrics, setIsLoadingLyrics] = useState(false);
 
   useEffect(() => {
@@ -569,22 +585,13 @@ export function NowPlayingPage() {
       void window.losslessApi
         .connectGetRemoteLyrics(remoteParsed.hostId, remoteParsed.trackId)
         .then((res) => {
-          if (!cancelled) {
-            setResolvedLyrics(res);
+          if (!cancelled && res.trackId === remoteParsed.trackId) {
+            setResolvedLyrics({ ...res, trackId: activeTrackId });
           }
         })
         .catch(() => {
           if (!cancelled) {
-            setResolvedLyrics({
-              trackId: localTrack!.id,
-              source: 'none',
-              format: 'none',
-              rawContent: '',
-              timedLines: [],
-              plainLines: [],
-              hasCustomLyrics: false,
-              sidecarPath: null,
-            });
+            setResolvedLyrics(emptyLyrics);
           }
         })
         .finally(() => {
@@ -603,16 +610,7 @@ export function NowPlayingPage() {
         })
         .catch(() => {
           if (!cancelled) {
-            setResolvedLyrics({
-              trackId: localTrack.id,
-              source: 'none',
-              format: 'none',
-              rawContent: '',
-              timedLines: [],
-              plainLines: [],
-              hasCustomLyrics: false,
-              sidecarPath: null,
-            });
+            setResolvedLyrics(emptyLyrics);
           }
         })
         .finally(() => {
@@ -627,7 +625,7 @@ export function NowPlayingPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeTrackId, localTrack?.id, ui.customLyricsByTrackId]);
+  }, [activeTrackId, localTrack?.id, ui.customLyricsByTrackId, emptyLyrics, setResolvedLyrics]);
 
   const isLrcLyrics =
     resolvedLyrics.format === 'lrc' && resolvedLyrics.timedLines.length > 0;
@@ -641,9 +639,8 @@ export function NowPlayingPage() {
 
   const activeLyricIndex = useActiveLyricGroupIndex(
     lyricGroups,
-    Boolean(localTrack && isLrcLyrics),
+    isLrcLyrics ? activeTrackId : '',
   );
-  const effectiveActiveLyricIdx = activeLyricIndex === -1 ? 0 : activeLyricIndex;
 
   const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
@@ -1979,7 +1976,7 @@ export function NowPlayingPage() {
               isLrcLyrics={isLrcLyrics}
               isTxtLyrics={isTxtLyrics}
               lyricGroups={lyricGroups}
-              effectiveActiveLyricIdx={effectiveActiveLyricIdx}
+              effectiveActiveLyricIdx={activeLyricIndex}
               resolvedLyrics={resolvedLyrics}
               isManualScrolling={isManualScrolling}
               accentHex={adaptiveTheme.lightZoneAccentHex}
@@ -2196,8 +2193,9 @@ export function NowPlayingPage() {
             }}
           >
             <FocusMinimalLyrics
+              key={activeTrackId}
               lyricGroups={lyricGroups}
-              activeGroupIndex={effectiveActiveLyricIdx}
+              activeGroupIndex={activeLyricIndex}
               trackKey={activeTrackId}
               isFocusActive={isFocusMode}
               isWindowHidden={foregroundResume.isHidden}

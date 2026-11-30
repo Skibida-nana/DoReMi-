@@ -4,7 +4,7 @@
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130` (theo CURRENT_STATE)
 - **Verification Scope**: Đồng bộ bản tổng quan từ package.json, tài liệu kiến trúc, handoff và checkpoint ổn định `RC9 UAT-fix`.
 - **Source References**: [AGENTS](../AGENTS.md), [Core Principles](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [FILE_INDEX](FILE_INDEX.md), [ROADMAP](ROADMAP.md), [package.json](../package.json).
-- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED · PHASE 6.6 PLANNING READY`
+- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED · PHASE 6.6 DEMAND CACHE IMPLEMENTED`
 
 ## 1. Sản phẩm
 DoReMi là trình nghe nhạc lossless cá nhân Windows 10/11 x64, offline-first, miễn phí, không quảng cáo, tài khoản, telemetry hoặc cloud bắt buộc. Package `lossless-player`, appId `com.losslessplayer.desktop`, userData legacy `%APPDATA%\Lossless Player` phải giữ nguyên. Target laptop CPU U, 8 GB RAM, iGPU, chạy pin.
@@ -42,7 +42,7 @@ Các đường dẫn trong bảng tính từ src/ trừ QA. Tra FILE_INDEX và t
 - Không đọc/copy .env, secrets, token hoặc dữ liệu nhạc thật vào memory.
 
 ## 5. Trạng thái và kế hoạch
-Không duy trì bản sao version, test counts hoặc next task ở đây: đọc CURRENT_STATE, NEXT_TASK và TEST_MATRIX. Baseline tham chiếu: `1.0.0-rc.9` (`release/v1.0.0-rc.9-uat-fix/`), Phase 6.1–6.5 đã vượt Physical UAT cốt lõi (`16/16 PASS`), đang ở bước chuẩn bị kế hoạch **Phase 6.6 — Intelligent Playback Buffering** (`AWAITING_USER_APPROVAL`). Roadmap dài hạn và các phase chưa khôi phục nằm tại ROADMAP; không tự mở 6.6 hoặc UI backlog Phase 7.
+Đọc CURRENT_STATE, NEXT_TASK và TEST_MATRIX để biết phiên bản, kiểm thử và việc tiếp theo. Phase 6.6 bổ sung vùng nhớ theo nhu cầu trong Connect Client, giữ đường phát local và pipeline codec hiện có. Phase 6.7/6.8 và UI backlog Phase 7 theo ROADMAP.
 
 ## 6. Cách nạp ngữ cảnh tiết kiệm
 1. Mỗi nhiệm vụ: AGENTS -> CURRENT_STATE -> NEXT_TASK.

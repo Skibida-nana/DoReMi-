@@ -23,6 +23,7 @@ import { PlaylistService } from './services/playlist-service';
 import { ProfileService } from './services/profile-service';
 import { StatisticsService } from './services/statistics-service';
 import { ConnectClientService } from './services/connect/connect-client';
+import { ConnectWorkBarrier } from './services/connect/connect-work-barrier';
 import { ConnectRepository } from './services/connect/connect-repository';
 import { ConnectHostService } from './services/connect/host-service';
 import { ConnectSecretStorage } from './services/connect/secret-storage';
@@ -33,6 +34,7 @@ import {
   writeBoundedCrashDumpSync,
 } from './utils/runtime-resilience';
 import { resolveSafeUserDataPath } from './utils/user-data-path';
+import { registerQuitCleanup } from './utils/quit-cleanup';
 import { createMainWindow } from './windows/main-window';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
@@ -64,6 +66,7 @@ let diagnosticsService: DiagnosticsService | null = null;
 let activeLibraryService: LibraryService | null = null;
 let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
+const connectWork = new ConnectWorkBarrier();
 let mainWindow: BrowserWindow | null = null;
 const rendererRecoveryLimiter = createCrashRecoveryLimiter(15_000);
 
@@ -302,6 +305,7 @@ function initializeApplication(): void {
     diagnosticsService,
     connectHostService,
     connectClientService,
+    connectWork,
     trackRepo,
     databasePath,
     sqliteVersion: dbConnection.sqliteVersion,
@@ -590,6 +594,7 @@ function initializeApplication(): void {
                 const clientReconnected = await api.connectGetClientSnapshot();
                 await api.connectDisconnectClient();
                 const clientDisconnected = await api.connectGetClientSnapshot();
+                const remoteBuffer = (await api.connectGetClientDiagnostics()).remoteBuffer;
                 const stoppedHost = await api.connectStopHost();
 
                 return {
@@ -609,6 +614,8 @@ function initializeApplication(): void {
                   stoppedState: stoppedHost.state,
                   stoppedBlockerActive: stoppedHost.power.blockerActive,
                   stoppedActiveStreams: stoppedHost.activeSessions.length,
+                  playbackContextIpcAvailable: typeof api.connectSetPlaybackContext === 'function',
+                  remoteBuffer: remoteBuffer ?? null,
                   rendererHasGlobalBuffer: typeof window.Buffer !== 'undefined',
                   pairingPreviewValid2048: validPreviewText.includes('Payload hợp lệ'),
                   pairingPreviewRejected2049: overLimitPreviewText.includes('PAYLOAD_TOO_LARGE'),
@@ -650,19 +657,8 @@ app.on('window-all-closed', () => {
   }
 });
 
-let quitCleanupCompleted = false;
-let quitCleanupInProgress = false;
-
-app.on('before-quit', (event) => {
-  if (quitCleanupCompleted) {
-    return;
-  }
-  event.preventDefault();
-  if (quitCleanupInProgress) {
-    return;
-  }
-  quitCleanupInProgress = true;
-
+registerQuitCleanup(app, async () => {
+  connectWork.close();
   activeLibraryService?.cancelActiveScan();
   activeLibraryService = null;
   const hostSvc = activeConnectHostService;
@@ -670,25 +666,20 @@ app.on('before-quit', (event) => {
   activeConnectHostService = null;
   activeConnectClientService = null;
 
-  const shutdown = Promise.allSettled([
+  hostSvc?.beginShutdown();
+  clientSvc?.beginShutdown();
+  await connectWork.drain();
+  await Promise.allSettled([
     hostSvc?.dispose() ?? Promise.resolve(),
     clientSvc?.shutdown() ?? Promise.resolve(),
   ]);
 
-  void shutdown
-    .then(async () => {
-      await diagnosticsService?.flush().catch(() => {});
-    })
-    .finally(() => {
-      disposeSharedAlacStreamManager();
-      try {
-        dbConnection?.close();
-      } catch {
-        // Ignore already-closed database
-      }
-      dbConnection = null;
-      quitCleanupCompleted = true;
-      quitCleanupInProgress = false;
-      app.quit();
-    });
+  await diagnosticsService?.flush().catch(() => {});
+  disposeSharedAlacStreamManager();
+  try {
+    dbConnection?.close();
+  } catch {
+    // Ignore already-closed database
+  }
+  dbConnection = null;
 });

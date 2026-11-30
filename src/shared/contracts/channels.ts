@@ -128,6 +128,7 @@ export const IPC_CHANNELS = {
   CONNECT_CLIENT_SET_CONNECTION_MODE: 'connect:client-set-connection-mode',
   CONNECT_CLIENT_MANUAL_RECONNECT: 'connect:client-manual-reconnect',
   CONNECT_CLIENT_NOTIFY_NETWORK_HINT: 'connect:client-notify-network-hint',
+  CONNECT_CLIENT_PLAYBACK_CONTEXT: 'connect:client-playback-context',
   CONNECT_CLIENT_VERIFY_TRACK_SOURCE: 'connect:client-verify-track-source',
   CONNECT_CLIENT_RECORD_HANDOVER_OUTCOME: 'connect:client-record-handover-outcome',
   CONNECT_CLIENT_ROTATE_TOKEN: 'connect:client-rotate-token',

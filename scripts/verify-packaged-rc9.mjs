@@ -170,6 +170,12 @@ try {
     assert.equal(ext1.pairingPreviewValid2048, true);
     assert.equal(ext1.pairingPreviewRejected2049, true);
   }
+  if (process.argv.includes('--phase66')) {
+    assert.equal(ext1.playbackContextIpcAvailable, true);
+    assert.equal(ext1.remoteBuffer?.managedBytes, 0);
+    assert.equal(ext1.remoteBuffer?.reservedBytes, 0);
+    assert.equal(ext1.remoteBuffer?.policyState, 'SPECULATIVE_NETWORK_DISABLED');
+  }
 
   // Boot 2: Restart packaged DoReMi.exe against same isolated userData to prove SQLite v10 + DPAPI auth + power policy persistence
   const boot2Json = path.join(tmpRoot, 'boot2.json');

@@ -1,11 +1,13 @@
 # AI_HANDOFF.md — Bàn giao toàn diện dự án DoReMi cho AI Coding Agent
 
+**Bàn giao hiện hành**. Codex Only. RC9 UAT-fix.3 là bản gần nhất được chủ dự án xác nhận. Phase 6.6.7 đóng gói bản vá riêng sau UAT có lỗi của `phase66`. Electron 248/248, benchmark 25/25 và hai boot. Cần thử lại rebuffering, Vinyl và Lyrics trên hai máy. [Báo cáo](docs/phase-6/PHASE_6.6.7_REPORT.md), [checklist](docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
+
 > **Mục đích**: Giúp một AI Coding Agent hoàn toàn mới (chưa có ngữ cảnh) hiểu **dự án là gì, đã đi qua những giai đoạn nào, kiến trúc chạy ra sao, luật bất biến là gì, đang dừng ở đâu và phải làm gì tiếp** — mà không cần đọc lại hàng chục báo cáo lịch sử.
 >
 > - **Ngày cập nhật**: 2026-11-30
-> - **Checkpoint bàn giao**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-> - **Phiên bản**: `1.0.0-rc.9` (`package.json`) · Bản ứng viên ổn định: `release/v1.0.0-rc.9-uat-fix/` · Nhánh Git: `feature/phase-6.5-resource-power-management` (nhánh nền: `main`)
-> - **Trạng thái**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED (USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS · AUTOMATED: 237/237 PASS · BENCHMARK: 25/25 PASS) · PHASE 6.6 PLAN READY (AWAITING USER APPROVAL)`
+> - **Checkpoint bàn giao**: `PHASE-6.6.7-WINDOWS-CANDIDATE-20261130`
+> - **Phiên bản**: `1.0.0-rc.9` · Ứng viên `release/v1.0.0-rc.9-phase66-uat-fix/` · Nhánh Git `feature/phase-6.5-resource-power-management`
+> - **Trạng thái**: `6.6.7 PARTIAL · UAT-FIX.3 USER CONFIRMED · PHASE 6.6 AWAITING_PHYSICAL_UAT`
 >
 > ⚠️ **Tài liệu này là ảnh chụp tại thời điểm soạn.** Trạng thái sống luôn nằm ở [`.ai-context/CURRENT_STATE.md`](./.ai-context/CURRENT_STATE.md) và [`.ai-context/NEXT_TASK.md`](./.ai-context/NEXT_TASK.md). Nếu mâu thuẫn: **Source code > `.ai-context/*` > tài liệu này**.
 
@@ -41,9 +43,9 @@
 - **DoReMi** = trình phát nhạc lossless **cá nhân, offline, Windows** (Electron + React + TypeScript + SQLite). Tác giả: `kamisamao`. Ngôn ngữ UI & tài liệu: **tiếng Việt**.
 - **Music Player First**: phát nhạc ổn định (P0) > chất lượng âm thanh (P1) > UI cá nhân hóa (P2) > Library (P3) > nguồn nhạc/Server (P4) > Codec infra (P5) > Audio tools (P6).
 - Đã hoàn thành: Core player, Library SQLite, UI Editorial/Focus Vinyl, Codec Engine cô lập, bản Personal RC, và **DoReMi Connect** (máy Host chia sẻ thư viện cho Client qua LAN TLS-pinned hoặc Internet qua Tailscale Funnel), kèm Smart Connection, quản lý tài nguyên & nguồn điện.
-- **Đang dừng ở**: Hoàn tất nghiệm thu mục tiêu cốt lõi **Phase 6.1–6.5** (`5 of 8 core phase milestones`, `USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên 2 máy Windows với bản `release/v1.0.0-rc.9-uat-fix/`). **Việc kế tiếp**: **Phase 6.6 — Intelligent Playback Buffering** (`PLANNING / AWAITING_USER_APPROVAL` tại [`docs/phase-6/PHASE_6.6_PLAN.md`](./docs/phase-6/PHASE_6.6_PLAN.md) — **KHÔNG triển khai code trước khi người dùng phê duyệt**).
+- **Tiến độ**: Mục tiêu cốt lõi Phase 6.1–6.5 đạt 16/16 trên RC9 UAT-fix gốc. RC9 UAT-fix.3 đã có xác nhận tổng thể. Theo dõi xác minh và UAT ứng viên Phase 6.6 tại [báo cáo](docs/phase-6/PHASE_6.6_REPORT.md).
 - **5 mục UI-BACKLOG-01..05** dành cho Phase 7 — **không được tự ý sửa sớm**.
-- **Phối hợp đa-AI**: Antigravity là **Single Writer** cho mã nguồn và `.ai-context/*`; OpenAI Codex CLI chạy kiểm toán độc lập `read-only` qua `scripts/codex/run-codex-review.ps1` (theo `AGENTS.md` §7).
+- **Codex Only**: Codex là Single Writer. Triển khai, chạy test mục tiêu, tự review, kiểm tra diff và nghiệm thu theo `AGENTS.md` §7. Lịch sử review giữ nguyên. Antigravity cần phê duyệt riêng.
 - Trước mỗi tác vụ: đọc `AGENTS.md` → `.ai-context/CURRENT_STATE.md` → `.ai-context/NEXT_TASK.md` (và `.ai-context/ROADMAP.md` khi lập kế hoạch). Sau tác vụ: cập nhật `.ai-context/*` bị ảnh hưởng. **Không** `git reset --hard` / `git clean`.
 - Test chuẩn: `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:electron` (`237/237` trên 56 tệp test). Trên Windows dùng `npm.cmd` (PowerShell).
 
@@ -520,7 +522,7 @@ Lịch sử Git rất thưa (commit gộp lớn: `b5f3cb7` = rc.2, `bc8e4c3` = r
 | 046 (6.3) | `RemoteTransportProvider` thay thế được, Gateway `127.0.0.1`, challenge ECDSA P-256, token `r1.*` tách biệt, SQLite v10 |
 | 047 (6.4) | `SmartConnectionManager` cô lập, monitor tắt khi rảnh, mDNS chống spoof, handover 2 chiến lược |
 | 048 (6.5) | Keep-Alive pool cách ly + verify lại SPKI, throttle SQLite, buffer ALAC độc lập, `prevent-app-suspension`, resume fail-closed, **từ chối WoL công cộng** |
-| 049 (Workflow) | Phối hợp đa-AI thích ứng Antigravity (Single Writer) ↔ Codex CLI (`-s read-only --ephemeral`), dùng chung `.ai-context/*` |
+| 049 (Workflow, lịch sử) | Quy trình đa-AI trước khi chuyển sang Codex Only. Chính sách hiện hành tại `AGENTS.md` §7. |
 | 050 (6.5 UAT-fix) | `upstreamMountBehavior = 'strip-prefix'` cho Tailscale Funnel + kiểm tra raw pathname trước `new URL()`, tự kiểm tra sẵn sàng 2 tầng qua DNS công cộng (chặn MagicDNS CGNAT/ULA), `parseServeConfigPortsStrict`, `TextEncoder` UTF-8 trên sandboxed Renderer, khóa epoch/action trên `ConnectStore` & idempotent `READY` |
 
 Chi tiết: [`.ai-context/DECISIONS.md`](./.ai-context/DECISIONS.md). Muốn đi ngược một ADR → phải có yêu cầu người dùng + ghi ADR mới.
@@ -581,13 +583,12 @@ Nguồn: [`.ai-context/KNOWN_ISSUES.md`](./.ai-context/KNOWN_ISSUES.md), [`docs/
 
 ## 17. Việc tiếp theo & lộ trình
 
-### 17.1. Ngay bây giờ: Phase 6.6 — Intelligent Playback Buffering (`PLANNING / AWAITING_USER_APPROVAL`)
+### 17.1. Phase 6.6 — Intelligent Playback Buffering
 - Toàn bộ mục tiêu cốt lõi **Phase 6.1–6.5** đã vượt Physical UAT trên 2 máy Windows (`16/16 PASS` trên `release/v1.0.0-rc.9-uat-fix/`).
 - Kế hoạch chính thức 24 mục cho **Phase 6.6 — Intelligent Playback Buffering** đã sẵn sàng tại [`docs/phase-6/PHASE_6.6_PLAN.md`](./docs/phase-6/PHASE_6.6_PLAN.md).
-- **Trạng thái hiện tại**: `IMPLEMENTATION_NOT_STARTED · AWAITING_USER_APPROVAL` — **KHÔNG bắt đầu sửa code Phase 6.6 cho tới khi người dùng phê duyệt rõ ràng**.
+- Chủ dự án đã xác nhận gate `.3`. [Báo cáo](docs/phase-6/PHASE_6.6_REPORT.md) ghi Option B, kết quả tự động và artifact. [Checklist Windows](docs/phase-6/PHASE_6.6_WINDOWS_UAT.md) dành cho ứng viên mới.
 
 ### 17.2. Lộ trình sau đó (theo [`.ai-context/ROADMAP.md`](./.ai-context/ROADMAP.md) — cần chủ dự án xác nhận từng bước)
-- **Phase 6.6** — Intelligent Playback Buffering (đọc trước thích ứng, không chuyển mã, giảm ảnh hưởng băng thông relay).
 - **Phase 6.7 & 6.8** — `UNCONFIRMED` trong `ROADMAP.md` (chưa khôi phục tên gốc; giả thuyết định hướng: Single-APK Android Client & Cross-platform Integration/Stabilization — không tự triển khai khi chưa có xác nhận).
 - **Phase 07** — Advanced Listening Experience + **UI Fix phases 7.2 / 7.3 / 7.4**.
 - **Phase 08** — Comprehensive Optimization · **Phase 09** — Final Release (`v1.0.0` stable).
@@ -595,7 +596,7 @@ Nguồn: [`.ai-context/KNOWN_ISSUES.md`](./.ai-context/KNOWN_ISSUES.md), [`docs/
 ### 17.3. Deferred UI Backlog (không triển khai trước phase đích)
 | ID | Phase đích | Nội dung | File dự kiến |
 |---|---|---|---|
-| `UI-BACKLOG-01` | 7.3 | Đĩa than Now Playing/Focus Vinyl không quay đúng khi phát Remote (kể cả High Performance Mode) | `NowPlayingPage.tsx`, `VinylTurntable.tsx` |
+| `UI-BACKLOG-01` | 7.3 | Client Vinyl Rotation Bug. Nhạc từ Host vẫn phát nhưng đĩa trên Client đứng yên. Đĩa cần quay khi phát và dừng khi Pause/Stop. Nguyên nhân `NOT_CONFIRMED`. | `NowPlayingPage.tsx`, `VinylTurntable.tsx` |
 | `UI-BACKLOG-02` | 7.2 | Thư viện chính hợp nhất nguồn **All / Local / Remote Server Sources**, dùng chung search/Album/Artist/Playlist/Queue, **không chép file remote vào SQLite cục bộ** | `LibraryPage.tsx`, `connect-store-core.ts`, `ui-store.ts` |
 | `UI-BACKLOG-03` | 7.4 | Đồng hồ tài nguyên Host nhẹ (CPU, RAM, upload, số Client; tách local/LAN/Remote) — **backend `HostResourceSampler` đã xong** | `ServerPage.tsx`, `resource-sampler.ts` |
 | `UI-BACKLOG-04` | 7.4 | Thiết kế lại Server UI tối giản, chi tiết kỹ thuật vào **Nâng cao** | `ServerPage.tsx` |

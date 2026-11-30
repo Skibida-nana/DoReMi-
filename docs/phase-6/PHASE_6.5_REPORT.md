@@ -1,6 +1,8 @@
 # BÁO CÁO TRIỂN KHAI TỔNG KẾT — DOREMI PHASE 6.5 (`v1.0.0-rc.9`)
 ## Quản lý Tài nguyên, Quản lý Nguồn điện Windows, Tối ưu Runtime Thích ứng & Độ ổn định Máy chủ Chạy dài
 
+**Checkpoint mới nhất**: `RC9 UAT-fix.3` hoàn thành xác minh tự động và đang chờ UAT vật lý. Kết quả 16/16 dưới đây thuộc bản gốc `RC9 UAT-fix`. [Final stabilization và provenance](./PHASE_6.5_FINAL_STABILIZATION.md).
+
 ---
 
 ## 1. Tóm tắt điều hành (Executive Summary)

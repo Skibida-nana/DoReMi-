@@ -1,5 +1,7 @@
 # CONSOLIDATED STABILIZATION BACKLOG — PHASE 6.3 TO PHASE 6.5 (`v1.0.0-rc.9` / `RC9 UAT-fix`)
 
+`FIX2-R2-01..04` đã sửa và xác minh tự động với `RC9 UAT-fix.3`. [Báo cáo và giới hạn](./PHASE_6.5_FINAL_STABILIZATION.md). `UI-BACKLOG-01` là [Client Vinyl Rotation Bug](../../.ai-context/KNOWN_ISSUES.md), nguyên nhân chưa xác nhận và hoãn đến 7.3.
+
 Tài liệu này lưu trữ minh bạch toàn bộ lịch sử lỗi phát sinh trong đợt Physical UAT đầu tiên, bằng chứng đóng lỗi sau đợt Physical Re-UAT thành công trên hai máy Windows vật lý (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` với bản `release/v1.0.0-rc.9-uat-fix/`), các giới hạn kiến trúc/môi trường, và 5 hạng mục giao diện bảo toàn cho Phase 7.
 
 ---

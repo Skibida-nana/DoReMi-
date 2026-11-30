@@ -16,6 +16,7 @@ const INDEX_IDLE_MS = 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
 const INITIAL_PROBE_BYTES = 64 * 1024;
 const WINDOW_PACKET_COUNT = 48; // ~4.5s @ 44.1kHz (4096 samples/packet)
+const INITIAL_WINDOW_PACKET_COUNT = 16;
 
 export interface RemoteByteFetchResult {
   status: number;
@@ -751,10 +752,10 @@ export class RemoteAlacStreamManager {
   private async decodePacketWindow(
     entry: IndexedRemoteAlacTrack,
     startPacket: number,
+    endPacket: number,
     fetcher: RemoteByteRangeFetcher,
     signal?: AbortSignal,
   ): Promise<Buffer> {
-    const endPacket = Math.min(entry.packets.length - 1, startPacket + WINDOW_PACKET_COUNT - 1);
     const windowKey = `${entry.cacheKey}::${startPacket}-${endPacket}`;
 
     if (
@@ -895,8 +896,12 @@ export class RemoteAlacStreamManager {
     let cursor = start;
     let totalSent = 0;
     let finished = false;
+    let sentPcm = false;
+    // At 24-bit the shorter window exposed the next Range wait on constrained links.
+    const shortStartup = entry.bitDepth === 16 && entry.sampleRateHz <= 48_000;
     const streamControllerAbort = new AbortController();
     const forwardAbort = () => streamControllerAbort.abort();
+    if (signal?.aborted) forwardAbort();
     signal?.addEventListener('abort', forwardAbort, { once: true });
 
     const finishStream = (errorCode: string | null) => {
@@ -936,24 +941,21 @@ export class RemoteAlacStreamManager {
           const targetSample = Math.floor(pcmByteOffset / entry.blockAlign);
           const packetIdx = this.findPacketForSample(entry.packets, targetSample);
 
-          // Align packet window to cached window start if target falls inside it, otherwise align cleanly
-          let startPacket = packetIdx;
-          if (
-            entry.cachedWindow &&
-            packetIdx >= entry.cachedWindow.startPacket &&
-            packetIdx <= entry.cachedWindow.endPacket
-          ) {
-            startPacket = entry.cachedWindow.startPacket;
-          } else {
-            startPacket = Math.floor(packetIdx / WINDOW_PACKET_COUNT) * WINDOW_PACKET_COUNT;
-          }
-
-          const pcmBuffer = await this.decodePacketWindow(
-            entry,
-            startPacket,
-            fetcher,
-            streamControllerAbort.signal,
+          const cached = entry.cachedWindow;
+          const reuseWindow = cached && packetIdx >= cached.startPacket && packetIdx <= cached.endPacket;
+          const startPacket = reuseWindow ? cached.startPacket : packetIdx;
+          // Prime only the current response with a short PCM window. Subsequent reads
+          // retain the steady-state window size and never run outside downstream demand.
+          const packetCount = !sentPcm && shortStartup ? INITIAL_WINDOW_PACKET_COUNT : WINDOW_PACKET_COUNT;
+          const lastRequestedPacket = this.findPacketForSample(
+            entry.packets,
+            Math.floor(pcmEndByteOffset / entry.blockAlign),
           );
+          const endPacket = Math.min(lastRequestedPacket, startPacket + packetCount - 1);
+          const pcmBuffer = reuseWindow ? cached.pcmBuffer : await this.decodePacketWindow(
+            entry, startPacket, endPacket, fetcher, streamControllerAbort.signal,
+          );
+          streamControllerAbort.signal.throwIfAborted();
           const windowStartByte = entry.packets[startPacket].pcmStart * entry.blockAlign;
           const windowEndByte = windowStartByte + pcmBuffer.length - 1;
 
@@ -963,6 +965,7 @@ export class RemoteAlacStreamManager {
           if (sliceEndInWindow >= sliceStartInWindow && pcmBuffer.length > 0) {
             const out = Uint8Array.from(pcmBuffer.subarray(sliceStartInWindow, sliceEndInWindow + 1));
             cursor += out.byteLength;
+            sentPcm = true;
             totalSent += out.byteLength;
             onChunkDelivered?.(out.byteLength);
             controller.enqueue(out);

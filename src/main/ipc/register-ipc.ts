@@ -43,6 +43,7 @@ import type { TrackRepository } from '../database/track-repository';
 import type { ArtworkService } from '../services/artwork-service';
 import type { ConnectClientService } from '../services/connect/connect-client';
 import type { ConnectHostService } from '../services/connect/host-service';
+import type { ConnectWorkBarrier } from '../services/connect/connect-work-barrier';
 import type { DiagnosticsService } from '../services/diagnostics-service';
 import type { LibraryService } from '../services/library-service';
 import type { LyricsService } from '../services/lyrics-service';
@@ -62,6 +63,7 @@ export interface RegisterIpcOptions {
   diagnosticsService?: DiagnosticsService;
   connectHostService?: ConnectHostService;
   connectClientService?: ConnectClientService;
+  connectWork: ConnectWorkBarrier;
   trackRepo?: TrackRepository;
   databasePath: string;
   sqliteVersion?: string;
@@ -101,6 +103,9 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     trackRepo,
     databasePath,
   } = options;
+  const handleConnect: typeof ipcMain.handle = (channel, handler) => {
+    ipcMain.handle(channel, (event, ...args) => options.connectWork.run(() => handler(event, ...args)));
+  };
   let activeLibraryOperation = false;
 
   const broadcastProgress = (event: ScanProgressEvent): void => {
@@ -988,19 +993,19 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       }
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_GET_SNAPSHOT, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_GET_SNAPSHOT, () => {
       return connectHostService.getSnapshot();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_START, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_START, () => {
       return connectHostService.start();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_STOP, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_STOP, () => {
       return connectHostService.stop();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_UPDATE_CONFIG, (_event, rawPatch: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_UPDATE_CONFIG, (_event, rawPatch: unknown) => {
       const obj = rawPatch && typeof rawPatch === 'object' ? (rawPatch as Record<string, unknown>) : {};
       const rawPolicy = obj.powerPolicy;
       const powerPolicy =
@@ -1020,7 +1025,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_SET_POWER_POLICY, (_event, rawPolicy: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_SET_POWER_POLICY, (_event, rawPolicy: unknown) => {
       const policy =
         rawPolicy === 'keep-awake-streaming' || rawPolicy === 'keep-awake-host-on'
           ? rawPolicy
@@ -1028,7 +1033,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       return connectHostService.setPowerPolicy(policy);
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_HOST_GET_RESOURCE_BREAKDOWN,
       (_event, rawOpts?: unknown) => {
         const obj =
@@ -1039,17 +1044,17 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_ADD_SHARED_SOURCE, (_event, rawRootId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_ADD_SHARED_SOURCE, (_event, rawRootId: unknown) => {
       const rootId = assertValidUuid(rawRootId, 'rootId');
       return connectHostService.addSharedSource(rootId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_REMOVE_SHARED_SOURCE, (_event, rawRootId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_REMOVE_SHARED_SOURCE, (_event, rawRootId: unknown) => {
       const rootId = assertValidUuid(rawRootId, 'rootId');
       return connectHostService.removeSharedSource(rootId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_CREATE_INVITATION, (_event, rawOpts?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_CREATE_INVITATION, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectHostService.createInvitation({
         autoApproveSingleUse:
@@ -1057,21 +1062,21 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_REVOKE_INVITATION, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_REVOKE_INVITATION, () => {
       return connectHostService.revokeInvitation();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_APPROVE_ENROLLMENT, (_event, rawReqId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_APPROVE_ENROLLMENT, (_event, rawReqId: unknown) => {
       const requestId = assertValidUuid(rawReqId, 'requestId');
       return connectHostService.approveEnrollment(requestId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_REJECT_ENROLLMENT, (_event, rawReqId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_REJECT_ENROLLMENT, (_event, rawReqId: unknown) => {
       const requestId = assertValidUuid(rawReqId, 'requestId');
       return connectHostService.rejectEnrollment(requestId);
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_HOST_RENAME_DEVICE,
       (_event, rawDeviceId: unknown, rawName: unknown) => {
         const deviceId = assertValidUuid(rawDeviceId, 'deviceId');
@@ -1080,22 +1085,22 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_DISCONNECT_DEVICE, (_event, rawDeviceId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_DISCONNECT_DEVICE, (_event, rawDeviceId: unknown) => {
       const deviceId = assertValidUuid(rawDeviceId, 'deviceId');
       return connectHostService.disconnectDevice(deviceId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_REVOKE_DEVICE, (_event, rawDeviceId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_REVOKE_DEVICE, (_event, rawDeviceId: unknown) => {
       const deviceId = assertValidUuid(rawDeviceId, 'deviceId');
       return connectHostService.revokeDevice(deviceId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_REMOVE_DEVICE, (_event, rawDeviceId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_REMOVE_DEVICE, (_event, rawDeviceId: unknown) => {
       const deviceId = assertValidUuid(rawDeviceId, 'deviceId');
       return connectHostService.removeDevice(deviceId);
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_HOST_SET_DEVICE_REMOTE_ACCESS,
       (_event, rawDeviceId: unknown, rawEnabled: unknown) => {
         const deviceId = assertValidUuid(rawDeviceId, 'deviceId');
@@ -1103,11 +1108,11 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_CHECK_REMOTE_PROVIDER, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_CHECK_REMOTE_PROVIDER, () => {
       return connectHostService.checkRemoteProvider();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_ENABLE_REMOTE_ACCESS, (_event, rawOpts?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_ENABLE_REMOTE_ACCESS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       const rawPort = obj.preferredPublicPort;
       const preferredPublicPort =
@@ -1118,11 +1123,11 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_DISABLE_REMOTE_ACCESS, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_DISABLE_REMOTE_ACCESS, () => {
       return connectHostService.disableRemoteAccess();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_HOST_ROTATE_IDENTITY, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_HOST_ROTATE_IDENTITY, () => {
       return connectHostService.rotateIdentity();
     });
   }
@@ -1136,17 +1141,17 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       }
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_GET_SNAPSHOT, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_GET_SNAPSHOT, () => {
       return connectClientService.getSnapshot();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_DISCOVER, (_event, rawTimeoutMs?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_DISCOVER, (_event, rawTimeoutMs?: unknown) => {
       const timeoutMs =
         typeof rawTimeoutMs === 'number' && Number.isFinite(rawTimeoutMs) ? rawTimeoutMs : 1500;
       return connectClientService.discoverHosts(timeoutMs);
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_PROBE_HOST,
       (_event, rawAddress: unknown, rawPort: unknown) => {
         const address = typeof rawAddress === 'string' ? rawAddress : '';
@@ -1155,7 +1160,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_ENROLL, (_event, rawInput: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_ENROLL, (_event, rawInput: unknown) => {
       if (!rawInput || typeof rawInput !== 'object') {
         throw new Error('Thông tin ghép nối không hợp lệ.');
       }
@@ -1170,7 +1175,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_ENROLL_PAYLOAD, (_event, rawInput: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_ENROLL_PAYLOAD, (_event, rawInput: unknown) => {
       if (!rawInput || typeof rawInput !== 'object') {
         throw new Error('Dữ liệu mã ghép nối không hợp lệ.');
       }
@@ -1181,11 +1186,11 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_ROTATE_TOKEN, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_ROTATE_TOKEN, () => {
       return connectClientService.rotateActiveHostCredential();
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_CONNECT,
       (
         _event,
@@ -1208,7 +1213,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_SYNC_REMOTE_ACCESS,
       (_event, rawHostId: unknown) => {
         const hostId = assertValidUuid(rawHostId, 'hostId');
@@ -1216,7 +1221,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_SET_PREFERRED_TRANSPORT,
       (_event, rawHostId: unknown, rawMode: unknown) => {
         const hostId = assertValidUuid(rawHostId, 'hostId');
@@ -1225,7 +1230,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_SET_CONNECTION_MODE,
       (_event, rawHostId: unknown, rawMode: unknown) => {
         const hostId = assertValidUuid(rawHostId, 'hostId');
@@ -1235,17 +1240,33 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_MANUAL_RECONNECT, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_MANUAL_RECONNECT, () => {
       return connectClientService.manualReconnect();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_NOTIFY_NETWORK_HINT, (_event, rawHint: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_NOTIFY_NETWORK_HINT, (_event, rawHint: unknown) => {
       const hint = rawHint === 'online' || rawHint === 'offline' ? rawHint : 'recheck';
       connectClientService.notifyNetworkHint(hint);
       return { ok: true };
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_VERIFY_TRACK_SOURCE, (_event, rawParams: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_PLAYBACK_CONTEXT, (event, raw: unknown) => {
+      const frame = event.senderFrame;
+      if (!frame || frame.parent !== null || !raw || typeof raw !== 'object') return;
+      const context = raw as Record<string, unknown>;
+      const { connectionGeneration, playbackGeneration, state } = context;
+      if (typeof connectionGeneration !== 'number' || !Number.isSafeInteger(connectionGeneration)
+          || typeof playbackGeneration !== 'number' || !Number.isSafeInteger(playbackGeneration)
+          || connectionGeneration < 0 || playbackGeneration < 0
+          || (state !== 'active' && state !== 'paused' && state !== 'inactive')) return;
+      connectClientService.setPlaybackContext({
+        connectionGeneration, playbackGeneration, state,
+        hostId: assertValidUuid(context.hostId, 'hostId'),
+        trackId: assertValidTrackId(context.trackId),
+      }, [event.sender.id, frame.processId, frame.routingId].join(':'));
+    });
+
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_VERIFY_TRACK_SOURCE, (_event, rawParams: unknown) => {
       const obj = rawParams && typeof rawParams === 'object' ? (rawParams as Record<string, unknown>) : {};
       const hostId = assertValidUuid(obj.hostId, 'hostId');
       const trackId = assertValidTrackId(obj.trackId);
@@ -1258,7 +1279,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_RECORD_HANDOVER_OUTCOME,
       (_event, rawParams: unknown) => {
         const obj =
@@ -1278,16 +1299,16 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_DISCONNECT, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_DISCONNECT, () => {
       return connectClientService.disconnect();
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_REMOVE_REMEMBERED, (_event, rawHostId: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_REMOVE_REMEMBERED, (_event, rawHostId: unknown) => {
       const hostId = assertValidUuid(rawHostId, 'hostId');
       return connectClientService.removeRememberedHost(hostId);
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_LIST_TRACKS, (_event, rawOpts?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_TRACKS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteTracks({
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
@@ -1298,7 +1319,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, (_event, rawOpts?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteAlbums({
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
@@ -1307,7 +1328,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_LIST_ARTISTS, (_event, rawOpts?: unknown) => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_ARTISTS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteArtists({
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
@@ -1316,7 +1337,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
-    ipcMain.handle(
+    handleConnect(
       IPC_CHANNELS.CONNECT_CLIENT_GET_LYRICS,
       (_event, rawHostId: unknown, rawTrackId: unknown) => {
         const hostId = assertValidUuid(rawHostId, 'hostId');
@@ -1325,7 +1346,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       },
     );
 
-    ipcMain.handle(IPC_CHANNELS.CONNECT_CLIENT_GET_DIAGNOSTICS, () => {
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_GET_DIAGNOSTICS, () => {
       return connectClientService.getClientDiagnosticsSnapshot();
     });
   }

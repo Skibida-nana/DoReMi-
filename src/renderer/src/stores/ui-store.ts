@@ -2540,6 +2540,29 @@ class UiStore {
 
     const MAX_CONTINUATION_WAVE = 64;
 
+    if (request.lastContext?.kind === 'search' ||
+        request.lastContext?.contextId.startsWith('auto-continue-search-')) {
+      const anchor = localAvailable.find((track) => track.id === request.lastTrackId);
+      const recent = new Set(request.recentTrackIds);
+      const score = (track: PrototypeTrack) =>
+        (anchor && track.artist === anchor.artist ? 4 : 0) +
+        (anchor && track.albumId === anchor.albumId ? 2 : 0) +
+        (anchor?.genre && track.genre === anchor.genre ? 1 : 0);
+      const trackIds = localAvailable
+        .filter((track) => track.id !== request.lastTrackId && !recent.has(track.id))
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, MAX_CONTINUATION_WAVE)
+        .map((track) => track.id);
+      return trackIds.length === 0 ? null : {
+        context: {
+          contextId: `auto-continue-search-${Date.now().toString(36)}`,
+          label: 'Phát tiếp từ Thư viện',
+          kind: 'library',
+          trackIds,
+        },
+      };
+    }
+
     if (request.shuffleEnabled) {
       const withoutLast = localAvailable.filter((t) => t.id !== request.lastTrackId);
       const recentSet = new Set(request.recentTrackIds);

@@ -64,6 +64,8 @@ export interface AudioElementLike {
   preload: string;
   readonly paused: boolean;
   readonly ended: boolean;
+  readonly readyState?: number;
+  readonly seeking?: boolean;
   readonly error: MediaErrorLike | null;
   play(): Promise<void>;
   pause(): void;
@@ -83,6 +85,7 @@ export interface ExternalTrackResolver {
   getTrack(trackId: string): TrackRecord | null;
   resolveMediaUrl(trackId: string): string;
   isTrackPlayable(trackId: string): boolean;
+  resolveAutoContinue?(request: AutoContinueRequest): Promise<AutoContinueResolution | null>;
   resolveRemoteDiagnosticHint?(trackId: string): Promise<RemoteTrackDiagnosticHint | null>;
 }
 
@@ -1607,10 +1610,17 @@ export class AudioEngine implements AudioEngineController {
       }
       const nextTime = this.audio.currentTime;
       if (Number.isFinite(nextTime)) {
-        if (Math.abs(nextTime - this.currentTimeSeconds) < 0.0005 && this.status !== 'playing') {
+        const advancing = nextTime > this.currentTimeSeconds + 0.0005;
+        if (!advancing && Math.abs(nextTime - this.currentTimeSeconds) < 0.0005 && this.status !== 'playing') {
           return;
         }
         this.currentTimeSeconds = nextTime;
+        if (advancing && this.status === 'loading' &&
+            !this.audio.paused && !this.audio.ended && !this.audio.seeking &&
+            (this.audio.readyState ?? 0) >= 3) {
+          this.markMediaPlaying();
+          return;
+        }
         if (this.status === 'playing' && this.activeSession) {
           this.emitSessionCheckpoint(false);
         }
@@ -1619,23 +1629,12 @@ export class AudioEngine implements AudioEngineController {
     });
 
     this.audio.addEventListener('playing', () => {
-      if (!this.activeAudioSrc) {
-        return;
-      }
-      this.status = 'playing';
-      this.errorMessage = null;
-      this.playbackError = null;
-      this.currentAttemptStartedPlaying = true;
-      this.queueController.markCurrentPlaybackStarted();
-      const track = this.getCurrentTrack();
-      if (track) {
-        this.startOrResumeSession(track);
-      }
-      this.emitState();
+      if (!this.activeAudioSrc || this.audio.paused || this.audio.ended) return;
+      this.markMediaPlaying();
     });
 
     this.audio.addEventListener('pause', () => {
-      if (this.switchingTrack || !this.activeAudioSrc) {
+      if (this.switchingTrack || !this.activeAudioSrc || !this.audio.paused) {
         return;
       }
       this.pauseSessionSegment(true);
@@ -1646,7 +1645,7 @@ export class AudioEngine implements AudioEngineController {
     });
 
     this.audio.addEventListener('waiting', () => {
-      if (!this.activeAudioSrc) {
+      if (!this.activeAudioSrc || this.audio.paused || (this.audio.readyState ?? 0) >= 3) {
         return;
       }
       // Buffering MUST NOT count as active listening time
@@ -1666,6 +1665,7 @@ export class AudioEngine implements AudioEngineController {
       }
       this.endedHandledGeneration = this.playbackGeneration;
       const endedGeneration = this.playbackGeneration;
+      const endedRequest = this.playRequestSeq;
 
       this.finalizeSession(true);
       this.cancelActiveFade(true);
@@ -1674,7 +1674,7 @@ export class AudioEngine implements AudioEngineController {
         this.currentTimeSeconds = this.durationSeconds;
       }
       this.emitState();
-      void this.handleNaturalTrackEnded(endedGeneration);
+      void this.handleNaturalTrackEnded(endedGeneration, endedRequest);
     });
 
     this.audio.addEventListener('error', () => {
@@ -1768,8 +1768,19 @@ export class AudioEngine implements AudioEngineController {
     }
   }
 
-  private async handleNaturalTrackEnded(endedGeneration: number): Promise<void> {
-    if (endedGeneration !== this.playbackGeneration) {
+  private markMediaPlaying(): void {
+    this.status = 'playing';
+    this.errorMessage = null;
+    this.playbackError = null;
+    this.currentAttemptStartedPlaying = true;
+    this.queueController.markCurrentPlaybackStarted();
+    const track = this.getCurrentTrack();
+    if (track) this.startOrResumeSession(track);
+    this.emitState();
+  }
+
+  private async handleNaturalTrackEnded(endedGeneration: number, endedRequest: number): Promise<void> {
+    if (endedGeneration !== this.playbackGeneration || endedRequest !== this.playRequestSeq) {
       return;
     }
     const queueSnapBeforeEnd = this.queueController.getState();
@@ -1785,7 +1796,7 @@ export class AudioEngine implements AudioEngineController {
     }
 
     const resolution = this.queueController.resolveNaturalTrackEnd();
-    if (endedGeneration !== this.playbackGeneration) {
+    if (endedGeneration !== this.playbackGeneration || endedRequest !== this.playRequestSeq) {
       return;
     }
 
@@ -1854,21 +1865,22 @@ export class AudioEngine implements AudioEngineController {
       controlsAfterEnd.repeatMode !== 'all' &&
       !this.explicitStopped &&
       !endedFromError &&
-      !endedIsRemote &&
-      !this.shouldBlockAutoContinueFn?.() &&
-      this.autoContinueResolver
+      !this.shouldBlockAutoContinueFn?.()
     ) {
-      const recentIds = this.queueController
-        .getState()
-        .history.slice(-15)
-        .map((e) => e.trackId);
-      const plan = this.autoContinueResolver({
+      const exhaustedQueue = this.queueController.getState();
+      const recentIds = exhaustedQueue.history.slice(-15).map((e) => e.trackId);
+      const request: AutoContinueRequest = {
         lastTrackId: endedTrackId,
         lastContext,
         shuffleEnabled: controlsAfterEnd.shuffleEnabled,
         recentTrackIds: endedTrackId && !recentIds.includes(endedTrackId) ? [...recentIds, endedTrackId] : recentIds,
-      });
-      if (endedGeneration !== this.playbackGeneration || !plan || plan.context.trackIds.length === 0) {
+      };
+      const plan = endedIsRemote
+        ? await this.externalTrackResolver?.resolveAutoContinue?.(request)
+        : this.autoContinueResolver?.(request);
+      if (endedRequest !== this.playRequestSeq || endedGeneration !== this.playbackGeneration ||
+          exhaustedQueue !== this.queueController.getState() || !this.autoContinueEnabled ||
+          this.status !== 'ended' || !plan || plan.context.trackIds.length === 0) {
         return;
       }
       const nextEntry = this.queueController.startAutoContinueContext(

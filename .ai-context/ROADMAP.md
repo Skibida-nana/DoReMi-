@@ -1,10 +1,10 @@
 # ROADMAP.md — DoReMi Master Roadmap
 
-- **Last Updated**: 2026-11-30T01:22+07:00
+- **Last Updated**: 2026-11-30
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-- **Verification Scope**: Cập nhật kết quả nghiệm thu thực địa Phase 6.1–6.5 (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên 2 máy Windows với `release/v1.0.0-rc.9-uat-fix/`) và chuẩn bị kế hoạch Phase 6.6 (`IMPLEMENTATION_NOT_STARTED · AWAITING_USER_APPROVAL`).
+- **Verification Scope**: Lưu kết quả nghiệm thu Phase 6.1–6.5, xác nhận RC9 UAT-fix.3 và tiến độ ứng viên Phase 6.6.
 - **Source References**: [Core Principles §15](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [NEXT_TASK](NEXT_TASK.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [Stabilization Backlog](../docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md), [Phase 6.6 Plan](../docs/phase-6/PHASE_6.6_PLAN.md).
-- **Verification Status**: `PHASE 6.1–6.5 CORE ACCEPTANCE PASSED (USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS · AUTOMATED: 237/237 PASS) · GIT CHECKPOINT HELD ON CODEX EDGE-CASE BLOCKERS · PHASE 6.6 PLAN READY`
+- **Verification Status**: `RC9 UAT-FIX 16/16 PHYSICAL PASS · FIX3 USER CONFIRMED · PHASE 6.6 AWAITING_PHYSICAL_UAT`
 
 ## 1. Roadmap cấp sản phẩm
 Hai hệ đánh số lịch sử không đồng nhất; không đổi tên migration/test hoặc suy diễn tương ứng 1:1.
@@ -34,7 +34,7 @@ Các đợt triển khai lịch sử: 1A–1E Stabilization; 2A–2G Playback; 3
 | 6.4 | Smart Connection / LAN–Remote Handover | `COMPLETED` (rc.8 + rc.9-uat-fix; Automated PASS; Physical UAT `4/4 PASS` — bàn giao hai chiều LAN ↔ Remote, không tự phát khi Pause) |
 | 6.5 | Resource & Power Management, long-running stability | `COMPLETED` (rc.9 + rc.9-uat-fix; Benchmark `25/25 PASS`; Physical UAT `3/3 PASS`; các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`) |
 | Gate 6.3–6.5 | Combined Stabilization & Optimization Review | `COMPLETED` cho phạm vi nghiệm thu cốt lõi (`16/16 PASS` trên 2 máy Windows; đóng `BUG-UAT-001/003/005/006/007`) |
-| 6.6 | Intelligent Playback Buffering | `NEXT / PLANNING` (`IMPLEMENTATION_NOT_STARTED · AWAITING_USER_APPROVAL`); tên đã xác nhận; đọc trước thích ứng, không transcode; xem [PHASE_6.6_PLAN.md](../docs/phase-6/PHASE_6.6_PLAN.md) |
+| 6.6 | Intelligent Playback Buffering | 6.6.1–6.6.6 đã triển khai. UAT ứng viên gốc có lỗi. 6.6.7 Playback Performance, Continuity & Experience Stabilization là phần tiếp nối của mốc này. [Báo cáo 6.6.7](../docs/phase-6/PHASE_6.6.7_REPORT.md). |
 | 6.7 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Android Client) |
 | 6.8 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Cross-platform Integration & Stabilization) |
 
@@ -45,7 +45,7 @@ Android single-APK là định hướng có tài liệu xác nhận, nhưng chư
 |---|---|---|
 | 7.1 | Chưa khôi phục đặc tả | UNCONFIRMED |
 | 7.2 | Source-aware Main Library (All/Local/Remote) | Deferred UI-BACKLOG-02 |
-| 7.3 | Remote Vinyl Rotation, Lyrics Compatibility & Synchronization | Deferred UI-BACKLOG-01/05 |
+| 7.3 | Remote Vinyl Rotation, Lyrics Compatibility & Synchronization | Theo dõi phần còn lại của `UI-BACKLOG-01/05/06` sau nghiệm thu 6.6.7 |
 | 7.4 | Lightweight Host Resource Gauges, Minimalist Server UI | Deferred UI-BACKLOG-03/04 |
 
 Phase 08/09 chưa có đặc tả sub-phase được xác nhận tại lần đối chiếu này.
