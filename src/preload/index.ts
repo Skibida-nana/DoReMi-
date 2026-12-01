@@ -28,6 +28,9 @@ import type { ConnectClientSnapshot, HostSnapshot } from '../shared/types/connec
  */
 const losslessApi: LosslessDesktopApi = {
   getAppInfo: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_INFO),
+  getRuntimeDiagnosticsIdentity: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY),
+  exportPlaybackDiagnosticsJson: (input) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON, input),
 
   probeOptionalCodecs: (forceRefresh = false) =>
     ipcRenderer.invoke(IPC_CHANNELS.APP_PROBE_CODECS, forceRefresh),

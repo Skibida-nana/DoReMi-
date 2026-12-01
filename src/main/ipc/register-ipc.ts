@@ -4,6 +4,11 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS } from '../../shared/contracts/channels';
 import { SUPPORTED_AUDIO_EXTENSIONS } from '../../shared/contracts/media-protocol';
 import {
+  DIAGNOSTICS_CHROMIUM_SWITCHES,
+  type ExportPlaybackDiagnosticsResult,
+  type RuntimeDiagnosticsIdentity,
+} from '../../shared/types/diagnostics';
+import {
   DOREMI_ALAC_DECODER_VERSION,
   resolveReleaseChannel,
 } from '../../shared/utils/app-metadata';
@@ -81,6 +86,78 @@ const VALID_LYRICS_ENCODINGS = new Set<LyricsEncodingOption>([
   'big5',
 ]);
 
+declare const __DOREMI_TRACE_BUILD__: {
+  buildId: string | null;
+  sourceRevision: string | null;
+};
+
+function readRuntimeDiagnosticsIdentity(
+  sender: Electron.WebContents,
+): RuntimeDiagnosticsIdentity {
+  const build = typeof __DOREMI_TRACE_BUILD__ === 'undefined' ? null : __DOREMI_TRACE_BUILD__;
+  const allowlistedSwitches = DIAGNOSTICS_CHROMIUM_SWITCHES.filter((name) => app.commandLine.hasSwitch(name));
+  return {
+    appVersion: app.getVersion(),
+    buildId: build?.buildId ?? null,
+    sourceRevision: build?.sourceRevision ?? null,
+    runtimeMode: app.isPackaged ? 'packaged' : 'development',
+    electronVersion: process.versions.electron,
+    chromeVersion: process.versions.chrome,
+    osPlatform: process.platform,
+    osRelease: os.release(),
+    electronZoomFactor: Number.isFinite(sender.getZoomFactor()) ? Number(sender.getZoomFactor().toFixed(4)) : 1,
+    hardwareAccelerationEnabled: app.isHardwareAccelerationEnabled(),
+    gpuFeatureStatus: { ...app.getGPUFeatureStatus() },
+    backgroundThrottlingDisabled:
+      allowlistedSwitches.includes('disable-background-timer-throttling') ||
+      !sender.getBackgroundThrottling(),
+    allowlistedSwitches,
+  };
+}
+
+async function savePlaybackDiagnostics(
+  sender: Electron.WebContents,
+  input: unknown,
+): Promise<ExportPlaybackDiagnosticsResult> {
+  if (!input || typeof input !== 'object' || !('reportJson' in input) || typeof input.reportJson !== 'string') {
+    return { canceled: false, error: 'INVALID_REPORT_JSON' };
+  }
+  const { reportJson } = input;
+  const bytesWritten = Buffer.byteLength(reportJson, 'utf8');
+  if (bytesWritten > 8 * 1024 * 1024) return { canceled: false, error: 'REPORT_TOO_LARGE' };
+
+  try {
+    const report: unknown = JSON.parse(reportJson);
+    if (!report || typeof report !== 'object' || Array.isArray(report) ||
+        !('schemaVersion' in report) || typeof report.schemaVersion !== 'number' ||
+        !Number.isSafeInteger(report.schemaVersion) || report.schemaVersion < 1) {
+      return { canceled: false, error: 'INVALID_REPORT_JSON' };
+    }
+  } catch {
+    return { canceled: false, error: 'INVALID_REPORT_JSON' };
+  }
+
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  const suggested = 'suggestedFileName' in input ? input.suggestedFileName : null;
+  const defaultPath = typeof suggested === 'string' &&
+    /^[a-zA-Z0-9._-]{1,96}\.json$/.test(suggested) &&
+    !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\./i.test(suggested)
+    ? suggested
+    : `doremi-playback-trace-${stamp}.json`;
+
+  try {
+    const parent = BrowserWindow.fromWebContents(sender);
+    const options = { defaultPath, filters: [{ name: 'JSON Diagnostics', extensions: ['json'] }] };
+    const selection = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+    if (selection.canceled || !selection.filePath) return { canceled: true };
+
+    await fs.promises.writeFile(selection.filePath, reportJson, 'utf8');
+    return { canceled: false, savedFilePath: selection.filePath, bytesWritten };
+  } catch {
+    return { canceled: false, error: 'PLAYBACK_DIAGNOSTICS_SAVE_FAILED' };
+  }
+}
+
 export function broadcastTrackStatusChanged(event: TrackStatusChangedEvent): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) {
@@ -144,6 +221,11 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       activeLibraryOperation = false;
     }
   };
+
+  ipcMain.handle(IPC_CHANNELS.APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY, (event) =>
+    readRuntimeDiagnosticsIdentity(event.sender));
+  ipcMain.handle(IPC_CHANNELS.APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON, (event, input: unknown) =>
+    savePlaybackDiagnostics(event.sender, input));
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_INFO, (): AppRuntimeInfo => {
     const appVersion = app.getVersion();
@@ -1259,8 +1341,19 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
           || typeof playbackGeneration !== 'number' || !Number.isSafeInteger(playbackGeneration)
           || connectionGeneration < 0 || playbackGeneration < 0
           || (state !== 'active' && state !== 'paused' && state !== 'inactive')) return;
+      const activity = context.activity;
+      const remaining = context.remainingSeconds;
+      const queueGeneration = context.queueGeneration;
       connectClientService.setPlaybackContext({
         connectionGeneration, playbackGeneration, state,
+        activity: activity === 'playing' || activity === 'seeking' || activity === 'buffering' ||
+          activity === 'recovering' || activity === 'ended' || activity === 'stopped' ? activity : undefined,
+        intendsToPlay: context.intendsToPlay === true,
+        remainingSeconds: typeof remaining === 'number' && Number.isFinite(remaining) && remaining >= 0 && remaining <= 18
+          ? remaining : null,
+        nextTrackId: typeof context.nextTrackId === 'string' ? assertValidTrackId(context.nextTrackId) : null,
+        queueGeneration: typeof queueGeneration === 'number' && Number.isSafeInteger(queueGeneration) && queueGeneration >= 0
+          ? queueGeneration : undefined,
         hostId: assertValidUuid(context.hostId, 'hostId'),
         trackId: assertValidTrackId(context.trackId),
       }, [event.sender.id, frame.processId, frame.routingId].join(':'));

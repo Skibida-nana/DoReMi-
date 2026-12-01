@@ -1,13 +1,13 @@
 # AI_HANDOFF.md — Bàn giao toàn diện dự án DoReMi cho AI Coding Agent
 
-**Bàn giao hiện hành**. Codex Only. RC9 UAT-fix.3 là bản gần nhất được chủ dự án xác nhận. Phase 6.6.7 đóng gói bản vá riêng sau UAT có lỗi của `phase66`. Electron 248/248, benchmark 25/25 và hai boot. Cần thử lại rebuffering, Vinyl và Lyrics trên hai máy. [Báo cáo](docs/phase-6/PHASE_6.6.7_REPORT.md), [checklist](docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
+**Bàn giao hiện hành**. Chế độ Hybrid có phê duyệt cho Task 1 (`Antigravity` Orchestrator/UI + `Codex CLI` Backend/Review; Task 2 tương lai giữ `Codex Only`). UAT vật lý FIX3 đạt `15/18 PASS` (`USER_CONFIRMED_PASS` cho Focus Vinyl, Lyrics đa dòng, Auto Continue và 10 phút Remote HTTPS `0` stall — FIX3 là Visual Baseline chính thức). **FIX4** (`release/v1.0.0-rc.9-phase66-uat-fix.4/`, build `phase66.7-uat-fix4-20261201`) bổ sung **Cài đặt → Chẩn đoán phát nhạc** (`schemaVersion: 2`), sửa lỗi kẹt `data-app-hidden="true"` + gắn trace 9 tầng cho đĩa than Máy B, tối ưu chuyển bài Remote (gộp Artwork `4→1`, `flacPlanHint` nhẹ, gộp probe/PCM ALAC + Conditional Next-Track Warmup `<= 24 MiB`), đạt **272/272** Electron tests & **25/25** benchmark tài nguyên, chờ UAT vật lý trên 2 máy Windows. [Báo cáo FIX4](docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md), [checklist FIX4](docs/phase-6/PHASE_6.6.7_UAT_FIX4_WINDOWS_UAT.md), [chẩn đoán](docs/diagnostics/PLAYBACK_DIAGNOSTICS.md).
 
 > **Mục đích**: Giúp một AI Coding Agent hoàn toàn mới (chưa có ngữ cảnh) hiểu **dự án là gì, đã đi qua những giai đoạn nào, kiến trúc chạy ra sao, luật bất biến là gì, đang dừng ở đâu và phải làm gì tiếp** — mà không cần đọc lại hàng chục báo cáo lịch sử.
 >
-> - **Ngày cập nhật**: 2026-11-30
-> - **Checkpoint bàn giao**: `PHASE-6.6.7-WINDOWS-CANDIDATE-20261130`
-> - **Phiên bản**: `1.0.0-rc.9` · Ứng viên `release/v1.0.0-rc.9-phase66-uat-fix/` · Nhánh Git `feature/phase-6.5-resource-power-management`
-> - **Trạng thái**: `6.6.7 PARTIAL · UAT-FIX.3 USER CONFIRMED · PHASE 6.6 AWAITING_PHYSICAL_UAT`
+> - **Ngày cập nhật**: 2026-12-01
+> - **Checkpoint bàn giao**: `PHASE-6.6.7-UAT-FIX4-CANDIDATE-20261201`
+> - **Phiên bản**: `1.0.0-rc.9` · Ứng viên `release/v1.0.0-rc.9-phase66-uat-fix.4/` · Nhánh Git `feature/phase-6.5-resource-power-management` (`HEAD 2ae4607`)
+> - **Trạng thái**: `FIX4 CANDIDATE_VERIFIED · IMPLEMENTATION_PARTIAL · AWAITING_USER_VALIDATION`
 >
 > ⚠️ **Tài liệu này là ảnh chụp tại thời điểm soạn.** Trạng thái sống luôn nằm ở [`.ai-context/CURRENT_STATE.md`](./.ai-context/CURRENT_STATE.md) và [`.ai-context/NEXT_TASK.md`](./.ai-context/NEXT_TASK.md). Nếu mâu thuẫn: **Source code > `.ai-context/*` > tài liệu này**.
 

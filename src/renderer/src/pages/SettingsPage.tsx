@@ -1,21 +1,32 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowUpRight,
   AudioWaveform,
   BookOpen,
   Check,
   Database,
+  Download,
+  Flag,
   FolderOpen,
   Info,
   PlayCircle,
   SlidersHorizontal,
   Sparkles,
+  Square,
 } from 'lucide-react';
+import type { PlaybackDiagnosticScope } from '../../../shared/types/diagnostics';
 import type { FadeDurationSec } from '../../../shared/types/stage5';
 import type { ReplayGainMode } from '../../../shared/types/stage6';
 import { getActiveSlotConfig, getAllPresets } from '../../../shared/utils/audio-dsp';
 import { REPEAT_MODE_LABELS } from '../../../shared/utils/playback-controls';
 import { SettingToggleRow } from '../components/ToggleSwitch';
+import {
+  buildPlaybackTraceReport,
+  exportPlaybackTraceReport,
+  playbackTrace,
+} from '../player/playback-trace';
 import { useLibraryState } from '../stores/library-store';
 import { useAudioDspState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
@@ -29,9 +40,45 @@ const UserGuideSection = lazy(() =>
   })),
 );
 
-type SettingsSection = 'playback' | 'library' | 'backup' | 'guide' | 'about';
+type SettingsSection = 'playback' | 'library' | 'backup' | 'diagnostics' | 'guide' | 'about';
 
 const FADE_OPTIONS: FadeDurationSec[] = [0.5, 1, 2, 3];
+
+const DIAGNOSTIC_SCOPE_OPTIONS: ReadonlyArray<{
+  id: PlaybackDiagnosticScope;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: 'combined',
+    label: 'Tổng hợp (Combined)',
+    desc: 'Thu thập đầy đủ trạng thái phát nhạc, đĩa than Vinyl và các mốc chuyển bài.',
+  },
+  {
+    id: 'vinyl',
+    label: 'Đĩa than (Vinyl)',
+    desc: 'Tập trung kiểm tra chuyển động đĩa than, CSS animation và cấu hình hiển thị.',
+  },
+  {
+    id: 'transition',
+    label: 'Chuyển bài (Transition)',
+    desc: 'Tập trung đo chuỗi thời gian chuyển bài T0–T12 và yêu cầu mạng.',
+  },
+];
+
+function formatSuggestedTraceFileName(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const hms = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `doremi-playback-trace-${ymd}-${hms}.json`;
+}
+
+function formatTraceDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 /**
  * M5.2 & M5.5 Settings Page
@@ -58,6 +105,7 @@ export function SettingsPage() {
     { id: 'playback', label: 'Phát nhạc', icon: PlayCircle },
     { id: 'library', label: 'Thư viện nhạc', icon: FolderOpen },
     { id: 'backup', label: 'Dữ liệu & Sao lưu', icon: Database },
+    { id: 'diagnostics', label: 'Chẩn đoán phát nhạc', icon: Activity },
     { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
     { id: 'about', label: 'Giới thiệu', icon: Info },
   ];
@@ -494,6 +542,14 @@ export function SettingsPage() {
             </div>
           )}
 
+          {section === 'diagnostics' && (
+            <PlaybackDiagnosticsPanel
+              accentHex={userAccent.activeHex}
+              glowRgb={userAccent.glowRgb}
+              isElectronDesktop={isElectronDesktop}
+            />
+          )}
+
           {section === 'guide' && (
             <Suspense
               fallback={
@@ -518,6 +574,421 @@ export function SettingsPage() {
             </Suspense>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PlaybackDiagnosticsPanel({
+  accentHex,
+  glowRgb,
+  isElectronDesktop,
+}: {
+  accentHex: string;
+  glowRgb: string;
+  isElectronDesktop: boolean;
+}) {
+  const snap = useSyncExternalStore(
+    playbackTrace.subscribe,
+    playbackTrace.getSnapshot,
+    playbackTrace.getSnapshot,
+  );
+  const [selectedScope, setSelectedScope] = useState<PlaybackDiagnosticScope>(snap.scope ?? 'combined');
+  const ui = useUiState();
+  const osReducedMotion =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
+  const [, setTick] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{
+    tone: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (snap.state === 'recording') {
+      setSelectedScope(snap.scope);
+    }
+  }, [snap.scope, snap.state]);
+
+  // Bounded 500ms UI duration ticker ONLY while actively recording and this panel is mounted
+  useEffect(() => {
+    if (snap.state !== 'recording') {
+      return;
+    }
+    const timer = setInterval(() => {
+      setTick((v) => (v + 1) % 10_000);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [snap.state]);
+
+  const liveElapsedMs =
+    snap.state === 'recording' && snap.startedAt
+      ? Math.max(snap.elapsedMs, Date.now() - Date.parse(snap.startedAt))
+      : snap.elapsedMs;
+
+  const statusMeta =
+    snap.state === 'recording'
+      ? {
+          label: 'Đang ghi (Recording)',
+          badgeClass: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+        }
+      : snap.state === 'stopped'
+        ? {
+            label: 'Đã dừng (Stopped)',
+            badgeClass: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
+          }
+        : {
+            label: 'Chờ ghi (Idle)',
+            badgeClass: 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]',
+          };
+
+  const handleStart = () => {
+    if (
+      snap.hasUnsavedSession &&
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        'Phiên chẩn đoán hiện tại chưa được xuất JSON. Bắt đầu phiên mới sẽ xóa dữ liệu phiên cũ. Tiếp tục?',
+      )
+    ) {
+      return;
+    }
+    setExportFeedback(null);
+    playbackTrace.start({ scope: selectedScope });
+  };
+
+  const handleStop = () => {
+    playbackTrace.stop();
+  };
+
+  const handleMarkIssue = () => {
+    if (!playbackTrace.isRecording()) return;
+    playbackTrace.add('user-observed-interruption', {}, 'user');
+    setExportFeedback({
+      tone: 'info',
+      text: 'Đã ghi nhận mốc đánh dấu sự cố vào phiên hiện tại.',
+    });
+  };
+
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setExportFeedback(null);
+    try {
+      const api = typeof window !== 'undefined' ? window.losslessApi : undefined;
+      const suggestedFileName = formatSuggestedTraceFileName(new Date());
+
+      const [hostSettled, clientSettled] = await Promise.allSettled([
+        api?.connectGetHostSnapshot?.() ?? Promise.resolve(null),
+        api?.connectGetClientDiagnostics?.() ?? Promise.resolve(null),
+      ]);
+      const hostData = hostSettled.status === 'fulfilled' ? hostSettled.value : null;
+      const clientData = clientSettled.status === 'fulfilled' ? clientSettled.value : null;
+
+      if (isElectronDesktop && api?.exportPlaybackDiagnosticsJson) {
+        const res = await exportPlaybackTraceReport({
+          host: hostData?.diagnostics ?? null,
+          client: clientData ?? null,
+          blockerActive: hostData?.power?.blockerActive ?? null,
+          suggestedFileName,
+        });
+        if (res.canceled) {
+          setExportFeedback({ tone: 'info', text: 'Đã hủy lưu tệp JSON.' });
+        } else if (res.error) {
+          setExportFeedback({
+            tone: 'error',
+            text: `Không thể xuất tệp chẩn đoán (${res.error}).`,
+          });
+        } else {
+          setExportFeedback({
+            tone: 'success',
+            text: `Đã xuất tệp chẩn đoán thành công (${suggestedFileName}).`,
+          });
+        }
+        return;
+      }
+
+      // Non-Electron web preview fallback
+      const report = buildPlaybackTraceReport(
+        hostData?.diagnostics ?? null,
+        clientData ?? null,
+        hostData?.power?.blockerActive ?? null,
+        null,
+      );
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = suggestedFileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      if (snap.state === 'stopped' && snap.sessionId) {
+        playbackTrace.markExported();
+      }
+      setExportFeedback({
+        tone: 'success',
+        text: `Đã tải xuống ${suggestedFileName}.`,
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div data-testid="playback-diagnostics-panel" className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+            Chẩn đoán phát nhạc (Playback Diagnostics)
+          </h2>
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            Ghi dữ liệu chẩn đoán phát nhạc, hiệu năng và hiển thị để hỗ trợ xử lý sự cố.
+          </p>
+        </div>
+
+        <span
+          data-testid="playback-diagnostics-status"
+          data-recorder-state={snap.state}
+          className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-[12px] font-semibold ${statusMeta.badgeClass}`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              snap.state === 'recording'
+                ? 'animate-pulse bg-emerald-400'
+                : snap.state === 'stopped'
+                  ? 'bg-amber-400'
+                  : 'bg-[var(--text-muted)]'
+            }`}
+          />
+          {statusMeta.label}
+        </span>
+      </div>
+
+      {/* Scope Selection */}
+      <div className="space-y-2.5 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+            Phạm vi ghi nhận (Diagnostic Scope)
+          </span>
+          {snap.state === 'recording' && (
+            <span className="text-[11.5px] text-[var(--text-muted)]">
+              Dừng phiên hiện tại nếu muốn đổi phạm vi ghi
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {DIAGNOSTIC_SCOPE_OPTIONS.map((opt) => {
+            const active = (snap.state === 'recording' ? snap.scope : selectedScope) === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={snap.state === 'recording'}
+                data-testid={`playback-diagnostics-scope-${opt.id}`}
+                onClick={() => setSelectedScope(opt.id)}
+                style={
+                  active
+                    ? {
+                        backgroundColor: `rgba(${glowRgb}, 0.16)`,
+                        borderColor: accentHex,
+                      }
+                    : undefined
+                }
+                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition ${
+                  active
+                    ? 'text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                } disabled:cursor-not-allowed disabled:opacity-65`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                    {opt.label}
+                  </span>
+                  {active && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: accentHex }} />}
+                </div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+                  {opt.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Session Counters */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+          <p className="text-[11.5px] text-[var(--text-muted)]">Mã phiên (Session ID)</p>
+          <p
+            data-testid="playback-diagnostics-session-id"
+            className="font-mono-tabular mt-1 truncate text-[13px] font-semibold text-[var(--text-primary)]"
+            title={snap.sessionId ?? 'Chưa khởi tạo'}
+          >
+            {snap.sessionId ?? 'Chưa khởi tạo'}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+          <p className="text-[11.5px] text-[var(--text-muted)]">Thời lượng phiên</p>
+          <p
+            data-testid="playback-diagnostics-duration"
+            className="font-mono-tabular mt-1 text-[16px] font-semibold text-[var(--text-primary)]"
+          >
+            {formatTraceDurationMs(liveElapsedMs)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Giới hạn tự động: 15:00</p>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+          <p className="text-[11.5px] text-[var(--text-muted)]">Số sự kiện đã ghi</p>
+          <p
+            data-testid="playback-diagnostics-event-count"
+            className="font-mono-tabular mt-1 text-[16px] font-semibold text-[var(--text-primary)]"
+          >
+            {snap.eventCount}
+          </p>
+          <p className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-muted)]">
+            Phát: {snap.playbackEventCount} · Vinyl: {snap.vinylEventCount} · Chuyển bài: {snap.transitionEventCount}
+          </p>
+        </div>
+      </div>
+
+      {/* Action Bar */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          disabled={snap.state === 'recording'}
+          data-testid="playback-diagnostics-start-btn"
+          onClick={handleStart}
+          style={
+            snap.state !== 'recording'
+              ? {
+                  backgroundColor: accentHex,
+                  color: '#FFFFFF',
+                }
+              : undefined
+          }
+          className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition hover:brightness-110 disabled:cursor-not-allowed disabled:border disabled:border-[var(--border-subtle)] disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)]"
+        >
+          <PlayCircle className="h-4 w-4" />
+          <span>{snap.state === 'stopped' ? 'Bắt đầu phiên mới' : 'Bắt đầu ghi'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={snap.state !== 'recording'}
+          data-testid="playback-diagnostics-stop-btn"
+          onClick={handleStop}
+          className="inline-flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/12 px-4 py-2.5 text-[13px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:border-[var(--border-subtle)] disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)]"
+        >
+          <Square className="h-3.5 w-3.5" />
+          <span>Dừng ghi</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={snap.state !== 'recording'}
+          data-testid="playback-diagnostics-mark-btn"
+          onClick={handleMarkIssue}
+          className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          <Flag className="h-3.5 w-3.5" />
+          <span>Đánh dấu sự cố</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={isExporting}
+          data-testid="playback-diagnostics-export-btn"
+          onClick={() => void handleExport()}
+          className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+        >
+          <Download className="h-4 w-4" />
+          <span>{isExporting ? 'Đang xuất...' : 'Xuất JSON'}</span>
+        </button>
+      </div>
+
+      {exportFeedback && (
+        <div
+          data-testid="playback-diagnostics-feedback"
+          className={`rounded-2xl border p-3.5 text-[12.5px] ${
+            exportFeedback.tone === 'success'
+              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200'
+              : exportFeedback.tone === 'error'
+                ? 'border-rose-500/35 bg-rose-500/12 text-rose-200'
+                : 'border-[var(--border-glass)] bg-[var(--surface-glass-light)] text-[var(--text-secondary)]'
+          }`}
+        >
+          {exportFeedback.text}
+        </div>
+      )}
+
+      {/* Explicit Empty-Session / Recording Guidance / Truncation Banner */}
+      {snap.state === 'recording' && snap.eventCount === 0 ? (
+        <div
+          data-testid="playback-diagnostics-recording-hint"
+          className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-[12.5px] text-emerald-200"
+        >
+          Phiên ghi đang hoạt động. Bạn có thể rời trang Cài đặt để phát nhạc cục bộ/từ xa và mở <strong>Focus Vinyl</strong> — bộ ghi sẽ tiếp tục thu thập dữ liệu ngầm cho tới khi bạn quay lại bấm <strong>Dừng ghi</strong>.
+        </div>
+      ) : (snap.sessionId === null || snap.eventCount === 0) ? (
+        <div
+          data-testid="playback-diagnostics-empty-warning"
+          className="flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-[12.5px] text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+          <div className="space-y-1">
+            <p className="font-semibold">Chưa có dữ liệu phiên phát nhạc nào được ghi nhận</p>
+            <p className="text-amber-100/85">
+              Hãy bấm <strong>Bắt đầu ghi</strong>, sau đó mở bài hát hoặc vào chế độ Focus Vinyl để thu thập sự kiện thực tế rồi quay lại bấm <strong>Dừng ghi</strong> và <strong>Xuất JSON</strong>. Nếu xuất ngay bây giờ, tệp chỉ chứa ảnh chụp kết nối (không chứa sự kiện phát nhạc hay Vinyl).
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {snap.truncated && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-[12px] text-amber-200">
+          Phiên ghi đã chạm ngưỡng giới hạn an toàn bộ nhớ ({snap.warningCode === 'SESSION_TIME_LIMIT' ? 'tối đa 15 phút' : 'tối đa 1.024 sự kiện'}; gộp {snap.coalescedEventCount}, lược bớt {snap.droppedEventCount} mẫu lặp). Các mốc chuyển bài và trạng thái chính vẫn được ưu tiên giữ lại.
+        </div>
+      )}
+
+      {/* Quick Read-Only Runtime Policy Summary for Vinyl Troubleshooting */}
+      <div
+        data-testid="playback-diagnostics-vinyl-policy-summary"
+        className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12px] text-[var(--text-secondary)]"
+      >
+        <p className="font-semibold text-[var(--text-primary)]">
+          Kiểm tra nhanh cấu hình chuyển động đĩa than trên máy này
+        </p>
+        <p className="font-mono-tabular mt-1 text-[11.5px] text-[var(--text-muted)]">
+          Animation đĩa than: <strong className="text-[var(--text-primary)]">{ui.preferences.vinylAnimation ? 'Bật' : 'Tắt'}</strong>
+          {' · '}
+          Reduced Motion (DoReMi): <strong className="text-[var(--text-primary)]">{ui.preferences.reducedMotion ? 'Bật' : 'Tắt'}</strong>
+          {' · '}
+          Windows Reduced Motion (OS): <strong className="text-[var(--text-primary)]">{osReducedMotion ? 'Đang bật (chặn quay đĩa)' : 'Tắt'}</strong>
+          {' · '}
+          Chế độ giao diện: <strong className="text-[var(--text-primary)]">{ui.preferences.uiQualityPreset ?? 'balanced'}</strong>
+        </p>
+      </div>
+
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12px] leading-relaxed text-[var(--text-muted)]">
+        <p className="font-semibold text-[var(--text-secondary)]">
+          Hoạt động độc lập với Server &amp; Bảo vệ quyền riêng tư
+        </p>
+        <p className="mt-1">
+          Công cụ này hoạt động hoàn toàn offline kể cả khi chỉ nghe nhạc cục bộ (không cần bật Host hay kết nối DoReMi Connect) và tiếp tục ghi khi bạn rời trang Cài đặt sang Thư viện hoặc Focus Vinyl. Để kiểm tra riêng kết nối mạng LAN/Remote, xem mục{' '}
+          <button
+            type="button"
+            onClick={() => uiStore.navigate('server')}
+            className="font-medium underline hover:text-[var(--text-primary)]"
+          >
+            DoReMi Connect → Chẩn đoán kết nối
+          </button>
+          . Tệp JSON chỉ lưu trên máy khi bạn chọn Xuất JSON; không chứa token, mã ghép nối, đường dẫn cá nhân hay tên bài hát.
+        </p>
       </div>
     </div>
   );

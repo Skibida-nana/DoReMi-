@@ -101,11 +101,11 @@ export const playerActions = {
     shuffle?: boolean,
   ) => engine.playFromContext(context, startTrackId, shuffle),
   pause: () => engine.pause(),
-  pauseSilently: () => engine.pauseSilently(),
+  pauseSilently: (preservePlayIntent?: boolean) => engine.pauseSilently(preservePlayIntent),
   resume: () => engine.resume(),
   togglePlayPause: async () => {
     const state = engine.getPlaybackState();
-    if (state.status === 'playing' || state.status === 'loading') {
+    if (state.intendsToPlay || state.status === 'playing' || state.status === 'loading') {
       engine.pause();
     } else {
       await engine.resume();

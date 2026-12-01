@@ -8,6 +8,10 @@ export type PlaybackStatus =
   | 'ended'
   | 'error';
 
+export type PlaybackActivity =
+  | 'idle' | 'starting' | 'playing' | 'buffering' | 'paused'
+  | 'ended' | 'stopped' | 'seeking' | 'recovering' | 'error';
+
 export type RepeatMode = 'off' | 'once' | 'twice' | 'one' | 'all';
 
 export interface RepeatRuntimeState {
@@ -115,6 +119,8 @@ export interface PlaybackErrorDetails {
 
 export interface PlaybackState {
   status: PlaybackStatus;
+  activity: PlaybackActivity;
+  intendsToPlay: boolean;
   currentTrackId: string | null;
   currentQueueEntryId: string | null;
   currentTrack: TrackRecord | null;

@@ -27,6 +27,7 @@ import type { TrackRecord } from '../../../shared/types/track';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import type { PrototypeTrack } from '../data/prototype-catalog';
 import type { AutoContinueRequest, AutoContinueResolution } from '../player/audio-engine';
+import { playbackTrace } from '../player/playback-trace';
 import type { PlaybackQueueController } from '../player/playback-queue';
 import { formatTrackAudioSpecs } from '../utils/formatters';
 
@@ -80,7 +81,7 @@ export interface ConnectStoreDependencies {
   playbackActions: {
     playQueueEntry(entry: PlaybackQueueEntry): Promise<void>;
     getPlaybackState?: () => PlaybackState | null | undefined;
-    pauseSilently(): void;
+    pauseSilently(preservePlayIntent?: boolean): void;
     setRemoteHandoverPendingPredicate?: (fn: ((trackId: string) => boolean) | undefined) => void;
     recoverCurrentTrackTransport?: (options: {
       expectedTrackId: string;
@@ -421,6 +422,15 @@ export class ConnectStore {
     const nextLogicalHostId = this.getLogicalHostId(nextSnap);
 
     this.setState({ clientSnapshot: nextSnap });
+    if (prevSnap?.status !== nextSnap.status ||
+        prevSnap?.connectionGeneration !== nextSnap.connectionGeneration ||
+        prevSnap?.activeTransport !== nextSnap.activeTransport) {
+      playbackTrace.add('connect-client-state', {
+        status: nextSnap.status,
+        transport: nextSnap.activeTransport ?? null,
+        connectionGeneration: nextSnap.connectionGeneration ?? null,
+      }, 'network');
+    }
 
     // 1. Switched to a different Host -> clear previous Host's remote playback & library cache
     if (prevLogicalHostId && nextLogicalHostId && prevLogicalHostId !== nextLogicalHostId) {
@@ -481,7 +491,7 @@ export class ConnectStore {
           parsed.hostId.toLowerCase() === nextLogicalHostId.toLowerCase()
         ) {
           this.outageAutoPausedTrackId = pb.currentTrackId;
-          this.playbackActions.pauseSilently();
+          this.playbackActions.pauseSilently(true);
         }
       }
       return;
@@ -657,6 +667,7 @@ export class ConnectStore {
       const hostSnapshot = await api.connectStopHost();
       this.hostSnapshotEpoch += 1;
       this.setState({ hostSnapshot });
+      playbackTrace.add('connect-host-stop', { status: hostSnapshot.state }, 'network');
     } catch (err) {
       this.setState({
         actionError: err instanceof Error ? err.message : String(err),
@@ -1142,6 +1153,7 @@ export class ConnectStore {
     if (!api?.connectDisconnectClient) return;
     const clientSnapshot = await api.connectDisconnectClient();
     this.applyClientSnapshot(clientSnapshot);
+    playbackTrace.add('connect-client-disconnect', { status: clientSnapshot.status }, 'network');
   }
 
   async removeRememberedHost(hostId: string): Promise<void> {
@@ -1451,24 +1463,31 @@ export class ConnectStore {
     const recent = new Set(request.recentTrackIds);
     const score = (track: RemoteTrackDto) =>
       (anchor?.artist && track.artist === anchor.artist ? 4 : 0) +
-      (anchor?.album && track.album === anchor.album ? 2 : 0) +
-      (anchor?.genre && track.genre === anchor.genre ? 1 : 0);
+      (anchor?.genre && track.genre === anchor.genre ? 2 : 0) +
+      (anchor?.album && track.album === anchor.album ? 1 : 0);
 
     try {
       // Run only at queue exhaustion, using the existing authenticated Host library endpoint.
-      const page = await api.connectListRemoteTracks({ offset: 0, limit: 100 });
-      const current = this.state.clientSnapshot;
-      if (current?.status !== 'connected' || current.activeHost?.hostId !== host.hostId ||
-          current.connectionGeneration !== snapshot.connectionGeneration) return null;
-
-      this.cacheRemoteTrackDtos(host.hostId, page.items);
       const candidates = new Set<string>();
-      for (const track of [...page.items].sort((a, b) => score(b) - score(a))) {
-        const id = buildRemoteTrackId(host.hostId, track.trackId);
-        if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id)) {
-          candidates.add(id);
-          if (candidates.size === 64) break;
+      let offset = 0;
+      // Most queues continue from the first page. Scan further when it only
+      // contains the current song, unavailable tracks, or recent history.
+      for (let pageIndex = 0; pageIndex < 5; pageIndex++) {
+        const page = await api.connectListRemoteTracks({ offset, limit: 100 });
+        const current = this.state.clientSnapshot;
+        if (current?.status !== 'connected' || current.activeHost?.hostId !== host.hostId ||
+            current.connectionGeneration !== snapshot.connectionGeneration) return null;
+
+        this.cacheRemoteTrackDtos(host.hostId, page.items);
+        for (const track of [...page.items].sort((a, b) => score(b) - score(a))) {
+          const id = buildRemoteTrackId(host.hostId, track.trackId);
+          if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id)) {
+            candidates.add(id);
+            if (candidates.size === 64) break;
+          }
         }
+        if (candidates.size > 0 || !page.hasMore || page.items.length === 0) break;
+        offset += page.items.length;
       }
       if (candidates.size === 0) return null;
       return {

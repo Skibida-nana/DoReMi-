@@ -437,8 +437,21 @@ function initializeApplication(): void {
             const phaseMode = process.env.DOREMI_SMOKE_PHASE || 'boot1';
             if (phaseMode === 'boot1' && sampleAudioFile && activeLibraryService) {
               await activeLibraryService.importFolder(path.dirname(sampleAudioFile));
+              if (process.env.DOREMI_SMOKE_SEARCH === '1') {
+                const loaded = new Promise<void>((resolve) => mainWindow!.webContents.once('did-finish-load', () => resolve()));
+                mainWindow.webContents.reload();
+                await loaded;
+              }
             }
-            extendedReport = (await mainWindow.webContents.executeJavaScript(`
+            const smokeTrace = phaseMode !== 'boot2_verify_persistence' && process.env.DOREMI_SMOKE_FIX2 === '1';
+            const traceDirectory = smokeTrace
+              ? await fs.promises.mkdtemp(path.join(app.getPath('userData'), 'smoke-trace-'))
+              : null;
+            const tracePath = traceDirectory ? path.join(traceDirectory, 'playback.json') : null;
+            const showSaveDialog = dialog.showSaveDialog;
+            if (tracePath) dialog.showSaveDialog = async () => ({ canceled: false, filePath: tracePath });
+            try {
+              extendedReport = (await mainWindow.webContents.executeJavaScript(`
               (async () => {
                 const api = window.losslessApi;
                 const mode = ${JSON.stringify(phaseMode)};
@@ -525,15 +538,16 @@ function initializeApplication(): void {
                 const inv = await api.connectCreateInvitation({ autoApproveSingleUse: true });
 
                 // Verify real packaged/dev sandboxed Renderer (window.Buffer === undefined) renders ServerPage pairing preview without crashing
-                const waitForSelector = async (sel, timeoutMs = 6000) => {
+                const waitFor = async (read, description, timeoutMs = 6000) => {
                   const t0 = Date.now();
                   while (Date.now() - t0 < timeoutMs) {
-                    const el = document.querySelector(sel);
-                    if (el) return el;
+                    const value = read();
+                    if (value) return value;
                     await new Promise((r) => setTimeout(r, 40));
                   }
-                  throw new Error('Timed out waiting for selector: ' + sel);
+                  throw new Error('Timed out waiting for ' + description);
                 };
+                const waitForSelector = (sel) => waitFor(() => document.querySelector(sel), sel);
                 const setTextareaReactValue = (el, val) => {
                   const setter = Object.getOwnPropertyDescriptor(
                     window.HTMLTextAreaElement.prototype,
@@ -588,6 +602,51 @@ function initializeApplication(): void {
                 const remoteAudio = await verifyAudioCanPlay(remoteUrl);
                 const hostDuringGrace = await api.connectGetHostSnapshot();
                 const breakdown = await api.connectGetHostResourceBreakdown({ includeTailscaleProcesses: false });
+                let searchContinuity = null;
+                if (${process.env.DOREMI_SMOKE_SEARCH === '1'}) {
+                  const first = tracks.find((item) => item.title.includes('SearchStart'));
+                  const second = tracks.find((item) => item.title.includes('SearchFollowup'));
+                  if (!first || !second || tracks.length !== 2) throw new Error('Expected two Search fixtures');
+                  const setQuery = (el) => {
+                    el.focus();
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, first.title);
+                    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: first.title }));
+                  };
+                  const titleIs = (title) => document.querySelector('[data-testid="mini-player-title"]')?.textContent?.trim() === title;
+                  const playAndWait = async (button, source) => {
+                    const started = performance.now();
+                    button.click();
+                    await waitFor(() => titleIs(first.title) &&
+                      document.querySelector('[data-testid="mini-player-play-pause-btn"]')?.getAttribute('aria-label') === 'Tạm dừng', source + ' Search playing');
+                    await waitFor(() => titleIs(second.title), source + ' natural continuation');
+                    const elapsedMs = Math.round(performance.now() - started);
+                    if (elapsedMs < 2500) throw new Error(source + ' did not wait for the fixture to end');
+                    return { source, elapsedMs };
+                  };
+
+                  (await waitForSelector('[aria-label="Tìm kiếm nhạc"]')).click();
+                  const local = await waitFor(() => {
+                    const input = document.querySelector('input[placeholder^="Tìm bài hát"]');
+                    if (input && input.value !== first.title) {
+                      input.focus();
+                      input.select();
+                      document.execCommand('insertText', false, first.title);
+                    }
+                    return [...document.querySelectorAll('button')].find((row) => row.textContent.includes(first.title));
+                  }, 'Local Search result');
+                  const localEnding = await playAndWait(local, 'local');
+                  navServerBtn.click();
+                  (await waitForSelector('[data-testid="server-tab-connect"]')).click();
+                  setQuery(await waitForSelector('[data-testid="remote-search-input"]'));
+                  (await waitForSelector('[data-testid="remote-search-submit-btn"]')).click();
+                  const lan = await waitFor(() => {
+                    const row = [...document.querySelectorAll('[data-testid^="remote-track-row-"]')]
+                      .find((item) => item.textContent.includes(first.title));
+                    return [...(row?.querySelectorAll('button') ?? [])]
+                      .find((button) => button.textContent.trim() === 'Phát');
+                  }, 'LAN Search result');
+                  searchContinuity = [localEnding, await playAndWait(lan, 'lan')];
+                }
 
                 // 4. Connection recovery + clean disconnect + Host stop releases blocker & streams
                 await api.connectToRememberedHost(hostId);
@@ -596,6 +655,16 @@ function initializeApplication(): void {
                 const clientDisconnected = await api.connectGetClientSnapshot();
                 const remoteBuffer = (await api.connectGetClientDiagnostics()).remoteBuffer;
                 const stoppedHost = await api.connectStopHost();
+                if (${smokeTrace}) {
+                  (await waitForSelector('[data-testid="server-tab-diagnostics"]')).click();
+                  const toggle = await waitForSelector('[data-testid="playback-trace-toggle"]');
+                  const exportButton = await waitForSelector('[data-testid="playback-trace-export"]');
+                  toggle.click();
+                  toggle.click();
+                  const initialLabel = exportButton.textContent;
+                  exportButton.click();
+                  await waitFor(() => exportButton.textContent !== initialLabel, 'native trace export');
+                }
 
                 return {
                   mode,
@@ -616,12 +685,31 @@ function initializeApplication(): void {
                   stoppedActiveStreams: stoppedHost.activeSessions.length,
                   playbackContextIpcAvailable: typeof api.connectSetPlaybackContext === 'function',
                   remoteBuffer: remoteBuffer ?? null,
+                  playbackTrace: null,
+                  searchContinuity,
                   rendererHasGlobalBuffer: typeof window.Buffer !== 'undefined',
                   pairingPreviewValid2048: validPreviewText.includes('Payload hợp lệ'),
                   pairingPreviewRejected2049: overLimitPreviewText.includes('PAYLOAD_TOO_LARGE'),
                 };
               })()
             `)) as Record<string, unknown>;
+              if (tracePath) {
+                const raw = await fs.promises.readFile(tracePath, 'utf8');
+                const trace = JSON.parse(raw);
+                extendedReport.playbackTrace = {
+                  sessionRecorded: typeof trace.session?.sessionId === 'string',
+                  build: trace.build,
+                  redacted: !raw.includes('127.0.0.1') && !raw.includes('activeHostAddress') &&
+                    !raw.includes('deviceId') && !raw.includes('rawPayload'),
+                };
+              }
+            } finally {
+              if (tracePath && traceDirectory) {
+                dialog.showSaveDialog = showSaveDialog;
+                await fs.promises.unlink(tracePath).catch(() => {});
+                await fs.promises.rmdir(traceDirectory);
+              }
+            }
           }
 
           clearTimeout(smokeTimer);

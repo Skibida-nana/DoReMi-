@@ -1,5 +1,7 @@
 export const IPC_CHANNELS = {
   APP_GET_INFO: 'app:get-info',
+  APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY: 'app:get-runtime-diagnostics-identity',
+  APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON: 'app:export-playback-diagnostics-json',
   APP_PROBE_CODECS: 'app:probe-codecs',
   LIBRARY_GET_SNAPSHOT: 'library:get-snapshot',
   LIBRARY_IMPORT_FILES: 'library:import-files',

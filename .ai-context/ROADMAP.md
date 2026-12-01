@@ -34,11 +34,13 @@ Các đợt triển khai lịch sử: 1A–1E Stabilization; 2A–2G Playback; 3
 | 6.4 | Smart Connection / LAN–Remote Handover | `COMPLETED` (rc.8 + rc.9-uat-fix; Automated PASS; Physical UAT `4/4 PASS` — bàn giao hai chiều LAN ↔ Remote, không tự phát khi Pause) |
 | 6.5 | Resource & Power Management, long-running stability | `COMPLETED` (rc.9 + rc.9-uat-fix; Benchmark `25/25 PASS`; Physical UAT `3/3 PASS`; các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`) |
 | Gate 6.3–6.5 | Combined Stabilization & Optimization Review | `COMPLETED` cho phạm vi nghiệm thu cốt lõi (`16/16 PASS` trên 2 máy Windows; đóng `BUG-UAT-001/003/005/006/007`) |
-| 6.6 | Intelligent Playback Buffering | 6.6.1–6.6.6 đã triển khai. UAT ứng viên gốc có lỗi. 6.6.7 Playback Performance, Continuity & Experience Stabilization là phần tiếp nối của mốc này. [Báo cáo 6.6.7](../docs/phase-6/PHASE_6.6.7_REPORT.md). |
+| 6.6 | Intelligent Playback Buffering | 6.6.1–6.6.7 đã triển khai qua các ứng viên; FIX3 đạt `15/18` Physical UAT (Visual Baseline chính thức); **FIX4** (`release/v1.0.0-rc.9-phase66-uat-fix.4/`) đang chờ UAT vật lý trên 2 máy. [Báo cáo FIX4](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md). |
 | 6.7 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Android Client) |
 | 6.8 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Cross-platform Integration & Stabilization) |
 
 Android single-APK là định hướng có tài liệu xác nhận, nhưng chưa xác nhận số phase. Không biến giả thuyết 6.7/6.8 thành nhiệm vụ triển khai. Android không cần VPN/Tailscale trên Client, nhạc nằm trên Host; không bắt buộc cloud/VPS/phí định kỳ. Xem [6.1 Architecture](../docs/phase-6/PHASE_6.1_ARCHITECTURE_AND_API.md), [6.3 Architecture](../docs/phase-6/PHASE_6.3_REMOTE_HTTPS_ARCHITECTURE.md).
+
+Yêu cầu tương lai đã ghi nhận ngày 01/12/2026 gồm nguồn nhạc Google Drive cho Windows và bản sau, loại SoundCloud khỏi phạm vi, và Android cho phone, tablet, Android TV/Google TV và màn hình ô tô. Nghiên cứu Android Auto và Android Automotive OS theo thiết bị, ưu tiên lõi Android dùng chung và UI thích ứng. Các yêu cầu này theo định hướng Offline-first và Lossless-first. Phân bổ phase vẫn `UNCONFIRMED`.
 
 ## 3. Phase 7
 | Phase | Phạm vi | Trạng thái |

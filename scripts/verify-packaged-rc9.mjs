@@ -37,6 +37,10 @@ const unpackedSqliteNode = path.join(
 );
 
 const useDevRuntime = process.argv.includes('--dev');
+const fixTwo = process.argv.includes('--fix2');
+const fixThree = process.argv.includes('--fix3');
+const fixFour = process.argv.includes('--fix4');
+const upgradeFlag = process.argv.indexOf('--upgrade-from');
 if (!useDevRuntime) {
   assert.equal(fs.existsSync(packagedExe), true, `Missing packaged DoReMi.exe at ${packagedExe}`);
   assert.equal(fs.existsSync(asarPath), true, `Missing app.asar at ${asarPath}`);
@@ -125,6 +129,7 @@ try {
     DOREMI_SMOKE_USER_DATA: tmpUserData,
     DOREMI_SMOKE_AUDIO_FILE: sampleFlac,
     DOREMI_SMOKE_OUT: boot1Json,
+    ...(fixTwo || fixThree || fixFour ? { DOREMI_SMOKE_FIX2: '1' } : {}),
   };
   delete env1.ELECTRON_RUN_AS_NODE;
 
@@ -176,6 +181,19 @@ try {
     assert.equal(ext1.remoteBuffer?.reservedBytes, 0);
     assert.equal(ext1.remoteBuffer?.policyState, 'SPECULATIVE_NETWORK_DISABLED');
   }
+  if (fixTwo || fixThree || fixFour) {
+    assert.equal(ext1.playbackTrace?.sessionRecorded, true);
+    assert.equal(ext1.playbackTrace?.redacted, true);
+    assert.match(
+      ext1.playbackTrace?.build.buildId,
+      fixFour
+        ? /^phase66\.7-uat-fix4-/
+        : fixThree
+          ? /^phase66\.7-uat-fix3-/
+          : /phase66\.7-uat-fix2/,
+    );
+    assert.match(ext1.playbackTrace?.build.sourceRevision, /^[0-9a-f]{7,40}$/);
+  }
 
   // Boot 2: Restart packaged DoReMi.exe against same isolated userData to prove SQLite v10 + DPAPI auth + power policy persistence
   const boot2Json = path.join(tmpRoot, 'boot2.json');
@@ -209,6 +227,57 @@ try {
   assert.equal(ext2.persistedAuthorizedDevices, 1);
   assert.equal(ext2.persistedRememberedHosts, 1);
 
+  let upgrade = null;
+  if (upgradeFlag >= 0) {
+    const oldExe = path.resolve(projectRoot, process.argv[upgradeFlag + 1], 'win-unpacked', 'DoReMi.exe');
+    const oldProfile = path.join(tmpRoot, 'older-profile');
+    fs.mkdirSync(oldProfile, { recursive: true });
+    const oldResult = path.join(tmpRoot, 'old-result.json');
+    const upgradedResult = path.join(tmpRoot, 'upgrade-result.json');
+    const fromOld = spawnSync(oldExe, [], {
+      cwd: projectRoot, windowsHide: true, timeout: 45_000, encoding: 'utf8',
+      env: { ...env1, DOREMI_SMOKE_FIX2: '', DOREMI_SMOKE_USER_DATA: oldProfile, DOREMI_SMOKE_OUT: oldResult },
+    });
+    assert.equal(fromOld.status, 0, fromOld.stderr);
+    assert.equal(JSON.parse(fs.readFileSync(oldResult, 'utf8')).isPackaged, true);
+    const fromNew = spawnSync(targetBin, targetArgs, {
+      cwd: projectRoot, windowsHide: true, timeout: 30_000, encoding: 'utf8',
+      env: { ...env2, DOREMI_SMOKE_USER_DATA: oldProfile, DOREMI_SMOKE_OUT: upgradedResult },
+    });
+    assert.equal(fromNew.status, 0, fromNew.stderr);
+    upgrade = JSON.parse(fs.readFileSync(upgradedResult, 'utf8')).extendedReport;
+    assert.deepEqual(upgrade, ext2);
+  }
+
+  let search = null;
+  if (process.argv.includes('--search')) {
+    const searchProfile = path.join(tmpRoot, 'search-profile');
+    const searchMusic = path.join(tmpRoot, 'search-music');
+    const searchResult = path.join(tmpRoot, 'search-result.json');
+    fs.mkdirSync(searchProfile);
+    fs.mkdirSync(searchMusic);
+    const first = path.join(searchMusic, 'SearchStart.flac');
+    fs.copyFileSync(sampleFlac, first);
+    const followup = spawnSync(ffmpeg, [
+      '-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'sine=frequency=550:sample_rate=44100:duration=3',
+      '-ac', '2', '-sample_fmt', 's16', '-c:a', 'flac', path.join(searchMusic, 'SearchFollowup.flac'),
+    ], { windowsHide: true, timeout: 20_000, encoding: 'utf8' });
+    assert.equal(followup.status, 0, followup.stderr);
+    const run = spawnSync(targetBin, targetArgs, {
+      cwd: projectRoot, windowsHide: true, timeout: 45_000, encoding: 'utf8',
+      env: {
+        ...env1, DOREMI_SMOKE_FIX2: '', DOREMI_SMOKE_SEARCH: '1',
+        DOREMI_SMOKE_USER_DATA: searchProfile, DOREMI_SMOKE_AUDIO_FILE: first, DOREMI_SMOKE_OUT: searchResult,
+      },
+    });
+    const result = fs.existsSync(searchResult) ? JSON.parse(fs.readFileSync(searchResult, 'utf8')) : null;
+    assert.equal(run.status, 0, JSON.stringify({ result, stderr: run.stderr }));
+    assert.equal(result.isPackaged, !useDevRuntime);
+    search = result.extendedReport.searchContinuity;
+    assert.deepEqual(search.map(({ source }) => source), ['local', 'lan']);
+  }
+
   fs.mkdirSync(path.dirname(reportOut), { recursive: true });
   fs.writeFileSync(
     reportOut,
@@ -225,6 +294,8 @@ try {
         version: '1.0.0-rc.9',
         boot1Functional: ext1,
         boot2Persistence: ext2,
+        ...(upgrade ? { upgradeFromPreviousCandidate: upgrade } : {}),
+        ...(search ? { searchContinuity: search } : {}),
       },
       null,
       2,

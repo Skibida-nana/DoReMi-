@@ -175,6 +175,18 @@ export class RemotePlaybackBuffer {
     return this.pending.size < ENTRY_LIMIT && this.workBytes + bytes + BOOKKEEPING_BYTES <= WORK_LIMIT_BYTES;
   }
 
+  reserveTemporary(bytes: number): (() => void) | null {
+    if (!Number.isSafeInteger(bytes) || bytes <= 0 || !this.canReserve(bytes)) return null;
+    this.workBytes += bytes;
+    this.peakWorkBytes = Math.max(this.peakWorkBytes, this.workBytes);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.workBytes -= bytes;
+    };
+  }
+
   private removeOtherRevisions(key: string, range: ValidatedRange): void {
     const differs = (previous: ValidatedRange) => previous.revision !== range.revision
       || previous.etag !== range.etag || previous.contentType !== range.contentType || previous.total !== range.total;

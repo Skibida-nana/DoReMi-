@@ -1,10 +1,10 @@
 # TEST_MATRIX.md — Bản đồ Kiểm thử & Nguồn Bằng chứng DoReMi
 
-- **Last Updated**: 2026-11-30
-- **Last Verified Checkpoint**: `PHASE-6.6.7-WINDOWS-CANDIDATE-20261130`
-- **Verification Scope**: Hồi quy playback, Search, Vinyl/Lyrics, hiệu năng lab và đóng gói 6.6.7.
-- **Source References**: `tests/*.test.ts`, `tests/phase65-physical-uat-regressions.test.ts`, `qa/logs/phase65-benchmark-after.json`, `qa/logs/phase65-packaged-rc9-verification.json`, [`docs/phase-6/PHASE_6.5_WINDOWS_UAT.md`](../docs/phase-6/PHASE_6.5_WINDOWS_UAT.md)
-- **Verification Status**: `6.6.7 ELECTRON 248/248 · BENCHMARK 25/25 · PACKAGED PASS · PHYSICAL UAT PENDING`
+- **Last Updated**: 2026-12-01
+- **Last Verified Checkpoint**: `PHASE-6.6.7-UAT-FIX4-CANDIDATE-20261201`
+- **Verification Scope**: Hồi quy playback, Playback Diagnostics v2, tối ưu chuyển bài/warmup, Vinyl runtime, hiệu năng lab `N = 20` và đóng gói FIX4.
+- **Source References**: `tests/*.test.ts`, `qa/logs/fix4-final-resources.json`, `qa/logs/fix4-final-n20-transition-benchmark.json`, `qa/logs/fix4-final-packaged-audited.json`, [`docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md`](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md)
+- **Verification Status**: `FIX4 ELECTRON 272/272 · BENCHMARK 25/25 · N=20 TRANSITION PASS · PACKAGED PASS · PHYSICAL UAT PENDING`
 
 ---
 
@@ -14,7 +14,11 @@ Các hàng sau `TG-RC9-UAT-FIX2` ghi lại bằng chứng của checkpoint `RC9 
 
 | Group ID | Phạm vi kiểm thử | Nguồn bằng chứng (`Evidence Status`) | Kết quả | Chi tiết & Đối chiếu Snapshot Mã nguồn |
 |---|---|---|---|---|
-| `TG-PHASE667-WINDOWS` | Search Local/LAN/HTTPS, byte và PCM parity, 31 seek mỗi fixture ALAC, ALAC profile, Vinyl/Lyrics, đóng gói | `VERIFIED_CURRENT_TASK` | **248/248, 0 fail/skip · benchmark 25/25 · 2 boot PASS** | [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md), [UAT PENDING](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md). |
+| `TG-PHASE667-FIX4` | Full Electron (`272/272`), benchmark tài nguyên (`25/25`), chuyển bài `N = 20`, GUI Diagnostics (`12/12`), Visual Focus Vinyl (`20` ảnh), EXE 2-boot + upgrade từ FIX3 + Search Local/LAN | `CANDIDATE_VERIFIED · PHYSICAL_UAT_PENDING` | **272/272 · 25/25 · N=20 · GUI 12/12 · EXE PASS** | [Báo cáo FIX4](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md), [UAT FIX4](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_WINDOWS_UAT.md). |
+| `TG-PHASE667-FIX3-STAGE-G` | Full Electron, HTTPS reset/PCM, GUI vòng cung, 180 giây, tài nguyên, EXE và upgrade | `CANDIDATE_VERIFIED · PHYSICAL_UAT_PENDING` | **254/254 · 25/25 · GUI 14/14 · EXE trace/Search Local/LAN PASS** | [Báo cáo](../docs/phase-6/PHASE_6.6.7_UAT_FIX3_REPORT.md). |
+| `TG-PHASE667-FIX3-STAGE-D` | HTTPS zero-body reset và revision, admission, cache A/B, WAV 180 giây, playback contract và natural Search trong EXE Local/LAN | `VERIFIED_PARTIAL · STAGE_E_READY` | **252/252, 0 fail/skip · EXE Local/LAN và upgrade smoke PASS** | [Báo cáo](../docs/phase-6/TASK_1_CODEX_STAGES_B_D.md), [kết quả EXE](../qa/logs/fix3-stage-d-packaged-search-final.json). |
+| `TG-PHASE667-FIX2` | Stream admission, HTTPS reset/revision, FLAC cold, Chromium WAV 180 giây, Search, Vinyl/Lyrics, trace và EXE | `PREVIOUSLY_VERIFIED · UAT_REGRESSION_CONFIRMED` | **252/252, 0 fail/skip · benchmark 25/25 · packaged trace/upgrade PASS** | [Báo cáo](../docs/phase-6/PHASE_6.6.7_UAT_FIX2_REPORT.md), [UAT](../docs/phase-6/PHASE_6.6.7_UAT_FIX2_WINDOWS_UAT.md). |
+| `TG-PHASE667-WINDOWS` | Search Local/LAN/HTTPS, byte và PCM parity, 31 seek mỗi fixture ALAC, ALAC profile, Vinyl/Lyrics, đóng gói | `PREVIOUSLY_VERIFIED · UAT_FAILURES_CONFIRMED` | **248/248, 0 fail/skip · benchmark 25/25 · 2 boot PASS** | [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md). |
 | `TG-PHASE66-WINDOWS` | Byte/PCM parity, cache/auth/lifecycle, Chromium A/B, resource và ứng viên gốc | `PREVIOUSLY_VERIFIED · UAT_ISSUES_FOUND` | **243/243, 0 fail/skip · A/B 10/10 · benchmark 25/25 · 2 boot PASS** | [Evidence](../qa/logs/phase66-validation.json), [báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md). |
 | `TG-RC9-UAT-FIX3` | Final Connect stabilization và Phase 6.6.1 baseline | `PREVIOUSLY_VERIFIED · USER_CONFIRMED_PHYSICAL_UAT` | **238/238, 0 fail/skip · 25/25, 0 lỗi · 2-boot PASS · UAT PASS tổng thể** | [Evidence](../qa/logs/phase65-rc9-uat-fix3-evidence.json), [baseline](../docs/phase-6/PHASE_6.6_BASELINE_REPORT.md), [xác nhận](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md). |
 | `TG-RC9-UAT-FIX2` | RC9 UAT-fix.2: Electron với FFmpeg và encoder Foobar2000, benchmark tài nguyên và hai lần khởi động bộ đóng gói | `VERIFIED_CURRENT_TASK` | **237/237, 0 fail, 0 skip · 25/25 kịch bản, 0 lỗi · smoke PASS** | `qa/logs/phase65-rc9-uat-fix2-electron.log`, `qa/logs/phase65-rc9-uat-fix2-benchmark.json`, `qa/logs/phase65-packaged-rc9-uat-fix2-verification.json`. Danh tính snapshot và SHA-256 nằm trong `qa/logs/phase65-rc9-uat-fix2-evidence.json`. UAT vật lý của bản vá đang chờ. |

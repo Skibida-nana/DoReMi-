@@ -136,6 +136,7 @@ function createMockFunnelCli() {
 test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Version)", ALAC 24/48, WAV, AAC, Hi-Res FLAC, User Intent, Search/Queue/Stats & Source Consistency', async (t) => {
   const baselinePath = process.env.DOREMI_PHASE66_BASELINE_REPORT;
   const stabilizationProfile = Boolean(baselinePath && process.env.DOREMI_PHASE667_PLAYBACK_PROFILE);
+  const fixTwoProfile = Boolean(stabilizationProfile && process.env.DOREMI_FIX2_CONTINUOUS);
   const demandCacheEnabled = process.env.DOREMI_PHASE66_COMPARISON_MODE !== 'A';
   const baselineStartedAt = new Date().toISOString();
   const profiles = {
@@ -150,6 +151,7 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
     'continuous-outage': { rate: 408 * 1024, jitter: 30, pause: 2200 },
   };
   let activeProfile: keyof typeof profiles | undefined;
+  let continuousResetInjected = false;
   const samples: Array<{
     profile: string; bytes: number; contentRange: string | null;
     firstBodyDelayMs: number | null; elapsedMs: number;
@@ -223,7 +225,7 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
       if (profile === 'stable' || profile === 'alac-rtt' ||
           (profile === 'continuous-outage' && !stabilizationProfile)) continue;
       const fixturePath = path.join(musicDir, 'qa-' + profile + '.wav');
-      const duration = profile === 'continuous-outage' ? 132 : 10;
+      const duration = profile === 'continuous-outage' ? (fixTwoProfile ? 192 : 132) : 10;
       if (duration === 10) await fs.copyFile(wav16, fixturePath);
       else await fs.writeFile(fixturePath, createToneWavBuffer(duration, 44100, 16));
       defs.push({ p: fixturePath, title: 'QA_WAV_' + profile, codec: 'PCM', container: 'WAV', sr: 44100, bits: 16, dur: duration * 1000 });
@@ -393,6 +395,12 @@ test('Phase 6.4 Chromium E2E Playback Handover: FLAC, ALAC "Có Thể (102112 Ve
         let timer: ReturnType<typeof setTimeout> | undefined;
         return new Transform({
           transform(chunk: Buffer, _encoding, callback) {
+            if (fixTwoProfile && currentProfile === 'continuous-outage' &&
+                !continuousResetInjected && chunkIndex === 40) {
+              continuousResetInjected = true;
+              callback(new Error('controlled reset during continuous playback'));
+              return;
+            }
             const rate = currentProfile === 'variable' && chunkIndex % 3 === 1 ? profile.rate / 3 : profile.rate;
             const latency = currentProfile === 'alac-rtt' && chunkIndex === 0 ? 110 : 0;
             const outage = chunkIndex === 2 ||
@@ -938,7 +946,7 @@ app.whenReady().then(async () => {
             audio.addEventListener('timeupdate', sample);
             try {
               await store.playRemoteTrack(track);
-              await sleep(profile === 'continuous-outage' ? 120000 : 2500);
+              await sleep(profile === 'continuous-outage' ? (${fixTwoProfile} ? 180000 : 120000) : 2500);
               const buffered = [...Array(audio.buffered.length).keys()].map((i) => [audio.buffered.start(i), audio.buffered.end(i)]);
               remotePlayback.push({
                 profile, title: track.title,
@@ -1075,7 +1083,7 @@ app.whenReady().then(async () => {
           // ignore
         }
         reject(new Error(`Phase 6.4 Chromium Handover E2E timed out after 60s. stderr=${stderr}`));
-      }, stabilizationProfile ? 350_000 : baselinePath ? 120_000 : 60_000);
+      }, fixTwoProfile ? 440_000 : stabilizationProfile ? 350_000 : baselinePath ? 120_000 : 60_000);
       proc.on('error', (e) => {
         clearTimeout(timer);
         reject(e);
@@ -1135,7 +1143,7 @@ app.whenReady().then(async () => {
         gitRevision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         electron: process.versions.electron, mode: demandCacheEnabled ? 'B' : 'A',
         method: 'Real AudioEngine and Chromium, synthetic fixtures, loopback LAN and private CA-verified HTTPS proxy, no real Funnel',
-        profiles, audioProxyResponses: samples, ...parsed.report,
+        profiles, audioProxyResponses: samples, continuousResetInjected, ...parsed.report,
       }, null, 2));
     }
   } finally {

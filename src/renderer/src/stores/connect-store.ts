@@ -9,7 +9,9 @@ import {
   type RemoteLibraryViewTab,
   type ServerPageTab,
 } from './connect-store-core';
-import { playbackQueueController, playerActions, usePlaybackCoreState } from './player-store';
+import {
+  playbackQueueController, playerActions, usePlaybackCoreState, usePlaybackQueueState, usePlaybackTimeSeconds,
+} from './player-store';
 
 export {
   ConnectStore,
@@ -47,7 +49,12 @@ export function useConnectState(): ConnectStoreState {
 
 // Leaf observer so playback updates do not re-render the application shell.
 export function ConnectPlaybackLifecycle(): null {
-  const { currentTrackId, status, playbackGeneration } = usePlaybackCoreState();
+  const { currentTrackId, status, activity, intendsToPlay, playbackGeneration, durationSeconds } = usePlaybackCoreState();
+  const positionSeconds = usePlaybackTimeSeconds();
+  const queue = usePlaybackQueueState();
+  const remainingSeconds = durationSeconds - positionSeconds;
+  const inWarmupWindow = remainingSeconds >= 2 && remainingSeconds <= 18;
+  const queueVersion = useRef({ snapshot: queue, generation: 0 });
   const { clientSnapshot } = useConnectState();
   const connectionGeneration = clientSnapshot?.connectionGeneration;
   const connectedHost = clientSnapshot?.activeHost?.hostId;
@@ -56,17 +63,33 @@ export function ConnectPlaybackLifecycle(): null {
   useEffect(() => {
     const remote = currentTrackId ? parseRemoteTrackId(currentTrackId) : null;
     const prior = previousRemote.current;
-    const active = remote && (status === 'playing' || status === 'loading' || status === 'paused');
+    const active = remote && activity !== 'stopped' &&
+      (status === 'playing' || status === 'loading' || status === 'paused');
+    if (queueVersion.current.snapshot !== queue) {
+      queueVersion.current = { snapshot: queue, generation: queueVersion.current.generation + 1 };
+    }
     previousRemote.current = active ? remote : null;
     const target = active ? remote : prior;
     if (!target || target.hostId !== connectedHost || connectionGeneration === undefined) return;
+    const nextEntry = queue.controls.autoNextEnabled && queue.repeatRuntime.remainingReplays === 0
+      ? queue.upcoming.find((entry) =>
+        !isRemoteTrackId(entry.trackId) || connectStore.isRemoteTrackPlayable(entry.trackId))
+      : null;
+    const next = nextEntry ? parseRemoteTrackId(nextEntry.trackId) : null;
     void window.losslessApi?.connectSetPlaybackContext?.({
       hostId: target.hostId,
       trackId: target.trackId,
       connectionGeneration,
       playbackGeneration,
-      state: active ? (status === 'paused' ? 'paused' : 'active') : 'inactive',
+      state: active ? (intendsToPlay ? 'active' : 'paused') : 'inactive',
+      activity,
+      intendsToPlay,
+      queueGeneration: queueVersion.current.generation,
+      nextTrackId: next?.hostId === target.hostId ? next.trackId : null,
+      // Sample once at the window edge or when playback/queue intent changes.
+      remainingSeconds: inWarmupWindow ? remainingSeconds : null,
     }).catch(() => {});
-  }, [connectedHost, connectionGeneration, currentTrackId, playbackGeneration, status]);
+  }, [connectedHost, connectionGeneration, currentTrackId, intendsToPlay, playbackGeneration, status,
+    activity, queue, inWarmupWindow]);
   return null;
 }

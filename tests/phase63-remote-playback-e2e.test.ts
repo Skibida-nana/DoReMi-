@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { Transform } from 'node:stream';
 import { openLibraryDatabase } from '../src/main/database/connection';
 import { ArtworkRepository } from '../src/main/database/artwork-repository';
 import { LibraryRootRepository } from '../src/main/database/library-root-repository';
@@ -208,6 +209,15 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
     { p: alac24, title: 'ALAC24_48', codec: 'ALAC', container: 'M4A', sr: 48000, bits: 24 },
     { p: alacEof, title: 'ALAC_EOF', codec: 'ALAC', container: 'M4A', sr: 48000, bits: 24 },
   ];
+  const flacProfileReport = process.env.DOREMI_FIX2_FLAC_REPORT;
+  const coldFlacTitles: string[] = [];
+  for (let i = 0; flacProfileReport && i < 5; i++) {
+    const title = 'Cold FLAC ' + i;
+    const copy = path.join(musicDir, 'cold-flac-' + i + '.flac');
+    await fs.copyFile(flac, copy);
+    defs.push({ p: copy, title, codec: 'FLAC', container: 'FLAC', sr: 44100, bits: 16 });
+    coldFlacTitles.push(title);
+  }
   const rows = [];
   for (const d of defs) {
     const st = await fs.stat(d.p);
@@ -253,6 +263,13 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
   const clientConn = openLibraryDatabase(path.join(clientDir, 'library.db'));
   const optionA = process.env.DOREMI_PHASE66_COMPARISON_MODE === 'A';
   let measuredRangePath: string | null = null;
+  let resetRangePath: string | null = null;
+  let changeRecoveryRevision = false;
+  let mismatchedReply = false;
+  let flacProbePath: string | null = null;
+  let flacProbeRequests = 0;
+  let flacProbeBytes = 0;
+  let resetBeforeFirstByte = false;
   const measuredRequests: Array<{ method: string | undefined; contentLength: number }> = [];
 
   try {
@@ -265,6 +282,42 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
       mountPath: '/doremi-connect',
       localGatewayPort: enabled.remoteAccess!.gatewayListeningPort!,
       transformResponse: (upstream, url, method) => {
+        if (url === resetRangePath && method === 'GET') {
+          resetRangePath = null;
+          let timer: NodeJS.Timeout | undefined;
+          let sent = false;
+          return new Transform({
+            transform(chunk: Buffer, _encoding, done) {
+              if (sent) return done();
+              sent = true;
+              if (!resetBeforeFirstByte) this.push(chunk.subarray(0, 8192));
+              timer = setTimeout(() => this.destroy(new Error('controlled mid-response reset')), 35);
+            },
+            destroy(error, done) { clearTimeout(timer); done(error); },
+          });
+        }
+        if (changeRecoveryRevision && url === measuredRangePath && method === 'GET') {
+          changeRecoveryRevision = false;
+          const revision = String(upstream.headers['x-doremi-source-revision']);
+          upstream.headers['x-doremi-source-revision'] = revision.replace(/:\d+$/, ':1');
+          mismatchedReply = true;
+        }
+        if (url === flacProbePath && method === 'GET' && upstream.statusCode === 206 &&
+            Number(upstream.headers['content-length']) <= 4096) {
+          flacProbeRequests++;
+          flacProbeBytes += Number(upstream.headers['content-length']);
+          let first = true;
+          let timer: NodeJS.Timeout | undefined;
+          return new Transform({
+            transform(chunk: Buffer, _enc, done) {
+              if (first) {
+                first = false;
+                timer = setTimeout(() => done(null, chunk), 125);
+              } else done(null, chunk);
+            },
+            destroy(error, done) { clearTimeout(timer); done(error); },
+          });
+        }
         if (url === measuredRangePath) {
           measuredRequests.push({ method, contentLength: Number(upstream.headers['content-length']) });
         }
@@ -328,6 +381,69 @@ test('Phase 6.3 Remote HTTPS E2E: Original-byte FLAC/WAV/ALAC/AAC/MP3/OGG/Opus t
     assert.equal(bufferDiagnostics.cacheHitCount, optionA ? 0 : 2);
     assert.equal(bufferDiagnostics.reusedBytes, optionA ? 0 : 131072);
     assert.deepEqual(measuredRequests.map((row) => row.method), optionA ? ['GET', 'GET', 'GET', 'GET'] : ['GET', 'GET', 'HEAD', 'HEAD']);
+    resetRangePath = '/api/v1/stream/' + wavTrack.id;
+    const resetStarted = performance.now();
+    const resetResponse = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+      headers: { Range: 'bytes=262144-655359' },
+    }));
+    assert.equal(resetResponse.status, 206);
+    const baselineReset = process.env.DOREMI_FIX2_EXPECT_BASELINE_RESET === '1';
+    if (baselineReset) {
+      await assert.rejects(resetResponse.arrayBuffer());
+    } else {
+      assert.equal(sha256(Buffer.from(await resetResponse.arrayBuffer())), sha256(fixture.subarray(262144, 655360)));
+      assert.ok(client.getClientDiagnosticsSnapshot().recentTraces.some((trace) => trace.recovered === true));
+    }
+    const resetReport = process.env.DOREMI_FIX2_RESET_REPORT;
+    if (resetReport) await fs.writeFile(resetReport, JSON.stringify({
+      baseline: baselineReset, latencyMs: performance.now() - resetStarted,
+      completeBytes: baselineReset ? null : 393216, injectedReset: resetRangePath === null,
+    }, null, 2));
+    if (!baselineReset) {
+      resetBeforeFirstByte = true;
+      resetRangePath = '/api/v1/stream/' + wavTrack.id;
+      const headersOnly = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=262144-655359' },
+      }));
+      assert.equal(headersOnly.status, 206);
+      assert.equal(sha256(Buffer.from(await headersOnly.arrayBuffer())), sha256(fixture.subarray(262144, 655360)));
+      assert.equal(client.getClientDiagnosticsSnapshot().recentTraces[0]?.recovered, true);
+      resetBeforeFirstByte = false;
+      resetRangePath = measuredRangePath = '/api/v1/stream/' + wavTrack.id;
+      changeRecoveryRevision = true;
+      const changed = await client.resolveRemoteTrackMediaResponse(new Request(compareUrl, {
+        headers: { Range: 'bytes=262144-655359' },
+      }));
+      assert.equal(changed.status, 206);
+      await assert.rejects(changed.arrayBuffer());
+      assert.equal(mismatchedReply, true, 'The retry reached a response with a different source revision');
+      measuredRangePath = null;
+    }
+    if (flacProfileReport) {
+      const samples = [];
+      const expected = sha256(await fs.readFile(flac));
+      for (const title of coldFlacTitles) {
+        const track = tracks.find((entry) => entry.title === title)!;
+        flacProbePath = '/api/v1/stream/' + track.id;
+        flacProbeRequests = flacProbeBytes = 0;
+        const started = performance.now();
+        const response = await client.resolveRemoteTrackMediaResponse(new Request(buildRemoteTrackMediaUrl(hostId, track.id)));
+        const reader = response.body!.getReader();
+        const first = await reader.read();
+        const firstBodyMs = performance.now() - started;
+        assert.ok(first.value);
+        const blocks = [Buffer.from(first.value)];
+        for (;;) {
+          const next = await reader.read();
+          if (next.done) break;
+          blocks.push(Buffer.from(next.value));
+        }
+        assert.equal(sha256(Buffer.concat(blocks)), expected);
+        samples.push({ firstBodyMs, metadataRequests: flacProbeRequests, metadataBytes: flacProbeBytes });
+      }
+      flacProbePath = null;
+      await fs.writeFile(flacProfileReport, JSON.stringify({ oneWayProbeDelayMs: 125, samples }, null, 2));
+    }
     const reportPath = process.env.DOREMI_PHASE66_COMPARISON_REPORT;
     if (reportPath) {
       await fs.writeFile(reportPath, JSON.stringify({

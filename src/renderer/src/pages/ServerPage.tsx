@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -53,6 +53,11 @@ import { useLibraryState } from '../stores/library-store';
 import { usePlaybackCoreState } from '../stores/player-store';
 import { uiStore } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
+import {
+  buildPlaybackTraceReport,
+  exportPlaybackTraceReport,
+  playbackTrace,
+} from '../player/playback-trace';
 
 type ServerTab = 'overview' | 'shared' | 'devices' | 'connect' | 'resources' | 'diagnostics';
 
@@ -290,6 +295,12 @@ export function ServerPage() {
   );
   const [showAdvancedDiag, setShowAdvancedDiag] = useState(false);
   const [copiedDiagReport, setCopiedDiagReport] = useState(false);
+  const traceSnap = useSyncExternalStore(
+    playbackTrace.subscribe,
+    playbackTrace.getSnapshot,
+    playbackTrace.getSnapshot,
+  );
+  const recordingPlayback = traceSnap.state === 'recording';
 
   // Device rename inline state
   const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
@@ -2558,7 +2569,48 @@ export function ServerPage() {
                 Trạng thái thực tế của Host, Client, luồng phát nhạc LAN (Stream Traces) và hướng dẫn cấu hình mạng nội bộ Windows.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="open-settings-playback-diagnostics"
+                onClick={() => uiStore.navigate('settings')}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              >
+                Chẩn đoán phát nhạc ({traceSnap.eventCount})
+              </button>
+              <button
+                type="button"
+                data-testid="playback-trace-toggle"
+                className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-semibold"
+                onClick={() => {
+                  if (playbackTrace.isRecording()) {
+                    playbackTrace.stop();
+                    return;
+                  }
+                  const current = playbackTrace.getSnapshot();
+                  if (
+                    current.hasUnsavedSession &&
+                    typeof window !== 'undefined' &&
+                    !window.confirm(
+                      'Phiên chẩn đoán hiện tại chưa được xuất JSON. Bắt đầu phiên mới sẽ xóa dữ liệu phiên cũ. Tiếp tục?',
+                    )
+                  ) {
+                    return;
+                  }
+                  playbackTrace.start();
+                }}
+              >
+                {recordingPlayback ? 'Kết thúc ghi' : 'Ghi chẩn đoán phát nhạc'}
+              </button>
+              {recordingPlayback && (
+                <button
+                  type="button"
+                  className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-semibold"
+                  onClick={() => playbackTrace.add('user-observed-interruption')}
+                >
+                  Đánh dấu lỗi
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void connectStore.refreshSnapshots()}
@@ -2569,25 +2621,60 @@ export function ServerPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const report = JSON.stringify(
-                    {
-                      generatedAt: new Date().toISOString(),
-                      hostDiagnostics: hostSnap?.diagnostics ?? null,
-                      clientDiagnostics: clientDiag ?? null,
-                    },
-                    null,
-                    2,
+                data-testid="playback-trace-export"
+                onClick={async () => {
+                  const api = window.losslessApi;
+                  const [host, client, identity] = await Promise.allSettled([
+                    api?.connectGetHostSnapshot?.(),
+                    api?.connectGetClientDiagnostics?.(),
+                    api?.getRuntimeDiagnosticsIdentity?.(),
+                  ]);
+                  const hostData = host.status === 'fulfilled' ? host.value ?? hostSnap : hostSnap;
+                  const clientData = client.status === 'fulfilled' ? client.value ?? clientDiag : clientDiag;
+                  const runtimeIdentity = identity.status === 'fulfilled' ? identity.value ?? null : null;
+
+                  if (api?.exportPlaybackDiagnosticsJson) {
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const now = new Date();
+                    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+                    const res = await exportPlaybackTraceReport({
+                      host: hostData?.diagnostics ?? null,
+                      client: clientData ?? null,
+                      blockerActive: hostData?.power?.blockerActive ?? null,
+                      runtimeIdentity,
+                      suggestedFileName: `doremi-playback-trace-${stamp}.json`,
+                    });
+                    if (!res.canceled && !res.error) {
+                      setCopiedDiagReport(true);
+                      setTimeout(() => setCopiedDiagReport(false), 1500);
+                    }
+                    return;
+                  }
+
+                  const report = buildPlaybackTraceReport(
+                    hostData?.diagnostics ?? null,
+                    clientData ?? null,
+                    hostData?.power?.blockerActive ?? null,
+                    runtimeIdentity,
                   );
-                  void navigator.clipboard?.writeText(report).then(() => {
-                    setCopiedDiagReport(true);
-                    setTimeout(() => setCopiedDiagReport(false), 2000);
-                  });
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {
+                    type: 'application/json',
+                  }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'doremi-playback-diagnostics.json';
+                  link.click();
+                  const currentSnap = playbackTrace.getSnapshot();
+                  if (currentSnap.state === 'stopped' && currentSnap.sessionId) {
+                    playbackTrace.markExported();
+                  }
+                  setCopiedDiagReport(true);
+                  setTimeout(() => { URL.revokeObjectURL(url); setCopiedDiagReport(false); }, 1500);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
               >
-                {copiedDiagReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedDiagReport ? 'Đã sao chép' : 'Sao chép báo cáo Connect'}
+                {copiedDiagReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Download className="h-3.5 w-3.5" />}
+                {copiedDiagReport ? 'Đã lưu báo cáo' : 'Xuất JSON'}
               </button>
             </div>
           </div>

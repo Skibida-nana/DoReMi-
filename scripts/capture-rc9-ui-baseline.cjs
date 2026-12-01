@@ -12,10 +12,13 @@ const music = path.join(temp, 'fixtures');
 const driver = path.resolve(process.env.DOREMI_UI_BASELINE_DRIVER || 'out/main/index.js');
 const playbackProfile = process.env.DOREMI_PHASE667_UI === '1';
 const compactProfile = process.env.DOREMI_PHASE667_COMPACT === '1';
+const fixTwoVisual = process.env.DOREMI_FIX2_VISUAL === '1';
+const fixThreeVisual = process.env.DOREMI_FIX3_VISUAL === '1';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const screens = [];
 const unavailable = [];
 const playbackChecks = [];
+let fix3Verification = null;
 let exitCode = 1;
 
 app.setPath('userData', temp);
@@ -51,6 +54,7 @@ async function main() {
       '[00:06.00] Tiếng Việt có dấu và một câu hát dài ' + 'để kiểm tra cách xuống dòng '.repeat(7),
       '[00:06.00] 日本語の歌詞 한국어 가사',
       '[00:10.00] Another short line',
+      ...(fixTwoVisual ? ['[00:10.00] ' + 'khôngngắtkhoảngtrắng'.repeat(9)] : []),
       '[00:13.00] A final line for seeking near the end',
     ].join('\n'), 'utf8');
     fs.writeFileSync(path.join(music, 'Baseline Noon.lrc'), '[00:01.00] Noon fixture lyric', 'utf8');
@@ -84,7 +88,16 @@ async function main() {
       const theme = await run('document.documentElement.dataset.theme');
       const clip = clipSelector ? await run('(() => { const rect = document.querySelector('
         + JSON.stringify(clipSelector) + ').getBoundingClientRect(); return { x: Math.floor(rect.x), y: Math.floor(rect.y), width: Math.ceil(rect.width), height: Math.ceil(rect.height) }; })()') : undefined;
-      const image = await win.webContents.capturePage(clip);
+      let image;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+          image = await win.webContents.capturePage(clip);
+          break;
+        } catch (error) {
+          if (error.message !== 'UnknownVizError' || attempt === 3) throw error;
+          await pause(300);
+        }
+      }
       if (image.isEmpty()) throw new Error('Empty renderer image');
       const file = screen + '-' + theme + '.png';
       fs.writeFileSync(path.join(destination, file), image.toPNG());
@@ -119,10 +132,16 @@ async function main() {
       const playing = await waitFor(() => run(`(() => {
         const el = ${rotor};
         if (!el || getComputedStyle(el).animationPlayState !== 'running') return null;
-        return { transform: getComputedStyle(el).transform, duration: getComputedStyle(el).animationDuration };
+        window.__doremiQARotor = el;
+        return { transform: getComputedStyle(el).transform, duration: getComputedStyle(el).animationDuration,
+          time: Number(el.getAnimations()[0]?.currentTime ?? 0) };
       })()`), source + ' Vinyl running');
       await pause(200);
       const moving = (await run('getComputedStyle(' + rotor + ').transform')) !== playing.transform;
+      const rotorContinued = await run(`(() => {
+        const el = ${rotor};
+        return el === window.__doremiQARotor && Number(el.getAnimations()[0]?.currentTime ?? 0) > ${playing.time};
+      })()`);
       const preFirstHighlight = await run(`document.querySelector('${selector('focus-minimal-lyrics')}')?.dataset.activeIndex ?? null`);
       await click(selector('focus-play-pause-btn'));
       const paused = await run('getComputedStyle(' + rotor + ').animationPlayState') === 'paused';
@@ -132,6 +151,82 @@ async function main() {
       await capture('focus-lyrics-' + source);
       const activeText = await run(`document.querySelector('${selector('focus-minimal-lyrics')} [aria-current="true"]')?.textContent`);
       let compactLayout;
+      let geometry;
+      if ((fixTwoVisual || fixThreeVisual) && source === 'local') {
+        await click(selector('focus-play-pause-btn'));
+        const originalSize = win.getContentSize();
+        geometry = [];
+        const dimensionCases = fixThreeVisual
+          ? [
+              [1024, 600, 0.8], [1024, 600, 0.9], [1024, 600, 1.0], [1060, 650, 1.15],
+              [1280, 720, 1.0], [1280, 720, 1.1], [1280, 720, 1.25],
+              [1366, 768, 1.0],
+              [1600, 900, 1.0], [1600, 900, 1.25],
+              [1920, 1080, 1.0], [1920, 1080, 1.5],
+              [2560, 1440, 1.0], [2560, 1440, 1.5],
+            ]
+          : [
+              [1024, 600, 0.9], [1060, 650, 1.15], [1280, 720, 1.15], [1366, 768, 1],
+              [1600, 900, 1.25], [1920, 1080, 1.5], [2560, 1440, 1.5],
+            ];
+        const measure = `(() => {
+          const root = document.querySelector('${selector('focus-minimal-lyrics')}');
+          const groupBox = document.querySelector('${selector('focus-group-lyrics')}')?.getBoundingClientRect();
+          const buttons = [...(root?.querySelectorAll('button[data-slot-delta][aria-hidden="false"]') ?? [])];
+          const lines = buttons.map((line) => line.getBoundingClientRect()).sort((a,b) => a.top-b.top);
+          const active = root?.querySelector('[aria-current="true"]');
+          const activeRect = active?.getBoundingClientRect();
+          const titleEl = document.querySelector('${selector('focus-track-title')}');
+          const artistEl = document.querySelector('${selector('focus-track-artist')}');
+          const adjEl = root?.querySelector('button[data-slot-delta="1"][aria-hidden="false"]')
+            || root?.querySelector('button[data-slot-delta="-1"][aria-hidden="false"]');
+          const dxValues = buttons.map((b) => Number(b.dataset.slotDx ?? 0));
+          const hasScrollbar = [...(root?.querySelectorAll('div') ?? [])]
+            .some((d) => getComputedStyle(d).overflowY === 'auto' || getComputedStyle(d).overflowY === 'scroll');
+          const titleFont = titleEl ? parseFloat(getComputedStyle(titleEl).fontSize) : 0;
+          const artistFont = artistEl ? parseFloat(getComputedStyle(artistEl).fontSize) : 0;
+          const activeFont = active ? parseFloat(getComputedStyle(active.querySelector('span span') || active).fontSize) : 0;
+          const adjFont = adjEl ? parseFloat(getComputedStyle(adjEl.querySelector('span span') || adjEl).fontSize) : 0;
+          const activeOpacity = active ? parseFloat(getComputedStyle(active).opacity) : 0;
+          const adjOpacity = adjEl ? parseFloat(getComputedStyle(adjEl).opacity) : 0;
+          return {
+            width: innerWidth, height: innerHeight, dpr: devicePixelRatio, groups: lines.length,
+            overlaps: lines.filter((r,i) => i > 0 && lines[i-1].bottom > r.top + 1).length,
+            clippedButtons: buttons.filter((b) => b.scrollHeight > b.clientHeight + 2).length,
+            horizontalOverflow: lines.filter((r) => r.left < -1 || r.right > innerWidth + 1).length,
+            hasScrollbar,
+            dxValues,
+            globalHorizontalShiftIntroduced: Boolean(activeRect && groupBox && activeRect.left - groupBox.left > 48),
+            hierarchyPreserved: Boolean(titleFont > artistFont && (!adjEl || (activeFont > adjFont && activeOpacity > adjOpacity))),
+            activeTextFullyInsideButton: active ? active.scrollHeight <= active.clientHeight + 1 : null,
+          };
+        })()`;
+        for (const [width, height, zoom] of dimensionCases) {
+          win.setContentSize(width, height);
+          win.webContents.setZoomFactor(zoom);
+          await pause(320);
+          geometry.push({ requested: [width, height, zoom], ...(await run(measure)) });
+        }
+        await capture('focus-lyrics-large');
+        win.webContents.setZoomFactor(1);
+        win.setContentSize(...originalSize);
+        await click(selector('focus-play-pause-btn'));
+        const transitionFrames = await run(`(async () => {
+          const next = [...document.querySelectorAll('${selector('focus-minimal-lyrics')} button')]
+            .find((button) => button.textContent.includes('Another short line'));
+          next?.click();
+          let frames = 0, overlaps = 0;
+          const end = performance.now() + 500;
+          while (performance.now() < end) {
+            await new Promise((done) => requestAnimationFrame(done));
+            const sample = ${measure};
+            overlaps += sample.overlaps;
+            frames++;
+          }
+          return { frames, overlaps };
+        })()`);
+        geometry.push({ transitionFrames });
+      }
       if (compactProfile && source === 'local') {
         await click(selector('focus-play-pause-btn'));
         const originalSize = win.getContentSize();
@@ -149,20 +244,25 @@ async function main() {
         win.setContentSize(...originalSize);
         await click(selector('focus-play-pause-btn'));
       }
-      const sought = await run(`(() => {
+      const endingTrigger = await waitFor(() => run(`(() => {
+        const title = document.querySelector('${selector('focus-track-title')}')?.textContent ?? '';
+        if (title && title !== 'Baseline Dawn') return 'natural-end';
         const line = [...document.querySelectorAll('${selector('focus-minimal-lyrics')} button')]
-          .find((el) => el.textContent.includes('final line'));
-        line?.click();
-        return !!line;
-      })()`);
-      const continued = sought && await waitFor(() => run(`(() => {
+          .find((el) => el.getAttribute('aria-hidden') !== 'true' && el.textContent.includes('final line'));
+        if (!line) return null;
+        line.click();
+        return 'lyric-seek';
+      })()`).catch(() => null), source + ' playback reaching the end').catch(() => null);
+      const sought = endingTrigger === 'lyric-seek';
+      const continued = await waitFor(() => run(`(() => {
         const title = document.querySelector('${selector('focus-track-title')}')?.textContent ?? '';
         return title && title !== 'Baseline Dawn' ? title : null;
       })()`).catch(() => null), source + ' continuation').catch(() => null);
       const staleAfterContinue = continued
         ? await run(`document.querySelector('${selector('focus-minimal-lyrics')}')?.textContent.includes('Tiếng Việt có dấu') ?? false`)
         : null;
-      playbackChecks.push({ source, moving, paused, duration: playing.duration, preFirstHighlight, activeText, sought, continued, staleAfterContinue, compactLayout });
+      playbackChecks.push({ source, moving, rotorContinued, paused, duration: playing.duration,
+        preFirstHighlight, activeText, sought, endingTrigger, continued, staleAfterContinue, compactLayout, geometry });
     }
     try {
       await click('[aria-label="Tìm kiếm nhạc"]');
@@ -239,6 +339,206 @@ async function main() {
   win.setContentSize(1440, 900);
   await capture('home', () => click('[aria-label="Trang chủ — Playlist Gallery"]'));
   await capture('library', () => click('[aria-label="Thư viện nhạc"]'));
+
+  if (fixThreeVisual) {
+    await run('window.losslessApi.updatePreferences({ themeMode: "dark" })');
+    const darkReload = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+    win.reload();
+    await darkReload;
+    await waitFor(ready, 'Dark theme for FIX3 fixture checks');
+    win.setContentSize(1366, 768);
+    win.webContents.setZoomFactor(1);
+
+    const dawnId = await run(`(async () => {
+      const snap = await window.losslessApi.getLibrarySnapshot();
+      return snap.tracks.find((t) => t.title === 'Baseline Dawn')?.id ?? null;
+    })()`);
+
+    if (dawnId) {
+      await click('[aria-label="Thư viện nhạc"]');
+      await waitFor(() => run(`(() => {
+        const row = [...document.querySelectorAll('[data-testid^="library-track-row-"]')]
+          .find((el) => el.textContent.includes('Baseline Dawn'));
+        row?.click();
+        return !!row;
+      })()`), 'Play Baseline Dawn for FIX3 fixtures');
+      await click('[aria-label="Màn hình đang phát"]');
+      if (!(await run('Boolean(document.querySelector(\'[data-testid="btn-exit-focus-mode"]\'))'))) {
+        await click('[data-testid="btn-header-focus-mode"], [data-testid="btn-toggle-focus-mode"]');
+      }
+
+      const inspectFixture = async (label, format, content, pausePlayback) => {
+        await run(`window.losslessApi.saveCustomLyrics(${JSON.stringify(dawnId)}, ${JSON.stringify(format)}, ${JSON.stringify(content)})`);
+        const reloadDone = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+        win.reload();
+        await reloadDone;
+        await waitFor(ready, 'FIX3 reload ' + label);
+        await click('[aria-label="Thư viện nhạc"]');
+        await waitFor(() => run(`(() => {
+          const row = [...document.querySelectorAll('[data-testid^="library-track-row-"]')]
+            .find((el) => el.textContent.includes('Baseline Dawn'));
+          row?.click();
+          return !!row;
+        })()`), 'Start Dawn ' + label);
+        await click('[aria-label="Màn hình đang phát"]');
+        if (!(await run('Boolean(document.querySelector(\'[data-testid="btn-exit-focus-mode"]\'))'))) {
+          await click('[data-testid="btn-header-focus-mode"], [data-testid="btn-toggle-focus-mode"]');
+        }
+        await pause(2400);
+        if (pausePlayback && await run('Boolean(document.querySelector(\'[data-testid="focus-play-pause-btn"][aria-label="Tạm dừng"]\'))')) {
+          await click('[data-testid="focus-play-pause-btn"]');
+          await pause(250);
+        }
+        await capture('focus-fix3-' + label);
+        return run(`(() => {
+          const root = document.querySelector('[data-testid="focus-minimal-lyrics"]');
+          const groupBox = document.querySelector('[data-testid="focus-group-lyrics"]')?.getBoundingClientRect();
+          const buttons = [...(root?.querySelectorAll('button[data-slot-delta][aria-hidden="false"]') ?? [])];
+          const rects = buttons.map((b) => b.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+          const active = root?.querySelector('[aria-current="true"]');
+          const activeRect = active?.getBoundingClientRect();
+          const turntable = document.querySelector('[data-testid="vinyl-turntable"]');
+          const rotor = document.querySelector('[data-testid="vinyl-rotor"]');
+          const computedRotor = rotor ? getComputedStyle(rotor) : null;
+          return {
+            label: ${JSON.stringify(label)},
+            lyricsPresent: Boolean(root),
+            visibleSlots: buttons.length,
+            dxByDelta: buttons.map((b) => ({ delta: Number(b.dataset.slotDelta), dx: Number(b.dataset.slotDx), y: Number(b.dataset.slotY) })),
+            overlaps: rects.filter((r, i) => i > 0 && rects[i - 1].bottom > r.top + 1).length,
+            clippedButtons: buttons.filter((b) => b.scrollHeight > b.clientHeight + 2).length,
+            globalShiftIntroduced: Boolean(activeRect && groupBox && activeRect.left - groupBox.left > 48),
+            needleOnGrooves: turntable?.dataset.needleOnGrooves ?? null,
+            rotorAnimationName: computedRotor?.animationName ?? null,
+            rotorDuration: computedRotor?.animationDuration ?? null,
+            rotorPlayState: computedRotor?.animationPlayState ?? null,
+            rotorSuppression: rotor?.dataset.vinylSuppression ?? null,
+          };
+        })()`);
+      };
+
+      const arc1LineLrc = [
+        '[00:00.20] Khúc dạo đầu nhẹ nhàng bên mâm đĩa than',
+        '[00:00.60] Thanh âm trong trẻo ngân vang giữa không gian tĩnh lặng',
+        '[00:01.00] Ánh đèn chiều nghiêng qua từng vòng xoay êm ái',
+        '[00:01.50] Giai điệu đang phát giữ trọn đường vòng cung nguyên bản',
+        '[00:05.00] Từng câu hát phía dưới ôm sát viền đĩa mềm mại',
+        '[00:08.00] Thứ bậc chữ và độ mờ giảm dần theo khoảng cách',
+        '[00:11.00] Khép lại khung hình cân đối hài hòa của Focus Vinyl',
+      ].join('\n');
+
+      const multiline2LineLrc = [
+        '[00:00.20] Câu mở đầu ngắn gọn phía trên',
+        '[00:00.60] Một dòng lời thứ hai vừa đủ dài để ôm nhẹ theo đường cong',
+        '[00:01.00] Bước qua những thanh âm trong trẻo của buổi chiều muộn êm đềm',
+        '[00:01.50] Cảm xúc lắng đọng khi giai điệu ngân vang qua từng khoảng lặng cuối thu',
+        '[00:08.00] Câu hỏi ngắn ngay phía dưới?',
+        '[00:10.50] Dòng tiếp theo giữ đúng khoảng cách không bao giờ chồng chữ',
+        '[00:12.50] Câu kết hoàn chỉnh trên đường cong thiết kế gốc',
+      ].join('\n');
+
+      const multiline4LineLrc = [
+        '[00:00.20] Opening English line along the upper vinyl arc',
+        '[00:01.20] Đây là câu hát tổng hợp dài bốn dòng dùng để kiểm chứng cơ chế đo chiều cao thực tế bằng ResizeObserver và hội tụ hai bước chiều rộng trên cung tròn giúp câu dài hiển thị trọn vẹn mà không cắt chữ hay đè lên dòng kế tiếp',
+        '[00:08.00] Next line stays cleanly positioned below the four-line active group',
+        '[00:10.50] 日本語の歌詞ライン · 한국어 가사 테스트',
+        '[00:12.50] Final tapering line along the lower-right vinyl contour',
+      ].join('\n');
+
+      const resArcPaused = await inspectFixture('arc-1line-paused', 'lrc', arc1LineLrc, true);
+      const resArcPlaying = await inspectFixture('arc-1line-playing', 'lrc', arc1LineLrc, false);
+      const resMulti2 = await inspectFixture('multiline-2line', 'lrc', multiline2LineLrc, false);
+      const resMulti4 = await inspectFixture('multiline-4line', 'lrc', multiline4LineLrc, false);
+
+      // Live window resize check on 4-line multiline fixture (without reload)
+      const liveResizeChecks = [];
+      for (const [rw, rh] of [[1024, 600], [1280, 720], [1920, 1080], [1366, 768]]) {
+        win.setContentSize(rw, rh);
+        await pause(280);
+        liveResizeChecks.push(await run(`(() => {
+          const root = document.querySelector('[data-testid="focus-minimal-lyrics"]');
+          const buttons = [...(root?.querySelectorAll('button[data-slot-delta][aria-hidden="false"]') ?? [])];
+          const rects = buttons.map((b) => b.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+          return {
+            size: [innerWidth, innerHeight],
+            slots: buttons.length,
+            overlaps: rects.filter((r, i) => i > 0 && rects[i - 1].bottom > r.top + 1).length,
+            clippedButtons: buttons.filter((b) => b.scrollHeight > b.clientHeight + 2).length,
+            dxValues: buttons.map((b) => Number(b.dataset.slotDx)),
+          };
+        })()`));
+      }
+
+      const resPlainTxt = await inspectFixture('unsynced-txt', 'txt', 'Lời văn bản tĩnh không đồng bộ\nDòng thứ hai chỉ hiện ở bảng chuẩn', false);
+      fs.rmSync(path.join(music, 'Baseline Dawn.lrc'), { force: true });
+      await run(`window.losslessApi.removeCustomLyrics(${JSON.stringify(dawnId)})`);
+      const noLyricsReload = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+      win.reload();
+      await noLyricsReload;
+      await waitFor(ready, 'FIX3 no-lyrics reload');
+      await click('[aria-label="Thư viện nhạc"]');
+      await waitFor(() => run(`(() => {
+        const row = [...document.querySelectorAll('[data-testid^="library-track-row-"]')]
+          .find((el) => el.textContent.includes('Baseline Dawn'));
+        row?.click();
+        return !!row;
+      })()`), 'Start Dawn no-lyrics');
+      await click('[aria-label="Màn hình đang phát"]');
+      if (!(await run('Boolean(document.querySelector(\'[data-testid="btn-exit-focus-mode"]\'))'))) {
+        await click('[data-testid="btn-header-focus-mode"], [data-testid="btn-toggle-focus-mode"]');
+      }
+      await pause(800);
+      await capture('focus-fix3-no-lyrics');
+      const resNoLyrics = await run(`(() => ({
+        label: 'no-lyrics',
+        lyricsPresent: Boolean(document.querySelector('[data-testid="focus-minimal-lyrics"]')),
+        trackTitlePresent: Boolean(document.querySelector('[data-testid="focus-track-title"]')),
+        transportPresent: Boolean(document.querySelector('[data-testid="focus-transport-bar"]')),
+      }))()`);
+
+      // Verify OS prefers-reduced-motion accessibility compliance on Vinyl rotor
+      let reducedMotionCheck = null;
+      let restoredMotionCheck = null;
+      try {
+        if (!win.webContents.debugger.isAttached()) {
+          win.webContents.debugger.attach('1.3');
+        }
+        await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+        });
+        await pause(250);
+        reducedMotionCheck = await run(`(() => {
+          const rotor = document.querySelector('[data-testid="vinyl-rotor"]');
+          return {
+            playState: rotor ? getComputedStyle(rotor).animationPlayState : null,
+            suppression: rotor?.dataset.vinylSuppression ?? null,
+          };
+        })()`);
+        await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+          features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+        });
+        await pause(250);
+        restoredMotionCheck = await run(`(() => {
+          const rotor = document.querySelector('[data-testid="vinyl-rotor"]');
+          return {
+            playState: rotor ? getComputedStyle(rotor).animationPlayState : null,
+            suppression: rotor?.dataset.vinylSuppression ?? null,
+          };
+        })()`);
+      } finally {
+        if (win.webContents.debugger.isAttached()) {
+          win.webContents.debugger.detach();
+        }
+      }
+
+      fix3Verification = {
+        fixtures: [resArcPaused, resArcPlaying, resMulti2, resMulti4, resPlainTxt, resNoLyrics],
+        liveResizeChecks,
+        reducedMotionCheck,
+        restoredMotionCheck,
+      };
+    }
+  }
 }
 
 void main().catch((error) => {
@@ -251,7 +551,7 @@ void main().catch((error) => {
     mainSha256: createHash('sha256').update(fs.readFileSync(driver)).digest('hex'),
     captureMethod: 'Electron webContents.capturePage with isolated userData and three synthetic FLAC tracks',
     capturedAt: new Date().toISOString(),
-    screens, unavailable, ...(playbackProfile ? { playbackChecks } : {}),
+    screens, unavailable, ...(playbackProfile ? { playbackChecks } : {}), ...(fix3Verification ? { fix3Verification } : {}),
   }, null, 2));
   exitCode = screens.length ? 0 : 1;
   app.quit();

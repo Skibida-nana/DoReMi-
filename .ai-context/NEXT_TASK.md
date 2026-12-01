@@ -1,12 +1,21 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
-- **Active Task**: `PHASE-6.6.7-PLAYBACK-PERFORMANCE-STABILIZATION` · `PARTIAL · AWAITING_PHYSICAL_UAT`.
-- **Last Updated**: 2026-11-30
-- **Previous Task**: `PHASE-6.6-COMBINED-IMPLEMENTATION` · `COMPLETED` · [Báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md).
-- **Current Checkpoint**: `release/v1.0.0-rc.9-phase66-uat-fix/` · Electron 248/248, benchmark 25/25, smoke hai boot, 5 SHA-256. Review `APPROVED_WITH_NOTES`.
-- **Recovery**: `backups/phase-6.6-pre-6.6.7-checkpoint/` chứa 59 tệp working tree trước khi sửa. HEAD `21f1dc4`.
-- **Next Task**: Thử lại Host/Client thật với 6.6.7. Ưu tiên codec và transport đang gặp chuyển chậm hoặc rebuffer, rồi Search, Vinyl và Lyrics. [Checklist](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
-- **Next Task Status**: `AWAITING_USER_VALIDATION`. Phase 6.7/6.8 giữ `UNCONFIRMED`. Windows Sleep `SKIPPED · TASK_PARTIAL`. [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md).
+- **Active Task**: `PHASE-6.6.7-UAT-FIX4` (Task 1 Final Stabilization — Vinyl Runtime Diagnostics & Fast Track Transition) · `CANDIDATE_VERIFIED · PARTIAL · AWAITING_USER_VALIDATION` (`HYBRID`: Antigravity Orchestrator + Codex CLI).
+- **Coordination & Handoff**: [`.ai-context/TASK_1_COORDINATION.md`](./TASK_1_COORDINATION.md) (`active_stage: H_COMPLETED`, `status: AWAITING_PHYSICAL_UAT`) · Accepted Visual Baseline: `FIX3` ([`TASK_1_FOCUS_VINYL_BASELINE.md`](../docs/phase-6/TASK_1_FOCUS_VINYL_BASELINE.md)).
+- **Ứng viên phát hành hiện hành**: [`release/v1.0.0-rc.9-phase66-uat-fix.4/`](../release/v1.0.0-rc.9-phase66-uat-fix.4/SHA256SUMS.txt) (`buildId = phase66.7-uat-fix4-20261201`; `272/272` Electron tests PASS, `25/25` resource benchmark PASS, `N = 20` transition benchmark PASS, `DoReMi.exe` 2-boot + upgrade từ FIX3 + Search Local/LAN + Diagnostics GUI E2E PASS).
+- **Recovery FIX4**: `backups/phase-6.6.7-pre-uat-fix4-checkpoint/` (`53` tệp working tree FIX3 + `344` mục SHA-256 + `5/5` artifact FIX3 khớp + `17` manifest release cũ khớp).
+- **Tiến độ các Stage của FIX4**:
+  - **Stage A (Antigravity — `COMPLETED`)**: Preflight, recovery checkpoint `backups/phase-6.6.7-pre-uat-fix4-checkpoint/`, phân tích log 64 request Máy B (`qa/logs/fix4-machine-b-fix3-input.json`).
+  - **Stage B (Codex CLI — `COMPLETED`)**: Schema `v2` `playback-trace.ts`, IPC runtime/GPU/zoom & Save dialog, cột mốc `T0`–`T12`.
+  - **Stages C & D (Antigravity — `COMPLETED`)**: Mục `Cài đặt → Chẩn đoán phát nhạc` offline-capable, đồng bộ `ServerPage.tsx`, sửa lỗi kẹt `data-app-hidden="true"` trong `animation-policy.ts`, gắn mẫu 9 tầng Web Animations API cho đĩa than (`12/12` cổng GUI E2E PASS).
+  - **Stages E & F (Codex CLI — `COMPLETED`)**: Gộp Artwork `4→1` (`PERF-NEW-01`), `flacPlanHint` nhẹ trên Host + gộp probe `32 KiB` (`PERF-NEW-02`), chia sẻ probe/đuôi `moov`/cửa sổ PCM ALAC + xác thực `HEAD` sống (`PERF-NEW-03`), và **Conditional Next-Track Warmup** `<= 18s` cuối bài (`<= 24 MiB`).
+  - **Stage G (Antigravity + Codex CLI `read-only` — `COMPLETED`)**: Visual review `20` ảnh GUI `0` overlap (`VISUAL_APPROVED`) + hoàn tất 2 vòng cross-review độc lập và đóng toàn bộ phát hiện (`17/17` targeted tests PASS).
+  - **Stage H (Antigravity — `COMPLETED`)**: `272/272` Electron tests, `25/25` benchmark tài nguyên (`121.57 MB` RSS), `N = 20` Local/LAN/Remote-HTTPS transition benchmark, đóng gói & xác minh `release/v1.0.0-rc.9-phase66-uat-fix.4/`, Sleep `SKIPPED · TASK_PARTIAL`. [Báo cáo FIX4](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md).
+- **Last Updated**: 2026-12-01
+- **Previous Candidate**: `release/v1.0.0-rc.9-phase66-uat-fix.3/` · `USER_CONFIRMED_VISUAL_BASELINE` (`15/18` Physical UAT PASS). [Báo cáo FIX3](../docs/phase-6/PHASE_6.6.7_UAT_FIX3_REPORT.md).
+- **Recovery**: `backups/phase-6.6-pre-6.6.7-checkpoint/` (trước 6.6.7) và `backups/phase-6.6.7-pre-uat-fix4-checkpoint/` (trước FIX4).
+- **Next Executable Action**: Nghiệm thu vật lý bản `release/v1.0.0-rc.9-phase66-uat-fix.4/` trên hai máy Windows theo [checklist ngắn A–E](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_WINDOWS_UAT.md): (1) kiểm tra quay đĩa than trên Máy B (và xuất `Machine-A-Vinyl-FIX4.json` / `Machine-B-Vinyl-FIX4.json` nếu cần khóa `FIX4-B`), (2) đo 10 lượt chuyển bài Remote HTTPS, (3) xác nhận giữ nguyên 10 phút Remote `0` stall & giao diện Focus Vinyl.
+- **Future Tasks (chưa bắt đầu)**: Task 2 (*Intelligent Music Recommendation* — `NOT_STARTED`, Codex Only) và Task 3 (`UI-BACKLOG-02/03/04` — `NOT_STARTED`, Hybrid) chỉ thực hiện sau khi người dùng nghiệm thu Task 1. Phase 6.7/6.8 giữ `UNCONFIRMED`.
 
 ---
 

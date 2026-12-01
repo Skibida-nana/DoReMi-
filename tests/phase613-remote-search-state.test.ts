@@ -312,6 +312,25 @@ test('Phase 6.6.7 a filtered Host track continues from an authorized page withou
   assert.equal(await h.store.resolveAutoContinue(request), null);
 });
 
+test('FIX2 remote continuation scans past an ineligible first Host page', async () => {
+  const h = createHarness();
+  await h.store.initialize();
+  const [first, related] = h.hostATracks;
+  await h.store.playRemoteTrack(first);
+  const calls: number[] = [];
+  h.setCustomListTracks(async (options) => {
+    const offset = options.offset ?? 0;
+    calls.push(offset);
+    return { items: [offset === 0 ? first : related], total: 2, offset, limit: 100, hasMore: offset === 0 };
+  });
+  const id = buildRemoteTrackId(HOST_A_ID, first.trackId);
+  const plan = await h.store.resolveAutoContinue({
+    lastTrackId: id, lastContext: null, shuffleEnabled: false, recentTrackIds: [id],
+  });
+  assert.deepEqual(calls, [0, 1]);
+  assert.deepEqual(plan?.context.trackIds, [buildRemoteTrackId(HOST_A_ID, related.trackId)]);
+});
+
 test('Phase 6.1.3 Cases 1-7, 12-15: Initial load, search, clear, play, unmount/return persistence, rapid changes, playback & queue continuity, zero redundant full-library fetches', async () => {
   const h = createHarness();
   await h.store.initialize();

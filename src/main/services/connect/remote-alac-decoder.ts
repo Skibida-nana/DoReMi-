@@ -7,6 +7,7 @@ import {
   type Mp4AudioCodecProbe,
 } from '../alac-decoder';
 import { parseByteRangeHeader } from '../audio-stream-handler';
+import { SharedMediaWork } from '../flac-stream-sanitizer';
 
 const MAX_MOOV_BYTES = 16 * 1024 * 1024;
 const MAX_CACHED_INDEXES = 3;
@@ -14,7 +15,9 @@ const MAX_TOTAL_WINDOW_BYTES = 6 * 1024 * 1024; // 6 MB cap across decoded PCM w
 const WINDOW_IDLE_MS = 20_000;
 const INDEX_IDLE_MS = 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
-const INITIAL_PROBE_BYTES = 64 * 1024;
+const INITIAL_PROBE_BYTES = 128 * 1024;
+const WARMUP_PCM_BYTES = 512 * 1024;
+const MAX_WARMUP_INDEX_PACKETS = 4096;
 const WINDOW_PACKET_COUNT = 48; // ~4.5s @ 44.1kHz (4096 samples/packet)
 const INITIAL_WINDOW_PACKET_COUNT = 16;
 
@@ -22,6 +25,8 @@ export interface RemoteByteFetchResult {
   status: number;
   totalSize: number | null;
   buffer: Buffer;
+  revision?: string;
+  etag?: string;
 }
 
 export type RemoteByteRangeFetcher = (
@@ -41,6 +46,7 @@ interface IndexedRemoteAlacTrack {
   cacheKey: string;
   codec: 'alac';
   fileSize: number;
+  sourceIdentity?: { revision: string; etag: string };
   sampleRateHz: number;
   bitDepth: number;
   channels: number;
@@ -57,6 +63,7 @@ interface IndexedRemoteAlacTrack {
     endPacket: number;
     pcmStartSample: number;
     pcmBuffer: Buffer;
+    warmupConsumedThrough?: number;
   } | null;
 }
 
@@ -140,7 +147,7 @@ interface ParsedStbl {
   totalPcmSamples: number;
 }
 
-function parsePrimaryAlacTrak(moovBox: Buffer): ParsedStbl | null {
+function parsePrimaryAlacTrak(moovBox: Buffer, onWarmupLimit?: () => void): ParsedStbl | null {
   const moovHdrLen = extractBoxHeaderLength(moovBox);
   const traks = findAllChildBoxes(moovBox, moovHdrLen, moovBox.length, 'trak');
 
@@ -192,6 +199,10 @@ function parsePrimaryAlacTrak(moovBox: Buffer): ParsedStbl | null {
     const sampleCount = stsz.readUInt32BE(16);
     if (sampleCount === 0 || sampleCount > 5_000_000) continue;
 
+    if (onWarmupLimit && sampleCount > MAX_WARMUP_INDEX_PACKETS) {
+      onWarmupLimit();
+      continue;
+    }
     const sampleSizes = new Uint32Array(sampleCount);
     if (constantSampleSize > 0) {
       sampleSizes.fill(constantSampleSize);
@@ -442,8 +453,8 @@ function buildSyntheticWindowMp4(params: {
  */
 export class RemoteAlacStreamManager {
   private readonly cache = new Map<string, ProbeEntry>();
-  private readonly inflightProbe = new Map<string, Promise<ProbeEntry>>();
-  private readonly inflightWindow = new Map<string, Promise<Buffer>>();
+  private readonly inflightProbe = new Map<string, SharedMediaWork<ProbeEntry>>();
+  private readonly inflightWindow = new Map<string, SharedMediaWork<Buffer>>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private readonly windowIdleMs: number;
   private readonly indexIdleMs: number;
@@ -545,6 +556,8 @@ export class RemoteAlacStreamManager {
       }
     }
     this.cache.clear();
+    for (const probe of this.inflightProbe.values()) probe.controller.abort();
+    for (const window of this.inflightWindow.values()) window.controller.abort();
     this.inflightProbe.clear();
     this.inflightWindow.clear();
   }
@@ -564,6 +577,14 @@ export class RemoteAlacStreamManager {
 
   invalidateTrack(hostId: string, trackId: string): void {
     const prefix = `${hostId.toLowerCase()}::${trackId.toLowerCase()}`;
+    for (const pending of [this.inflightProbe, this.inflightWindow]) {
+      for (const [key, work] of pending) {
+        if (key === prefix || key.startsWith(prefix + '::')) {
+          pending.delete(key);
+          work.controller.abort();
+        }
+      }
+    }
     for (const [k, entry] of this.cache.entries()) {
       if (k === prefix || k.startsWith(`${prefix}::`)) {
         if ('codec' in entry && entry.codec === 'alac') {
@@ -588,11 +609,17 @@ export class RemoteAlacStreamManager {
     }
   }
 
+  getCachedAlac(cacheKey: string): IndexedRemoteAlacTrack | undefined {
+    const entry = this.cache.get(cacheKey);
+    return entry?.codec === 'alac' ? entry : undefined;
+  }
+
   async resolveEntry(
     cacheKey: string,
     fetcher: RemoteByteRangeFetcher,
     signal?: AbortSignal,
   ): Promise<ProbeEntry> {
+    signal?.throwIfAborted();
     const cached = this.cache.get(cacheKey);
     if (cached) {
       cached.lastAccessMs = Date.now();
@@ -603,31 +630,96 @@ export class RemoteAlacStreamManager {
     }
 
     const pending = this.inflightProbe.get(cacheKey);
-    if (pending) {
-      return pending;
-    }
+    if (pending && !pending.controller.signal.aborted) return pending.wait(signal);
 
-    const work = this.probeAndIndex(cacheKey, fetcher, signal)
-      .then((entry) => {
-        this.evictIfNeeded();
-        this.cache.set(cacheKey, entry);
-        this.ensureSweepTimer();
-        return entry;
-      })
-      .finally(() => {
-        this.inflightProbe.delete(cacheKey);
-      });
-
+    const work = new SharedMediaWork(async (sharedSignal) => {
+      const entry = await this.probeAndIndex(cacheKey, fetcher, sharedSignal);
+      sharedSignal.throwIfAborted();
+      this.evictIfNeeded();
+      this.cache.set(cacheKey, entry);
+      this.enforceWindowByteBudget(cacheKey);
+      this.ensureSweepTimer();
+      return entry;
+    });
     this.inflightProbe.set(cacheKey, work);
-    return work;
+    void work.promise.finally(() => {
+      if (this.inflightProbe.get(cacheKey) === work) this.inflightProbe.delete(cacheKey);
+    }).catch(() => {});
+    return work.wait(signal);
+  }
+
+  async warmup(
+    cacheKey: string, fetcher: RemoteByteRangeFetcher, signal: AbortSignal, onMemoryLimit: () => void,
+  ): Promise<boolean> {
+    this.sweepIdleState();
+    if (this.cache.has(cacheKey) || this.cache.size >= MAX_CACHED_INDEXES || this.inflightProbe.has(cacheKey)) {
+      return false;
+    }
+    const availablePcm = () => Math.min(WARMUP_PCM_BYTES, MAX_TOTAL_WINDOW_BYTES - this.getStats().windowBytes);
+    const entry = await this.probeAndIndex(cacheKey, fetcher, signal, availablePcm, onMemoryLimit);
+    signal.throwIfAborted();
+    if (entry.codec !== 'alac') return false;
+    const { endPacket, pcmBytes, rangeStart, rangeEnd } = this.initialWindow(entry);
+    if (!entry.cachedWindow && pcmBytes <= availablePcm() && rangeEnd - rangeStart < 256 * 1024) {
+      try {
+        const response = await fetcher(rangeStart, rangeEnd, signal);
+        this.checkSourceIdentity(entry.sourceIdentity, response);
+        signal.throwIfAborted();
+        if (pcmBytes <= availablePcm()) this.decodeWindowPayload(entry, 0, endPacket, response.buffer);
+        else onMemoryLimit();
+      } catch {
+        signal.throwIfAborted();
+        // A codec index is still useful if the speculative window was denied or too large.
+      }
+    }
+    if (this.cache.has(cacheKey) || this.cache.size >= MAX_CACHED_INDEXES || this.inflightProbe.has(cacheKey)) {
+      return false;
+    }
+    if (entry.cachedWindow) {
+      if (this.getStats().windowBytes + entry.cachedWindow.pcmBuffer.length > MAX_TOTAL_WINDOW_BYTES) {
+        onMemoryLimit();
+        entry.cachedWindow = null;
+      } else {
+        entry.cachedWindow.warmupConsumedThrough = 0;
+      }
+    }
+    this.cache.set(cacheKey, entry);
+    this.ensureSweepTimer();
+    return true;
+  }
+
+  private startupPacketCount(entry: IndexedRemoteAlacTrack): number {
+    // Retain the FIX3 24-bit window after its continuous-playback regression test.
+    return entry.bitDepth === 16 && entry.sampleRateHz <= 48_000
+      ? INITIAL_WINDOW_PACKET_COUNT : WINDOW_PACKET_COUNT;
+  }
+
+  private initialWindow(entry: IndexedRemoteAlacTrack) {
+    const endPacket = Math.min(entry.packets.length, this.startupPacketCount(entry)) - 1;
+    const last = entry.packets[endPacket];
+    return {
+      endPacket,
+      rangeStart: entry.packets[0].offset,
+      rangeEnd: last.offset + last.size - 1,
+      pcmBytes: (last.pcmStart + last.pcmSamples) * entry.blockAlign,
+    };
   }
 
   private async probeAndIndex(
     cacheKey: string,
     fetcher: RemoteByteRangeFetcher,
     signal?: AbortSignal,
+    initialPcmLimit = () => MAX_TOTAL_WINDOW_BYTES,
+    onWarmupLimit?: () => void,
   ): Promise<ProbeEntry> {
     const headResp = await fetcher(0, INITIAL_PROBE_BYTES - 1, signal);
+    const sourceIdentity = headResp.revision && headResp.etag
+      ? { revision: headResp.revision, etag: headResp.etag } : undefined;
+    const readRange = async (start: number, end: number) => {
+      const result = await fetcher(start, end, signal);
+      this.checkSourceIdentity(sourceIdentity, result);
+      return result.buffer;
+    };
     const headBuf = headResp.buffer;
     const fileSize = headResp.totalSize ?? headBuf.length;
 
@@ -640,12 +732,12 @@ export class RemoteAlacStreamManager {
     let moovBuf: Buffer | null = null;
 
     while (offset + 8 <= fileSize) {
-      let hdr: Buffer;
-      if (offset + 16 <= headBuf.length) {
-        hdr = headBuf.subarray(offset, offset + 16);
-      } else {
-        const hdrResp = await fetcher(offset, Math.min(fileSize - 1, offset + 15), signal);
-        hdr = hdrResp.buffer;
+      const hdrEnd = Math.min(fileSize, offset + 16);
+      const prefix = headBuf.subarray(offset, hdrEnd);
+      let hdr = prefix;
+      if (prefix.length < hdrEnd - offset) {
+        const tail = await readRange(offset + prefix.length, hdrEnd - 1);
+        hdr = prefix.length ? Buffer.concat([prefix, tail]) : tail;
       }
       if (hdr.length < 8) {
         break;
@@ -669,16 +761,19 @@ export class RemoteAlacStreamManager {
 
       if (boxType === 'moov') {
         if (boxSize > MAX_MOOV_BYTES) {
+          onWarmupLimit?.();
           return { kind: 'passthrough', codec: 'unknown', lastAccessMs: Date.now() };
         }
         if (offset + boxSize <= headBuf.length) {
           moovBuf = headBuf.subarray(offset, offset + boxSize);
         } else {
-          const moovResp = await fetcher(offset, offset + boxSize - 1, signal);
-          if (moovResp.buffer.length < headerLen) {
-            break;
-          }
-          moovBuf = moovResp.buffer;
+          const available = headBuf.subarray(offset);
+          const alreadyRead = (available.length > hdr.length ? available : hdr).subarray(0, boxSize);
+          const tail = alreadyRead.length < boxSize
+            ? await readRange(offset + alreadyRead.length, offset + boxSize - 1)
+            : Buffer.alloc(0);
+          if (alreadyRead.length + tail.length !== boxSize) break;
+          moovBuf = Buffer.concat([alreadyRead, tail], boxSize);
         }
         break;
       }
@@ -700,7 +795,7 @@ export class RemoteAlacStreamManager {
       };
     }
 
-    const parsed = parsePrimaryAlacTrak(moovBuf);
+    const parsed = parsePrimaryAlacTrak(moovBuf, onWarmupLimit);
     if (!parsed || !parsed.probe.sampleRateHz || !parsed.probe.bitDepth || !parsed.probe.channels) {
       return { kind: 'passthrough', codec: 'unknown', lastAccessMs: Date.now() };
     }
@@ -716,10 +811,11 @@ export class RemoteAlacStreamManager {
       dataSize,
     });
 
-    return {
+    const entry: IndexedRemoteAlacTrack = {
       cacheKey,
       codec: 'alac',
       fileSize,
+      sourceIdentity,
       sampleRateHz,
       bitDepth,
       channels,
@@ -733,6 +829,17 @@ export class RemoteAlacStreamManager {
       lastAccessMs: Date.now(),
       cachedWindow: null,
     };
+    const initial = this.initialWindow(entry);
+    if (initial.pcmBytes > initialPcmLimit()) {
+      onWarmupLimit?.();
+    } else if (initial.rangeEnd < headBuf.length) {
+      try {
+        this.decodeWindowPayload(entry, 0, initial.endPacket, headBuf.subarray(initial.rangeStart, initial.rangeEnd + 1));
+      } catch {
+        // Keep the usable index. A demand decode can report any persistent decoder failure.
+      }
+    }
+    return entry;
   }
 
   private findPacketForSample(packets: PacketLocation[], targetSample: number): number {
@@ -767,69 +874,87 @@ export class RemoteAlacStreamManager {
     }
 
     const pending = this.inflightWindow.get(windowKey);
-    if (pending) {
-      return pending;
-    }
+    if (pending && !pending.controller.signal.aborted) return pending.wait(signal);
 
-    const work = (async () => {
-      const firstPkt = entry.packets[startPacket];
-      const lastPkt = entry.packets[endPacket];
-      const rangeStart = firstPkt.offset;
-      const rangeEnd = lastPkt.offset + lastPkt.size - 1;
-
-      const resp = await fetcher(rangeStart, rangeEnd, signal);
-      const { mp4Bytes, expectedPcmSamples } = buildSyntheticWindowMp4({
-        stsdBox: entry.stsdBox,
-        sampleRateHz: entry.sampleRateHz,
-        packets: entry.packets,
-        startPacket,
-        endPacket,
-        windowPayload: resp.buffer,
-      });
-
-      const track = openTrack(mp4Bytes);
-      if (!track) {
-        throw new Error('ALAC WASM decoder failed to open remote M4A packet window');
-      }
-      let decodedChunks: Uint8Array[] = [];
-      let totalDecodedBytes = 0;
-      try {
-        const samplesToDecode = Math.min(expectedPcmSamples, track.samples || expectedPcmSamples);
-        const pcmChunk = decodeTrack(track, 0, samplesToDecode);
-        if (pcmChunk.byteLength > 0) {
-          decodedChunks = [pcmChunk];
-          totalDecodedBytes = pcmChunk.byteLength;
-        }
-      } finally {
-        try {
-          closeTrack(track);
-        } catch {
-          // ignore close errors
-        }
-      }
-
-      // Copy ONLY the decoded window bytes so any underlying WASM linear memory buffer can be released immediately
-      const pcmBuffer =
-        decodedChunks.length === 1
-          ? Buffer.from(decodedChunks[0])
-          : Buffer.alloc(totalDecodedBytes);
-
-      entry.cachedWindow = {
-        startPacket,
-        endPacket,
-        pcmStartSample: firstPkt.pcmStart,
-        pcmBuffer,
-      };
-      entry.lastAccessMs = Date.now();
+    const work = new SharedMediaWork(async (sharedSignal) => {
+      const rangeStart = entry.packets[startPacket].offset;
+      const lastPacket = entry.packets[endPacket];
+      const rangeEnd = lastPacket.offset + lastPacket.size - 1;
+      const response = await fetcher(rangeStart, rangeEnd, sharedSignal);
+      this.checkSourceIdentity(entry.sourceIdentity, response);
+      sharedSignal.throwIfAborted();
+      const pcm = this.decodeWindowPayload(entry, startPacket, endPacket, response.buffer);
       this.enforceWindowByteBudget(entry.cacheKey);
       this.ensureSweepTimer();
-      return pcmBuffer;
-    })().finally(() => {
-      this.inflightWindow.delete(windowKey);
+      return pcm;
+    });
+    this.inflightWindow.set(windowKey, work);
+    void work.promise.finally(() => {
+      if (this.inflightWindow.get(windowKey) === work) this.inflightWindow.delete(windowKey);
+    }).catch(() => {});
+    return work.wait(signal);
+  }
+
+  private checkSourceIdentity(
+    expected: IndexedRemoteAlacTrack['sourceIdentity'], response: RemoteByteFetchResult,
+  ): void {
+    if (expected && (response.revision !== expected.revision || response.etag !== expected.etag)) {
+      throw new Error('Remote ALAC source revision or ETag changed');
+    }
+  }
+
+  private decodeWindowPayload(
+    entry: IndexedRemoteAlacTrack, startPacket: number, endPacket: number, windowPayload: Buffer,
+  ): Buffer {
+    const firstPkt = entry.packets[startPacket];
+    const end = entry.packets[endPacket];
+    if (windowPayload.length !== end.offset + end.size - firstPkt.offset) {
+      throw new Error('Incomplete remote ALAC packet window');
+    }
+    const { mp4Bytes, expectedPcmSamples } = buildSyntheticWindowMp4({
+      stsdBox: entry.stsdBox,
+      sampleRateHz: entry.sampleRateHz,
+      packets: entry.packets,
+      startPacket,
+      endPacket,
+      windowPayload,
     });
 
-    this.inflightWindow.set(windowKey, work);
-    return work;
+    const track = openTrack(mp4Bytes);
+    if (!track) {
+      throw new Error('ALAC WASM decoder failed to open remote M4A packet window');
+    }
+    let decodedChunks: Uint8Array[] = [];
+    let totalDecodedBytes = 0;
+    try {
+      const samplesToDecode = Math.min(expectedPcmSamples, track.samples || expectedPcmSamples);
+      const pcmChunk = decodeTrack(track, 0, samplesToDecode);
+      if (pcmChunk.byteLength > 0) {
+        decodedChunks = [pcmChunk];
+        totalDecodedBytes = pcmChunk.byteLength;
+      }
+    } finally {
+      try {
+        closeTrack(track);
+      } catch {
+        // ignore close errors
+      }
+    }
+
+    // Copy ONLY the decoded window bytes so any underlying WASM linear memory buffer can be released immediately
+    const pcmBuffer =
+      decodedChunks.length === 1
+        ? Buffer.from(decodedChunks[0])
+        : Buffer.alloc(totalDecodedBytes);
+
+    entry.cachedWindow = {
+      startPacket,
+      endPacket,
+      pcmStartSample: firstPkt.pcmStart,
+      pcmBuffer,
+    };
+    entry.lastAccessMs = Date.now();
+    return pcmBuffer;
   }
 
   /**
@@ -844,6 +969,7 @@ export class RemoteAlacStreamManager {
     fetcher: RemoteByteRangeFetcher;
     signal?: AbortSignal;
     onChunkDelivered?: (bytes: number) => void;
+    onWarmupConsumed?: (bytes: number) => void;
     onCompleted?: (bytes: number, errorCode: string | null) => void;
   }): Promise<Response> {
     const {
@@ -854,6 +980,7 @@ export class RemoteAlacStreamManager {
       fetcher,
       signal,
       onChunkDelivered,
+      onWarmupConsumed,
       onCompleted,
     } = params;
     entry.lastAccessMs = Date.now();
@@ -897,8 +1024,6 @@ export class RemoteAlacStreamManager {
     let totalSent = 0;
     let finished = false;
     let sentPcm = false;
-    // At 24-bit the shorter window exposed the next Range wait on constrained links.
-    const shortStartup = entry.bitDepth === 16 && entry.sampleRateHz <= 48_000;
     const streamControllerAbort = new AbortController();
     const forwardAbort = () => streamControllerAbort.abort();
     if (signal?.aborted) forwardAbort();
@@ -946,7 +1071,7 @@ export class RemoteAlacStreamManager {
           const startPacket = reuseWindow ? cached.startPacket : packetIdx;
           // Prime only the current response with a short PCM window. Subsequent reads
           // retain the steady-state window size and never run outside downstream demand.
-          const packetCount = !sentPcm && shortStartup ? INITIAL_WINDOW_PACKET_COUNT : WINDOW_PACKET_COUNT;
+          const packetCount = sentPcm ? WINDOW_PACKET_COUNT : this.startupPacketCount(entry);
           const lastRequestedPacket = this.findPacketForSample(
             entry.packets,
             Math.floor(pcmEndByteOffset / entry.blockAlign),
@@ -969,6 +1094,12 @@ export class RemoteAlacStreamManager {
             totalSent += out.byteLength;
             onChunkDelivered?.(out.byteLength);
             controller.enqueue(out);
+            if (reuseWindow && cached.warmupConsumedThrough !== undefined &&
+                sliceStartInWindow <= cached.warmupConsumedThrough &&
+                sliceEndInWindow >= cached.warmupConsumedThrough) {
+              onWarmupConsumed?.(sliceEndInWindow + 1 - cached.warmupConsumedThrough);
+              cached.warmupConsumedThrough = sliceEndInWindow + 1;
+            }
             if (cursor > end) {
               finishStream(null);
               controller.close();

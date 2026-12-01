@@ -44,6 +44,11 @@ class QueueFakeAudioElement implements AudioElementLike {
   }
 
   emit(type: string): void {
+    if (type === 'ended') {
+      this.ended = true;
+      this.paused = true;
+      this.currentTime = this.duration;
+    }
     for (const listener of this.listeners.get(type) ?? []) {
       listener();
     }
@@ -361,6 +366,7 @@ test('AudioEngine skips failing tracks safely under Auto Next ON, stops when all
   await engine.play(tracks[2].id);
   await flushMicrotasks();
   assert.equal(engine.getPlaybackState().status, 'error');
+  assert.equal(engine.getPlaybackState().intendsToPlay, false);
   assert.equal(fakeAudio.playCalls, callsBefore + 1);
 
   // Repeat ALL when ALL tracks fail MUST terminate boundedly in error state

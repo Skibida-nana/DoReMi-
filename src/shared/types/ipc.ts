@@ -1,4 +1,9 @@
 import type {
+  ExportPlaybackDiagnosticsInput,
+  ExportPlaybackDiagnosticsResult,
+  RuntimeDiagnosticsIdentity,
+} from './diagnostics';
+import type {
   AppRuntimeInfo,
   ClearLibraryResult,
   ImportSummary,
@@ -65,6 +70,8 @@ export interface ProfileMediaActionResult {
 
 export interface LosslessDesktopApi {
   getAppInfo(): Promise<AppRuntimeInfo>;
+  getRuntimeDiagnosticsIdentity?(): Promise<RuntimeDiagnosticsIdentity>;
+  exportPlaybackDiagnosticsJson?(input: ExportPlaybackDiagnosticsInput): Promise<ExportPlaybackDiagnosticsResult>;
   probeOptionalCodecs?(forceRefresh?: boolean): Promise<OptionalCodecStatusReport>;
   getLibrarySnapshot(): Promise<LibrarySnapshot>;
   importFiles(): Promise<ImportSummary>;
