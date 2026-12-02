@@ -6,7 +6,20 @@ export type ThemeMode = 'dark' | 'light';
 
 export type UiQualityPreset = 'high' | 'balanced' | 'power-saver';
 
-export type HomeBackgroundMode = 'dynamic' | 'custom' | 'default';
+export type HomeBackgroundMode = 'dynamic' | 'custom' | 'default' | 'solid' | 'gradient';
+
+export type BrandColorMode = 'system' | 'app-accent' | 'default';
+
+export type BackgroundFitMode = 'cover' | 'contain' | 'center';
+
+export type AppearancePresetId = 'crystal' | 'frosted' | 'ambient' | 'solid' | 'custom';
+
+export interface SystemAppearanceSnapshot {
+  systemTheme: ThemeMode;
+  systemAccentHex: string | null;
+  highContrast: boolean;
+  supported: boolean;
+}
 
 export type FadeDurationSec = 0.5 | 1 | 2 | 3;
 
@@ -72,11 +85,19 @@ export interface EditorialTypographySettings {
 
 export interface PersonalizationPreferences {
   themeMode: ThemeMode;
+  themeFollowSystem?: boolean;
   accentPresetId: string;
   customAccentHex: string | null;
+  brandColorMode?: BrandColorMode;
   homeBackgroundMode: HomeBackgroundMode;
   customBackgroundUrl: string | null;
   customBackgroundHash: string | null;
+  customBackgroundColor?: string | null;
+  backgroundFit?: BackgroundFitMode;
+  appearancePreset?: AppearancePresetId;
+  surfaceOpacity?: number;
+  backgroundBlurPx?: number;
+  backgroundOverlayOpacity?: number;
   dynamicAlbumColors: boolean;
   vinylAnimation: boolean;
   reducedMotion: boolean;

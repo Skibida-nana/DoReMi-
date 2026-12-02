@@ -119,6 +119,10 @@ export interface LosslessDesktopApi {
   removeCustomBackground(): Promise<PersonalizationPreferences>;
   importEditorialFont(): Promise<ProfileMediaActionResult>;
   deleteEditorialFont(fontId: string): Promise<PersonalizationPreferences>;
+  getSystemAppearance?(): Promise<import('./stage5').SystemAppearanceSnapshot>;
+  onSystemAppearanceChanged?(
+    callback: (snapshot: import('./stage5').SystemAppearanceSnapshot) => void,
+  ): () => void;
 
   // Stage 5: Real SQLite Listening Statistics
   recordListeningSession(input: ListeningSessionInput): Promise<{ qualifiedPlay: boolean }>;

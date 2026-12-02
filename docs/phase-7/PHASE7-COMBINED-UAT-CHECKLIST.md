@@ -1,7 +1,8 @@
 # NỐT — Checklist Nghiệm Thu Tích Hợp Phase 7 (Combined Phase 7 UAT)
 
-**Ứng viên kiểm thử**: `phase7-integrated-uat-rc3` (`1.0.0-rc.9`, tên hiển thị **NỐT**, khôi phục nhận diện đĩa than tím cổ điển, SQLite `v10`, `appId: com.losslessplayer.desktop`, `%APPDATA%\Lossless Player`)
-**Thư mục ứng viên**: `release/v1.0.0-rc.9-phase7-integrated-uat-rc3/`
+**Ứng viên kiểm thử**: `phase7-integrated-uat-rc4` (`1.0.0-rc.9`, tên hiển thị **NỐT**, khôi phục nhận diện đĩa than tím cổ điển, Music Discovery Home + Playlist Gallery tách tuyến, SQLite `v10`, `appId: com.losslessplayer.desktop`, `%APPDATA%\Lossless Player`)
+**Thư mục ứng viên**: `release/v1.0.0-rc.9-phase7-integrated-uat-rc4/`
+**Bằng chứng nền RC3**: Quick Product UAT trên `phase7-integrated-uat-rc3` đạt **29/29 PRODUCT_OWNER_PASS** (không cần lặp lại các mục đã đạt trừ khi kiểm tra tích hợp).
 **Trạng thái hiện tại**: `PENDING` (chờ chủ dự án nghiệm thu thực tế trên 2 máy Windows) · **Windows Stable Gate**: `BLOCKED`
 
 > **Lưu ý an toàn trước khi thử nghiệm:**
@@ -57,6 +58,13 @@
 | `UAT-L03` | Editorial Playlist Gallery không có 2 thanh dọc (RC2-11) | A/B | Mở Trang chủ | Quan sát vùng bên phải chữ `YOUR MUSIC / YOUR WORLD` và mũi tên chuyển trang ở cả Dark/Light mode và khi resize | Không có 2 thanh dọc xám; chuyển carousel mượt bằng chuột, bàn phím và nút Chọn nhanh | — | `PENDING` | — |
 | `UAT-L04` | Mini Player trong suốt, Dynamic Palette & Siêu gọn bền bỉ (RC2-01/08/09/10) | A/B | Đang phát nhiều bài có màu bìa khác nhau | Mở NỐT Mini ở Chuẩn và Siêu gọn trên nền Desktop sáng/tối; chuyển sang app khác và để chạy >10 phút | Không có nền đen chữ nhật ngoài góc bo; nền kính mờ trong suốt dễ đọc; màu nút Play/thanh tiến trình đổi theo Now Playing; Siêu gọn không tự biến mất | — | `PENDING` | — |
 | `UAT-L05` | Cải tổ UX toàn ứng dụng (RC2-03/04/05/06/13) | A/B | Thư viện có nhạc, đang dùng hàng ngày | Thử điều hướng Sidebar theo nhóm ý định, nút Quay lại/Tiến tới, Library toolbar thích ứng, Tìm kiếm khám phá nhanh và Connect theo trạng thái | Thao tác mượt, ít nút thừa, hành trình nghe nhạc và kết nối tự nhiên hơn | — | `PENDING` | — |
+| `UAT-M01` | Music Discovery Home & Chọn nhanh (RC4) | A/B | Thư viện có nhạc & lịch sử nghe | Mở Trang chủ, kiểm tra Tiếp tục nghe, Featured Mix, Chọn nhanh (Quick Picks), nhấn phát 1 bài | Hiển thị gợi ý hợp lý, không trùng lặp quá mức, phát đúng bài và giữ nguyên Manual Queue | — | `PENDING` | — |
+| `UAT-M02` | Daily Mix & Mix Detail (RC4) | A/B | Thư viện có nhiều nghệ sĩ/thể loại | Mở thẻ Daily Mix / Rediscover Mix / Artist Mix, nhấn Phát Mix, Trộn bài, hoặc Lưu thành Playlist | Mix Detail hiển thị đúng danh sách, Trộn bài chọn ngẫu nhiên, không tự ghi vào Playlist nếu chưa bấm Lưu | — | `PENDING` | — |
+| `UAT-M03` | Album & Nghệ sĩ gợi ý, Rediscover & Smart Collections (RC4) | A | Có album nhiều phiên bản, bài cũ >14 ngày, bài mới thêm | Bấm Album gợi ý, Nghệ sĩ gợi ý, Nghe lại giai điệu cũ, Mới thêm vào | Mở đúng edition Album Detail / Artist Detail; không gán nhãn nhầm bài chưa nghe thành nghe lại | — | `PENDING` | — |
+| `UAT-M04` | Cold-Start, Thư viện trống & Tắt cá nhân hóa (RC4) | A | Thử profile trống / ít nhạc / tắt `Cá nhân hóa gợi ý từ lịch sử nghe` | Kiểm tra Trang chủ ở 0 bài, ít bài, và sau khi tắt cá nhân hóa rồi bấm Back từ Mix Detail | Hiện nút thêm thư mục/Connect khi trống; nhãn trung thực khi Cold-Start; tắt cá nhân hóa loại bỏ hoàn toàn ảnh hưởng lịch sử | — | `PENDING` | — |
+| `UAT-M05` | Tách tuyến Playlist Gallery & Điều hướng (RC4) | A/B | Có playlist cá nhân | Mở mục `Playlist` trên Sidebar, thử Editorial Playlist Gallery 7 thẻ, tạo/sửa playlist, nhấn Back/Forward | Bảo toàn 100% Editorial Playlist Gallery trên `/playlists`; Back về Trang chủ khôi phục đúng vị trí cuộn | — | `PENDING` | — |
+| `UAT-M06` | Discovery theo nguồn Connect (Local vs Host) & Thu hồi quyền (RC4) | A+B | Đã ghép nối Host A | Chuyển nguồn trên Home sang Host A, phát Quick Pick/Mix từ Host, thử khi Host offline hoặc thu hồi quyền | Gợi ý chỉ lấy từ Host được chọn (không trộn Local), kiểm quyền trước khi phát; Local vẫn dùng bình thường khi Host offline | — | `PENDING` | — |
+| `UAT-M07` | Session Restore & NỐT Mini khi phát Mix (RC4) | A/B | Đang phát Daily Mix | Đóng app rồi mở lại; thử NỐT Mini Chuẩn & Siêu gọn khi đang phát Mix | Khôi phục đúng ngữ cảnh Mix ở trạng thái `Paused`; NỐT Mini đồng bộ đúng palette và điều khiển | — | `PENDING` | — |
 
 ---
 

@@ -1,14 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
-  <rect x="0" y="0" width="1024" height="1024" rx="256" ry="256" fill="#252523" />
-
-  <g fill="none" stroke="none">
-    <!-- Simplified bold O / Vinyl rim -->
-    <circle cx="512" cy="628" r="236" stroke="#EAE4D8" stroke-width="100" />
-    <!-- Center label / spindle dot -->
-    <circle cx="512" cy="628" r="62" fill="#EAE4D8" />
-    <!-- Crisp circumflex ^ -->
-    <path d="M 358 320 L 512 194 L 666 320" stroke="#EAE4D8" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Crisp acute accent ´ -->
-    <path d="M 650 210 L 758 122" stroke="#EAE4D8" stroke-width="72" stroke-linecap="round" fill="none" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="NỐT Tray">
+  <defs>
+    <linearGradient id="trayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B39DFF" />
+      <stop offset="100%" stop-color="#6D4AFF" />
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="#151722" stroke="#A78BFA" stroke-width="16" />
+  <path d="M 52 80 A 86 86 0 1 1 78 200" fill="none" stroke="url(#trayGrad)" stroke-width="20" stroke-linecap="round" />
+  <circle cx="128" cy="128" r="50" fill="url(#trayGrad)" />
+  <circle cx="128" cy="128" r="18" fill="#151722" />
 </svg>

@@ -22,6 +22,7 @@ import { LibraryService } from './services/library-service';
 import { LyricsService } from './services/lyrics-service';
 import { PlaylistService } from './services/playlist-service';
 import { ProfileService } from './services/profile-service';
+import { SystemAppearanceService } from './services/system-appearance-service';
 import { StatisticsService } from './services/statistics-service';
 import { ConnectClientService } from './services/connect/connect-client';
 import { ConnectWorkBarrier } from './services/connect/connect-work-barrier';
@@ -78,6 +79,7 @@ registerPrivilegedAudioScheme();
 let dbConnection: DatabaseConnection | null = null;
 let diagnosticsService: DiagnosticsService | null = null;
 let activeLibraryService: LibraryService | null = null;
+let activeSystemAppearanceService: SystemAppearanceService | null = null;
 let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
 const connectWork = new ConnectWorkBarrier();
@@ -337,12 +339,16 @@ function initializeApplication(): void {
     },
   });
 
+  const systemAppearanceService = new SystemAppearanceService();
+  activeSystemAppearanceService = systemAppearanceService;
+
   registerIpcHandlers({
     libraryService,
     artworkService,
     lyricsService,
     playlistService,
     profileService,
+    systemAppearanceService,
     statisticsService,
     diagnosticsService,
     connectHostService,
@@ -425,6 +431,17 @@ function initializeApplication(): void {
       // Ignore tray creation failure in headless/restricted environments
     }
   }
+  systemAppearanceService.attach(mainWindow, appTray, (snapshot) => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('system:appearance-changed', snapshot);
+    }
+    try {
+      systemAppearanceService.syncRuntimeIcons(profileService.getPreferences());
+    } catch {
+      // Ignore if profile DB is closed
+    }
+  });
+  systemAppearanceService.syncRuntimeIcons(profileService.getPreferences());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') {
       return;
@@ -858,6 +875,8 @@ app.on('window-all-closed', () => {
 });
 
 registerQuitCleanup(app, async () => {
+  activeSystemAppearanceService?.dispose();
+  activeSystemAppearanceService = null;
   miniPlayerManager?.destroyOnQuit();
   miniPlayerManager = null;
   if (appTray) {

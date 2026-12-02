@@ -3,9 +3,11 @@ import {
   AlertCircle,
   Check,
   ImagePlus,
+  Monitor,
   Moon,
   Palette,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -13,7 +15,27 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react';
-import type { HomeBackgroundMode, ThemeMode } from '../../../shared/types/stage5';
+import type {
+  BackgroundFitMode,
+  BrandColorMode,
+  HomeBackgroundMode,
+} from '../../../shared/types/stage5';
+import {
+  APPEARANCE_PRESETS,
+  BACKGROUND_BLUR_MAX_PX,
+  BACKGROUND_BLUR_MIN_PX,
+  BACKGROUND_OVERLAY_MAX,
+  BACKGROUND_OVERLAY_MIN,
+  DEFAULT_BACKGROUND_BLUR_PX,
+  DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+  DEFAULT_SURFACE_OPACITY,
+  SURFACE_OPACITY_MAX,
+  SURFACE_OPACITY_MIN,
+  clampBackgroundBlurPx,
+  clampBackgroundOverlayOpacity,
+  clampSurfaceOpacity,
+} from '../../../shared/utils/appearance-presets';
+import { NotSymbol } from '../assets/brand/NotBrandMark';
 import {
   MAX_EDITORIAL_TEXT_LENGTH,
   RECOMMENDED_EDITORIAL_TEXT_LENGTH,
@@ -212,10 +234,6 @@ export function ProfilePage() {
     }
   };
 
-  const setThemeMode = (mode: ThemeMode) => {
-    uiStore.updatePreferences({ themeMode: mode });
-  };
-
   const setHomeBgMode = (mode: HomeBackgroundMode) => {
     if (mode === 'custom' && !preferences.customBackgroundUrl) {
       handleBgUploadClick();
@@ -390,13 +408,13 @@ export function ProfilePage() {
               <p className="mb-2.5 text-[12.5px] font-medium text-[var(--text-secondary)]">
                 Chế độ màu nền
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <button
                   type="button"
-                  onClick={() => setThemeMode('dark')}
+                  onClick={() => uiStore.updatePreferences({ themeMode: 'dark', themeFollowSystem: false })}
                   data-testid="theme-mode-dark-btn"
                   style={
-                    preferences.themeMode === 'dark'
+                    !preferences.themeFollowSystem && preferences.themeMode === 'dark'
                       ? {
                           borderColor: userAccent.activeHex,
                           backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
@@ -405,10 +423,10 @@ export function ProfilePage() {
                   }
                   className="flex items-center gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-4 py-3.5 text-left transition hover:bg-[var(--surface-hover)]"
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#12141C] text-white shadow-inner">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#12141C] text-white shadow-inner">
                     <Moon className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                       Dark Mode
                     </p>
@@ -420,10 +438,10 @@ export function ProfilePage() {
 
                 <button
                   type="button"
-                  onClick={() => setThemeMode('light')}
+                  onClick={() => uiStore.updatePreferences({ themeMode: 'light', themeFollowSystem: false })}
                   data-testid="theme-mode-light-btn"
                   style={
-                    preferences.themeMode === 'light'
+                    !preferences.themeFollowSystem && preferences.themeMode === 'light'
                       ? {
                           borderColor: userAccent.activeHex,
                           backgroundColor: `rgba(${userAccent.glowRgb}, 0.12)`,
@@ -432,10 +450,10 @@ export function ProfilePage() {
                   }
                   className="flex items-center gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-4 py-3.5 text-left transition hover:bg-[var(--surface-hover)]"
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-black/10 bg-[#FAFBFD] text-[#1A1E2C] shadow-inner">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-black/10 bg-[#FAFBFD] text-[#1A1E2C] shadow-inner">
                     <Sun className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-[14px] font-semibold text-[var(--text-primary)]">
                       Light Mode
                     </p>
@@ -444,6 +462,85 @@ export function ProfilePage() {
                     </p>
                   </div>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => uiStore.updatePreferences({ themeFollowSystem: true })}
+                  data-testid="theme-mode-system-btn"
+                  style={
+                    preferences.themeFollowSystem
+                      ? {
+                          borderColor: userAccent.activeHex,
+                          backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
+                        }
+                      : undefined
+                  }
+                  className="flex items-center gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-4 py-3.5 text-left transition hover:bg-[var(--surface-hover)]"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-primary)]">
+                    <Monitor className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                      Theo hệ thống
+                    </p>
+                    <p className="text-[11.5px] text-[var(--text-muted)]">
+                      Windows ({ui.systemAppearance.systemTheme === 'dark' ? 'Tối' : 'Sáng'})
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Adaptive Brand Color Mode */}
+            <div>
+              <p className="mb-2.5 text-[12.5px] font-medium text-[var(--text-secondary)]">
+                Màu biểu tượng NỐT (Thanh tác vụ & Khay hệ thống)
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {(
+                  [
+                    { id: 'app-accent', label: 'Theo màu ứng dụng' },
+                    {
+                      id: 'system',
+                      label: ui.systemAppearance.systemAccentHex
+                        ? `Theo màu Windows (${ui.systemAppearance.systemAccentHex})`
+                        : 'Theo màu Windows',
+                    },
+                    { id: 'default', label: 'Mặc định NỐT' },
+                  ] as Array<{ id: BrandColorMode; label: string }>
+                ).map((item) => {
+                  const selected = (preferences.brandColorMode ?? 'app-accent') === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`brand-color-mode-${item.id}`}
+                      onClick={() => uiStore.updatePreferences({ brandColorMode: item.id })}
+                      style={
+                        selected
+                          ? {
+                              borderColor: userAccent.activeHex,
+                              backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
+                            }
+                          : undefined
+                      }
+                      className="inline-flex items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                    >
+                      <NotSymbol
+                        size={16}
+                        accentHex={
+                          item.id === 'default'
+                            ? '#8B5CF6'
+                            : item.id === 'system'
+                              ? (ui.systemAppearance.systemAccentHex ?? '#8B5CF6')
+                              : userAccent.activeHex
+                        }
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -579,23 +676,33 @@ export function ProfilePage() {
           </h2>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {(
             [
               {
                 id: 'dynamic',
                 title: 'Động theo màu bìa',
-                desc: 'Nền chuyển sắc mềm theo playlist đang chọn.',
+                desc: 'Chuyển sắc mềm theo bài hát đang phát.',
               },
               {
                 id: 'custom',
                 title: 'Ảnh nền tùy chỉnh',
-                desc: 'Dùng ảnh cục bộ kèm lớp phủ giữ độ tương phản.',
+                desc: 'Dùng ảnh cá nhân từ máy tính.',
+              },
+              {
+                id: 'gradient',
+                title: 'Chuyển sắc',
+                desc: 'Dải màu dịu theo màu nhấn hiện tại.',
+              },
+              {
+                id: 'solid',
+                title: 'Màu đơn sắc',
+                desc: 'Nền một màu sạch sẽ, tối giản.',
               },
               {
                 id: 'default',
                 title: 'Nền chuẩn Theme',
-                desc: 'Tối giản, sạch sẽ theo Dark/Light Mode.',
+                desc: 'Nền mặc định theo Dark/Light Mode.',
               },
             ] as Array<{ id: HomeBackgroundMode; title: string; desc: string }>
           ).map((mode) => {
@@ -614,12 +721,12 @@ export function ProfilePage() {
                       }
                     : undefined
                 }
-                className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-4 text-left transition hover:bg-[var(--surface-hover)]"
+                className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-3.5 text-left transition hover:bg-[var(--surface-hover)]"
               >
-                <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                   {mode.title}
                 </p>
-                <p className="mt-1 text-[12px] text-[var(--text-muted)]">{mode.desc}</p>
+                <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">{mode.desc}</p>
               </button>
             );
           })}
@@ -644,9 +751,232 @@ export function ProfilePage() {
               className="lp-btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Khôi phục nền mặc định
+              Xóa ảnh nền
             </button>
           )}
+
+          {preferences.homeBackgroundMode === 'custom' && preferences.customBackgroundUrl && (
+            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-1">
+              {(
+                [
+                  { id: 'cover', label: 'Lấp đầy' },
+                  { id: 'contain', label: 'Vừa khung' },
+                  { id: 'center', label: 'Căn giữa' },
+                ] as Array<{ id: BackgroundFitMode; label: string }>
+              ).map((fit) => {
+                const activeFit = (preferences.backgroundFit ?? 'cover') === fit.id;
+                return (
+                  <button
+                    key={fit.id}
+                    type="button"
+                    data-testid={`bg-fit-${fit.id}`}
+                    onClick={() => uiStore.updatePreferences({ backgroundFit: fit.id })}
+                    style={
+                      activeFit
+                        ? {
+                            backgroundColor: userAccent.activeHex,
+                            color: userAccent.onAccentText,
+                          }
+                        : undefined
+                    }
+                    className={`rounded-full px-3 py-1 text-[12px] font-medium transition ${
+                      activeFit ? '' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {fit.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {preferences.homeBackgroundMode === 'solid' && (
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)]">
+              <input
+                type="color"
+                data-testid="solid-bg-color-input"
+                value={preferences.customBackgroundColor ?? '#0E1016'}
+                onChange={(e) =>
+                  uiStore.updatePreferences(
+                    { customBackgroundColor: e.target.value.toUpperCase() },
+                    { debounceIpc: true },
+                  )
+                }
+                className="h-4 w-4 cursor-pointer rounded-full border-0 bg-transparent p-0"
+              />
+              <span>Màu nền: {preferences.customBackgroundColor ?? '#0E1016'}</span>
+            </label>
+          )}
+        </div>
+
+        {/* Glass UI & Interface Transparency Controls */}
+        <div
+          data-testid="glass-personalization-controls"
+          className="mt-6 border-t border-[var(--border-subtle)] pt-5"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4" style={{ color: userAccent.activeHex }} />
+              <div>
+                <h3 className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                  Hiệu ứng kính mờ & Độ trong suốt (Glass UI)
+                </h3>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  Điều chỉnh độ trong suốt thẻ Home/Thư viện, độ mờ nền và lớp phủ bảo vệ chữ. Thay đổi áp dụng ngay lập tức.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="reset-appearance-effects-btn"
+              onClick={() => uiStore.resetAppearanceEffects()}
+              className="lp-btn-ghost inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Khôi phục hiệu ứng mặc định
+            </button>
+          </div>
+
+          {/* Appearance Presets */}
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            {APPEARANCE_PRESETS.map((preset) => {
+              const active = preferences.appearancePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`appearance-preset-${preset.id}`}
+                  onClick={() => uiStore.applyAppearancePreset(preset.id)}
+                  title={preset.description}
+                  style={
+                    active
+                      ? {
+                          borderColor: userAccent.activeHex,
+                          backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                        }
+                      : undefined
+                  }
+                  className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-3.5 py-2 text-left transition hover:bg-[var(--surface-hover)]"
+                >
+                  <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    {preset.label}
+                  </p>
+                </button>
+              );
+            })}
+            {preferences.appearancePreset === 'custom' && (
+              <span
+                data-testid="appearance-preset-custom-badge"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-muted)]"
+              >
+                Tùy chỉnh
+              </span>
+            )}
+          </div>
+
+          {/* 3 Independent Sliders */}
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+              <div className="mb-2 flex items-center justify-between text-[12.5px]">
+                <span className="font-medium text-[var(--text-primary)]">Độ đục bề mặt</span>
+                <span className="font-mono-tabular text-[var(--text-secondary)]">
+                  {Math.round(
+                    clampSurfaceOpacity(preferences.surfaceOpacity, DEFAULT_SURFACE_OPACITY) * 100,
+                  )}
+                  %
+                </span>
+              </div>
+              <input
+                type="range"
+                data-testid="surface-opacity-slider"
+                min={Math.round(SURFACE_OPACITY_MIN * 100)}
+                max={Math.round(SURFACE_OPACITY_MAX * 100)}
+                step={1}
+                value={Math.round(
+                  clampSurfaceOpacity(preferences.surfaceOpacity, DEFAULT_SURFACE_OPACITY) * 100,
+                )}
+                onChange={(e) =>
+                  uiStore.updatePreferences(
+                    { surfaceOpacity: Number(e.target.value) / 100 },
+                    { debounceIpc: true },
+                  )
+                }
+                className="lp-slider w-full"
+              />
+              <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                Thấp hơn = thẻ Home & Thư viện trong suốt hơn
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+              <div className="mb-2 flex items-center justify-between text-[12.5px]">
+                <span className="font-medium text-[var(--text-primary)]">Độ mờ nền (Blur)</span>
+                <span className="font-mono-tabular text-[var(--text-secondary)]">
+                  {clampBackgroundBlurPx(preferences.backgroundBlurPx, DEFAULT_BACKGROUND_BLUR_PX)} px
+                </span>
+              </div>
+              <input
+                type="range"
+                data-testid="background-blur-slider"
+                min={BACKGROUND_BLUR_MIN_PX}
+                max={BACKGROUND_BLUR_MAX_PX}
+                step={1}
+                value={clampBackgroundBlurPx(
+                  preferences.backgroundBlurPx,
+                  DEFAULT_BACKGROUND_BLUR_PX,
+                )}
+                onChange={(e) =>
+                  uiStore.updatePreferences(
+                    { backgroundBlurPx: Number(e.target.value) },
+                    { debounceIpc: true },
+                  )
+                }
+                className="lp-slider w-full"
+              />
+              <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                0 px = ảnh nền rõ nét hoàn toàn; chữ vẫn sắc nét
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4">
+              <div className="mb-2 flex items-center justify-between text-[12.5px]">
+                <span className="font-medium text-[var(--text-primary)]">Độ phủ nền (Overlay)</span>
+                <span className="font-mono-tabular text-[var(--text-secondary)]">
+                  {Math.round(
+                    clampBackgroundOverlayOpacity(
+                      preferences.backgroundOverlayOpacity,
+                      DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+                    ) * 100,
+                  )}
+                  %
+                </span>
+              </div>
+              <input
+                type="range"
+                data-testid="background-overlay-slider"
+                min={Math.round(BACKGROUND_OVERLAY_MIN * 100)}
+                max={Math.round(BACKGROUND_OVERLAY_MAX * 100)}
+                step={1}
+                value={Math.round(
+                  clampBackgroundOverlayOpacity(
+                    preferences.backgroundOverlayOpacity,
+                    DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+                  ) * 100,
+                )}
+                onChange={(e) =>
+                  uiStore.updatePreferences(
+                    { backgroundOverlayOpacity: Number(e.target.value) / 100 },
+                    { debounceIpc: true },
+                  )
+                }
+                className="lp-slider w-full"
+              />
+              <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                Giảm để nền rực rõ hơn; tăng để dễ đọc chữ
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 

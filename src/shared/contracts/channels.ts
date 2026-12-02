@@ -30,6 +30,8 @@ export const IPC_CHANNELS = {
   PREFERENCES_REMOVE_BACKGROUND: 'preferences:remove-background',
   PREFERENCES_IMPORT_EDITORIAL_FONT: 'preferences:import-editorial-font',
   PREFERENCES_DELETE_EDITORIAL_FONT: 'preferences:delete-editorial-font',
+  SYSTEM_GET_APPEARANCE: 'system:get-appearance',
+  SYSTEM_APPEARANCE_CHANGED: 'system:appearance-changed',
   STATISTICS_RECORD_SESSION: 'statistics:record-session',
   STATISTICS_GET_DASHBOARD: 'statistics:get-dashboard',
   // Stage 6: Folder Watcher, Collections Sync, Backup/Restore, Relink & Windows Explorer Integration

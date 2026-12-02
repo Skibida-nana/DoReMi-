@@ -220,15 +220,18 @@ export function SettingsPage() {
                   <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
                     Chế độ nền (Theme)
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {(['dark', 'light'] as const).map((mode) => {
-                      const selected = ui.preferences.themeMode === mode;
+                      const selected =
+                        !ui.preferences.themeFollowSystem && ui.preferences.themeMode === mode;
                       return (
                         <button
                           key={mode}
                           type="button"
                           data-testid={`settings-theme-${mode}`}
-                          onClick={() => uiStore.updatePreferences({ themeMode: mode })}
+                          onClick={() =>
+                            uiStore.updatePreferences({ themeMode: mode, themeFollowSystem: false })
+                          }
                           style={
                             selected
                               ? {
@@ -248,6 +251,27 @@ export function SettingsPage() {
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      data-testid="settings-theme-system"
+                      onClick={() => uiStore.updatePreferences({ themeFollowSystem: true })}
+                      style={
+                        ui.preferences.themeFollowSystem
+                          ? {
+                              backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
+                              borderColor: userAccent.activeHex,
+                              color: userAccent.activeHex,
+                            }
+                          : undefined
+                      }
+                      className={`rounded-xl border px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                        ui.preferences.themeFollowSystem
+                          ? ''
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      Theo hệ thống
+                    </button>
                   </div>
                 </div>
 

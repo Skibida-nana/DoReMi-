@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { albumGrouping } from '../../../shared/utils/library-album-identity';
-import type { LibrarySourceId } from '../../../shared/contracts/library-source';
+import {
+  hostLibraryStatus,
+  type LibrarySourceId,
+} from '../../../shared/contracts/library-source';
 import { LibraryBrowseMemory } from './library-browse-memory';
 import type {
   AudioEqPreset,
@@ -98,6 +101,25 @@ import {
   DEFAULT_PLAYBACK_CONTROLS,
   normalizePlaybackControls,
 } from '../../../shared/utils/playback-controls';
+import {
+  APPEARANCE_PRESETS,
+  DEFAULT_BACKGROUND_BLUR_PX,
+  DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+  DEFAULT_BRAND_ACCENT_HEX,
+  DEFAULT_SURFACE_OPACITY,
+  clampBackgroundBlurPx,
+  clampBackgroundOverlayOpacity,
+  clampSurfaceOpacity,
+  ensureAccessibleBrandColor,
+  normalizeBackgroundFit,
+  normalizeBrandColorMode,
+  resolveAppearancePresetMatch,
+} from '../../../shared/utils/appearance-presets';
+import type {
+  AppearancePresetId,
+  SystemAppearanceSnapshot,
+  ThemeMode,
+} from '../../../shared/types/stage5';
 import { sortAlbumTracksCanonical } from '../../../shared/utils/album-sort';
 import {
   smartShuffleItems,
@@ -106,12 +128,17 @@ import {
 import {
   buildArtistMix,
   buildGenreMix,
+  buildHomeDiscoverySnapshot,
   buildListeningSignalMap,
   buildSmartCollection,
+  formatLocalDateKey,
   rankDiscoveryCandidates,
   type DiscoveryTrackCandidate,
+  type GeneratedMix,
+  type HomeDiscoverySnapshot,
   type SmartCollectionKind,
 } from '../../../shared/utils/discovery-engine';
+import type { RemoteTrackDto } from '../../../shared/types/connect';
 import type { AutoContinueRequest, AutoContinueResolution } from '../player/audio-engine';
 import { resolveNextNowPlayingModePatch } from '../utils/animation-policy';
 import {
@@ -273,11 +300,19 @@ const DEFAULT_PROFILE: LocalUserProfile = {
 
 const DEFAULT_PREFERENCES: PersonalizationPreferences = {
   themeMode: 'dark',
+  themeFollowSystem: false,
   accentPresetId: 'violet',
   customAccentHex: null,
+  brandColorMode: 'app-accent',
   homeBackgroundMode: 'dynamic',
   customBackgroundUrl: null,
   customBackgroundHash: null,
+  customBackgroundColor: null,
+  backgroundFit: 'cover',
+  appearancePreset: 'frosted',
+  surfaceOpacity: DEFAULT_SURFACE_OPACITY,
+  backgroundBlurPx: DEFAULT_BACKGROUND_BLUR_PX,
+  backgroundOverlayOpacity: DEFAULT_BACKGROUND_OVERLAY_OPACITY,
   dynamicAlbumColors: true,
   vinylAnimation: true,
   reducedMotion: false,
@@ -329,10 +364,16 @@ function loadInitialPreferences(): PersonalizationPreferences {
     return fallback;
   };
 
+  const surfaceOpacity = clampSurfaceOpacity(stored.surfaceOpacity);
+  const backgroundBlurPx = clampBackgroundBlurPx(stored.backgroundBlurPx);
+  const backgroundOverlayOpacity = clampBackgroundOverlayOpacity(stored.backgroundOverlayOpacity);
+
   return {
     ...DEFAULT_PREFERENCES,
     ...stored,
     themeMode: stored.themeMode === 'light' ? 'light' : 'dark',
+    themeFollowSystem: coercePrefBool(stored.themeFollowSystem, false),
+    brandColorMode: normalizeBrandColorMode(stored.brandColorMode),
     dynamicAlbumColors: coercePrefBool(stored.dynamicAlbumColors, DEFAULT_PREFERENCES.dynamicAlbumColors),
     vinylAnimation: coercePrefBool(stored.vinylAnimation, DEFAULT_PREFERENCES.vinylAnimation),
     reducedMotion: coercePrefBool(stored.reducedMotion, DEFAULT_PREFERENCES.reducedMotion),
@@ -342,11 +383,23 @@ function loadInitialPreferences(): PersonalizationPreferences {
     ),
     backgroundEffects: coercePrefBool(stored.backgroundEffects, DEFAULT_PREFERENCES.backgroundEffects),
     customAccentHex: normalizeHexColor(stored.customAccentHex),
+    customBackgroundColor: normalizeHexColor(stored.customBackgroundColor),
+    backgroundFit: normalizeBackgroundFit(stored.backgroundFit),
+    surfaceOpacity,
+    backgroundBlurPx,
+    backgroundOverlayOpacity,
+    appearancePreset: resolveAppearancePresetMatch(
+      surfaceOpacity,
+      backgroundBlurPx,
+      backgroundOverlayOpacity,
+    ),
     homeBackgroundMode:
       stored.homeBackgroundMode === 'custom' && stored.customBackgroundUrl
         ? 'custom'
-        : stored.homeBackgroundMode === 'default'
-          ? 'default'
+        : stored.homeBackgroundMode === 'default' ||
+            stored.homeBackgroundMode === 'solid' ||
+            stored.homeBackgroundMode === 'gradient'
+          ? stored.homeBackgroundMode
           : 'dynamic',
     uiQualityPreset:
       stored.uiQualityPreset === 'high' ||
@@ -428,6 +481,8 @@ function hashStringToIndex(input: string, modulo: number): number {
 
 export type AppRoute =
   | 'home'
+  | 'playlists'
+  | 'mix-detail'
   | 'library'
   | 'album-detail'
   | 'playlist-detail'
@@ -470,7 +525,9 @@ export interface UiStoreState {
   selectedAlbumCoverflowIndex: number;
   selectedAlbumId: string;
   selectedPlaylistId: string | null;
+  selectedMixId: string | null;
   selectedArtistName: string;
+  homeDiscoveryRefreshTick: number;
   libraryTab: 'songs' | 'albums' | 'artists' | 'folders' | 'playlists' | 'favorites';
   librarySourceId: LibrarySourceId;
   searchQuery: string;
@@ -479,6 +536,7 @@ export interface UiStoreState {
   // Stage 5: Unified Local Profile & Personalization Preferences
   profile: LocalUserProfile;
   preferences: PersonalizationPreferences;
+  systemAppearance: SystemAppearanceSnapshot;
 
   // Prototype playback state (real Electron AudioEngine used for local SQLite tracks)
   activeSource: 'sample' | 'local';
@@ -539,6 +597,9 @@ class UiStore {
   private cachedFavoriteIdSet: Set<string> = new Set();
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private audioLabIpcTimer: ReturnType<typeof setTimeout> | null = null;
+  private prefsIpcTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingPrefsIpcPartial: Partial<PersonalizationPreferences> = {};
+  private systemAppearanceUnsub: (() => void) | null = null;
   private hydratedFromElectron = false;
 
   constructor() {
@@ -560,7 +621,9 @@ class UiStore {
       selectedAlbumCoverflowIndex: 0,
       selectedAlbumId: '',
       selectedPlaylistId: null,
+      selectedMixId: null,
       selectedArtistName: '',
+      homeDiscoveryRefreshTick: 0,
       libraryTab: 'songs',
       librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'local'),
       searchQuery: '',
@@ -568,6 +631,12 @@ class UiStore {
 
       profile: initialProfile,
       preferences: initialPrefs,
+      systemAppearance: {
+        systemTheme: 'dark',
+        systemAccentHex: null,
+        highContrast: false,
+        supported: false,
+      },
 
       activeSource: 'local',
       activeSampleTrackId: '',
@@ -747,13 +816,24 @@ class UiStore {
         });
       }
 
-      const [profile, preferences, playlistSnap] = await Promise.all([
+      const [profile, preferences, playlistSnap, sysAppearance] = await Promise.all([
         window.losslessApi.getProfile(),
         window.losslessApi.getPreferences(),
         window.losslessApi.getPlaylistSnapshot
           ? window.losslessApi.getPlaylistSnapshot()
           : Promise.resolve(null),
+        window.losslessApi.getSystemAppearance
+          ? window.losslessApi.getSystemAppearance().catch(() => null)
+          : Promise.resolve(null),
       ]);
+      if (sysAppearance) {
+        this.setState({ systemAppearance: sysAppearance });
+      }
+      if (!this.systemAppearanceUnsub && window.losslessApi.onSystemAppearanceChanged) {
+        this.systemAppearanceUnsub = window.losslessApi.onSystemAppearanceChanged((snap) => {
+          this.setState({ systemAppearance: snap });
+        });
+      }
       const normalizedPreferences: PersonalizationPreferences = {
         ...preferences,
         replayGain: normalizeReplayGainSettings(preferences.replayGain),
@@ -915,28 +995,38 @@ class UiStore {
   // ---------------------------------------------------------------------------
 
   private detailReturns: Array<Pick<UiStoreState,
-    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'selectedMixId' | 'libraryTab' | 'librarySourceId'
   >> = [];
   private routeBackStack: Array<Pick<UiStoreState,
-    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'selectedMixId' | 'libraryTab' | 'librarySourceId'
   >> = [];
   private routeForwardStack: Array<Pick<UiStoreState,
-    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'selectedMixId' | 'libraryTab' | 'librarySourceId'
   >> = [];
+  private routeScrollTop = new Map<string, number>();
 
   private captureNavSnapshot(): Pick<UiStoreState,
-    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'selectedMixId' | 'libraryTab' | 'librarySourceId'
   > {
-    const { route, previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, libraryTab, librarySourceId } = this.state;
+    const { route, previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, selectedMixId, libraryTab, librarySourceId } = this.state;
     return {
       route: route === 'now-playing' ? previousRoute : route,
       previousRoute,
       selectedAlbumId,
       selectedArtistName,
       selectedPlaylistId,
+      selectedMixId,
       libraryTab,
       librarySourceId,
     };
+  }
+
+  getRouteScrollTop(routeKey: string): number {
+    return this.routeScrollTop.get(routeKey) ?? 0;
+  }
+
+  setRouteScrollTop(routeKey: string, top: number): void {
+    this.routeScrollTop.set(routeKey, Math.max(0, Math.round(top)));
   }
 
   private pushForwardSnapshot(): void {
@@ -1311,13 +1401,77 @@ class UiStore {
     this.showToast('Đã xóa ảnh đại diện');
   }
 
-  updatePreferences(partial: Partial<PersonalizationPreferences>): void {
+  getEffectiveThemeMode(): ThemeMode {
+    if (this.state.preferences.themeFollowSystem) {
+      return this.state.systemAppearance.systemTheme;
+    }
+    return this.state.preferences.themeMode;
+  }
+
+  getEffectiveBrandAccentHex(): string {
+    const mode = normalizeBrandColorMode(this.state.preferences.brandColorMode);
+    const theme = this.getEffectiveThemeMode();
+    if (mode === 'default') {
+      return DEFAULT_BRAND_ACCENT_HEX;
+    }
+    if (mode === 'system' && this.state.systemAppearance.systemAccentHex) {
+      return ensureAccessibleBrandColor(this.state.systemAppearance.systemAccentHex, theme);
+    }
+    const accent = resolveUserAccentPalette({
+      ...this.state.preferences,
+      themeMode: theme,
+    });
+    return ensureAccessibleBrandColor(accent.activeHex, theme);
+  }
+
+  applyAppearancePreset(presetId: Exclude<AppearancePresetId, 'custom'>): void {
+    const preset = APPEARANCE_PRESETS.find((item) => item.id === presetId);
+    if (!preset) return;
+    this.updatePreferences({
+      appearancePreset: preset.id,
+      surfaceOpacity: preset.surfaceOpacity,
+      backgroundBlurPx: preset.backgroundBlurPx,
+      backgroundOverlayOpacity: preset.backgroundOverlayOpacity,
+    });
+  }
+
+  resetAppearanceEffects(): void {
+    this.applyAppearancePreset('frosted');
+    this.showToast('Đã khôi phục hiệu ứng giao diện mặc định');
+  }
+
+  updatePreferences(partial: Partial<PersonalizationPreferences>, options?: { debounceIpc?: boolean }): void {
     const current = this.state.preferences;
     const nextFonts = partial.editorialFonts ?? current.editorialFonts;
     const validFontIds = new Set(nextFonts.map((f) => f.id));
+    const surfaceOpacity = clampSurfaceOpacity(
+      partial.surfaceOpacity !== undefined ? partial.surfaceOpacity : current.surfaceOpacity,
+    );
+    const backgroundBlurPx = clampBackgroundBlurPx(
+      partial.backgroundBlurPx !== undefined ? partial.backgroundBlurPx : current.backgroundBlurPx,
+    );
+    const backgroundOverlayOpacity = clampBackgroundOverlayOpacity(
+      partial.backgroundOverlayOpacity !== undefined
+        ? partial.backgroundOverlayOpacity
+        : current.backgroundOverlayOpacity,
+    );
+    const resolvedPreset =
+      partial.appearancePreset ??
+      resolveAppearancePresetMatch(surfaceOpacity, backgroundBlurPx, backgroundOverlayOpacity);
+
     const merged: PersonalizationPreferences = {
       ...current,
       ...partial,
+      surfaceOpacity,
+      backgroundBlurPx,
+      backgroundOverlayOpacity,
+      appearancePreset: resolvedPreset,
+      brandColorMode: normalizeBrandColorMode(
+        partial.brandColorMode !== undefined ? partial.brandColorMode : current.brandColorMode,
+      ),
+      backgroundFit: normalizeBackgroundFit(
+        partial.backgroundFit !== undefined ? partial.backgroundFit : current.backgroundFit,
+      ),
       transition: {
         ...current.transition,
         ...(partial.transition ?? {}),
@@ -1349,6 +1503,9 @@ class UiStore {
     if (partial.customAccentHex !== undefined) {
       merged.customAccentHex = normalizeHexColor(partial.customAccentHex);
     }
+    if (partial.customBackgroundColor !== undefined) {
+      merged.customBackgroundColor = normalizeHexColor(partial.customBackgroundColor);
+    }
 
     safeWriteJson(PREFERENCES_STORAGE_KEY, merged);
     playerActions.setTransitionConfig(merged.transition);
@@ -1372,30 +1529,54 @@ class UiStore {
     if (typeof window !== 'undefined' && window.losslessApi) {
       const ipcPartial: Partial<PersonalizationPreferences> = { ...partial };
       delete ipcPartial.editorialFonts;
-      void window.losslessApi
-        .updatePreferences(ipcPartial)
-        .then((persisted) => {
-          const normalizedPersisted: PersonalizationPreferences = {
-            ...persisted,
-            replayGain: normalizeReplayGainSettings(persisted.replayGain),
-            audioLab: normalizeAudioLabSettings(persisted.audioLab),
-            // Keep latest synchronous queue controls so rapid clicks never revert from stale IPC
-            playbackControls: this.state.preferences.playbackControls,
-          };
-          playerActions.setTransitionConfig(normalizedPersisted.transition);
-          playerActions.setAudioLabSettings(normalizedPersisted.audioLab!);
-          playerActions.setReplayGainSettings(normalizedPersisted.replayGain!);
-          this.setState({
-            preferences: normalizedPersisted,
-            appearance: {
-              dynamicAlbumColors: normalizedPersisted.dynamicAlbumColors,
-              vinylAnimation: normalizedPersisted.vinylAnimation,
-              reducedMotion: normalizedPersisted.reducedMotion,
-              backgroundEffects: normalizedPersisted.backgroundEffects,
-            },
-          });
-        })
-        .catch(() => {});
+
+      const flushIpc = (payload: Partial<PersonalizationPreferences>) => {
+        void window.losslessApi
+          ?.updatePreferences(payload)
+          .then((persisted) => {
+            const normalizedPersisted: PersonalizationPreferences = {
+              ...persisted,
+              replayGain: normalizeReplayGainSettings(persisted.replayGain),
+              audioLab: normalizeAudioLabSettings(persisted.audioLab),
+              // Keep latest synchronous queue controls so rapid clicks never revert from stale IPC
+              playbackControls: this.state.preferences.playbackControls,
+            };
+            playerActions.setTransitionConfig(normalizedPersisted.transition);
+            playerActions.setAudioLabSettings(normalizedPersisted.audioLab!);
+            playerActions.setReplayGainSettings(normalizedPersisted.replayGain!);
+            this.setState({
+              preferences: normalizedPersisted,
+              appearance: {
+                dynamicAlbumColors: normalizedPersisted.dynamicAlbumColors,
+                vinylAnimation: normalizedPersisted.vinylAnimation,
+                reducedMotion: normalizedPersisted.reducedMotion,
+                backgroundEffects: normalizedPersisted.backgroundEffects,
+              },
+            });
+          })
+          .catch(() => {});
+      };
+
+      if (options?.debounceIpc) {
+        this.pendingPrefsIpcPartial = { ...this.pendingPrefsIpcPartial, ...ipcPartial };
+        if (this.prefsIpcTimer) {
+          clearTimeout(this.prefsIpcTimer);
+        }
+        this.prefsIpcTimer = setTimeout(() => {
+          this.prefsIpcTimer = null;
+          const queued = this.pendingPrefsIpcPartial;
+          this.pendingPrefsIpcPartial = {};
+          flushIpc(queued);
+        }, 120);
+      } else {
+        if (this.prefsIpcTimer) {
+          clearTimeout(this.prefsIpcTimer);
+          this.prefsIpcTimer = null;
+        }
+        const mergedPending = { ...this.pendingPrefsIpcPartial, ...ipcPartial };
+        this.pendingPrefsIpcPartial = {};
+        flushIpc(mergedPending);
+      }
     }
   }
 
@@ -2828,6 +3009,7 @@ class UiStore {
       title: t.title,
       artist: t.artist,
       album: t.albumTitle,
+      albumKey: t.albumId,
       albumArtist: t.albumArtist ?? null,
       genre: t.genre ?? null,
       year: t.year ?? null,
@@ -2849,7 +3031,354 @@ class UiStore {
   }
 
   async setHistoryPersonalizationEnabled(enabled: boolean): Promise<void> {
+    if (!enabled) {
+      this.homeDiscoveryCache = null;
+      for (const [id, mix] of this.generatedMixRegistry.entries()) {
+        if (mix.isPersonalized) {
+          this.generatedMixRegistry.delete(id);
+        }
+      }
+    }
     await this.updatePreferences({ historyPersonalizationEnabled: Boolean(enabled) });
+  }
+
+  private homeDiscoveryCache: {
+    key: string;
+    localTracksRef: readonly PrototypeTrack[] | null;
+    snapshot: HomeDiscoverySnapshot;
+  } | null = null;
+  private generatedMixRegistry = new Map<string, GeneratedMix>();
+
+  openPlaylistsGallery(): void {
+    this.navigate('playlists');
+  }
+
+  openMixDetail(mix: GeneratedMix): void {
+    this.generatedMixRegistry.set(mix.id, mix);
+    if (this.state.route !== 'mix-detail' || this.state.selectedMixId !== mix.id) {
+      this.rememberDetailReturn();
+    }
+    this.setState({
+      route: 'mix-detail',
+      previousRoute:
+        this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route,
+      selectedMixId: mix.id,
+    });
+  }
+
+  getSelectedMix(): GeneratedMix | null {
+    if (!this.state.selectedMixId) return null;
+    const mix = this.generatedMixRegistry.get(this.state.selectedMixId) ?? null;
+    if (mix && mix.isPersonalized && !this.isHistoryPersonalizationEnabled()) {
+      this.generatedMixRegistry.delete(mix.id);
+      return null;
+    }
+    return mix;
+  }
+
+  refreshHomeDiscovery(): void {
+    this.homeDiscoveryCache = null;
+    this.setState({ homeDiscoveryRefreshTick: this.state.homeDiscoveryRefreshTick + 1 });
+  }
+
+  private remoteTracksToDiscoveryCandidates(
+    source: `connect:${string}`,
+    remoteTracks: readonly RemoteTrackDto[],
+  ): DiscoveryTrackCandidate[] {
+    const hostId = source.slice('connect:'.length);
+    return remoteTracks.map((t) => ({
+      id: `remote::${hostId}::${t.trackId}`,
+      source,
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      albumKey: t.albumKey ?? null,
+      albumArtist: t.albumArtist,
+      genre: t.genre,
+      year: t.year,
+      codec: t.codec,
+      bitDepth: t.bitDepth,
+      sampleRateHz: t.sampleRateHz,
+      folderPath: null,
+      addedAtMs: null,
+      hasArtwork: t.hasArtwork,
+      available: true,
+    }));
+  }
+
+  getHomeDiscoverySnapshot(
+    source: LibrarySourceId = this.state.librarySourceId,
+    remoteTracks?: readonly RemoteTrackDto[],
+    remoteRevision?: string,
+  ): HomeDiscoverySnapshot {
+    const dateKey = formatLocalDateKey();
+    const personalizationEnabled =
+      source === 'local' ? this.isHistoryPersonalizationEnabled() : false;
+
+    let candidates: DiscoveryTrackCandidate[];
+    let cacheKey: string;
+    let localTracksRef: readonly PrototypeTrack[] | null = null;
+    if (source === 'local') {
+      const localTracks = this.getUnifiedTracks();
+      localTracksRef = localTracks;
+      const favSignature = this.state.favoriteIds.join(',');
+      const overrideCount = Object.keys(this.state.metadataOverridesByTrackId).length;
+      const coverCount = Object.keys(this.state.customCoversByTrackId).length;
+      const recentSig = this.state.recentlyPlayedIds.slice(0, 8).join(',');
+      let availCount = 0;
+      for (const t of localTracks) {
+        if (t.status === 'available') availCount += 1;
+      }
+      cacheKey = [
+        'local',
+        dateKey,
+        personalizationEnabled ? 'p1' : 'p0',
+        localTracks.length,
+        availCount,
+        favSignature,
+        this.state.statsVersion,
+        overrideCount,
+        coverCount,
+        recentSig,
+        this.state.homeDiscoveryRefreshTick,
+      ].join('|');
+      if (
+        this.homeDiscoveryCache?.key === cacheKey &&
+        this.homeDiscoveryCache.localTracksRef === localTracksRef
+      ) {
+        return this.homeDiscoveryCache.snapshot;
+      }
+      candidates = this.toDiscoveryCandidates(localTracks);
+    } else {
+      const items = remoteTracks ?? [];
+      cacheKey = [
+        source,
+        dateKey,
+        'p0',
+        remoteRevision ?? '',
+        items.length,
+        items.map((t) => `${t.trackId}:${t.sourceRevision ?? ''}`).join(','),
+        this.state.homeDiscoveryRefreshTick,
+      ].join('|');
+      if (this.homeDiscoveryCache?.key === cacheKey) {
+        return this.homeDiscoveryCache.snapshot;
+      }
+      candidates = this.remoteTracksToDiscoveryCandidates(source, items);
+    }
+
+    const signals = source === 'local' ? this.getDiscoverySignals() : new Map();
+    const snapshot = buildHomeDiscoverySnapshot(candidates, signals, {
+      source,
+      personalizationEnabled,
+      dateKey,
+      recentTrackIds: source === 'local' ? this.state.recentlyPlayedIds.slice(0, 8) : [],
+    });
+
+    for (const mix of snapshot.mixes) {
+      this.generatedMixRegistry.set(mix.id, mix);
+    }
+    this.homeDiscoveryCache = { key: cacheKey, localTracksRef, snapshot };
+    return snapshot;
+  }
+
+  async playQuickPick(
+    trackId: string,
+    source: LibrarySourceId = 'local',
+    remoteTracks?: readonly RemoteTrackDto[],
+  ): Promise<boolean> {
+    if (source === 'local') {
+      const localRecord = libraryStore.getSnapshot().tracks.find((r) => r.id === trackId);
+      const track = this.getUnifiedTracks().find((t) => t.id === trackId && t.source === 'local');
+      if (!track || track.status !== 'available') {
+        this.showToast('Bài hát này hiện không khả dụng để phát.');
+        return false;
+      }
+      const context: PlaybackContextDescriptor = {
+        contextId: `quick-pick-${trackId}-${Date.now().toString(36)}`,
+        label: 'Gợi ý nhanh · Trang chủ',
+        kind: 'library',
+        trackIds: [trackId],
+        libraryScope: { source: 'local', closed: false },
+      };
+      if (localRecord) {
+        await this.playLocalElectronTrack(localRecord, context);
+      } else {
+        await playerActions.playFromContext(context, trackId);
+      }
+      return true;
+    }
+
+    const hostId = source.slice('connect:'.length);
+    if (hostLibraryStatus(connectStore.getSnapshot().clientSnapshot, hostId) !== 'ready') {
+      this.showToast('Nguồn từ xa hiện không khả dụng hoặc đã mất quyền truy cập.');
+      return false;
+    }
+    const items = remoteTracks ?? [];
+    const targetDto = items.find((t) => `remote::${hostId}::${t.trackId}` === trackId);
+    if (!targetDto) {
+      this.showToast('Bài hát từ xa không còn khả dụng hoặc đã mất quyền.');
+      return false;
+    }
+    const ids = connectStore.registerLibraryTracks(hostId, [targetDto]);
+    if (ids.length === 0) {
+      this.showToast('Không thể phát bài hát từ nguồn từ xa này.');
+      return false;
+    }
+    this.playFromContext(
+      {
+        contextId: `remote-quick-pick-${hostId}-${Date.now().toString(36)}`,
+        label: `Gợi ý nhanh · ${targetDto.title}`,
+        kind: 'library',
+        trackIds: ids,
+        libraryScope: { source, closed: false },
+      },
+      ids[0],
+    );
+    return true;
+  }
+
+  async playGeneratedMix(
+    mix: GeneratedMix,
+    startTrackId?: string,
+    remoteTracks?: readonly RemoteTrackDto[],
+    options?: { shuffle?: boolean },
+  ): Promise<boolean> {
+    if (mix.trackIds.length === 0) {
+      this.showToast('Mix này chưa có bài hát khả dụng.');
+      return false;
+    }
+    if (mix.isPersonalized && !this.isHistoryPersonalizationEnabled()) {
+      this.generatedMixRegistry.delete(mix.id);
+      this.showToast('Cá nhân hóa theo lịch sử nghe đã tắt.');
+      return false;
+    }
+    if (mix.source === 'local') {
+      const availableSet = new Set(
+        this.getUnifiedTracks()
+          .filter((t) => t.source === 'local' && t.status === 'available')
+          .map((t) => t.id),
+      );
+      const validIds = mix.trackIds.filter((id) => availableSet.has(id));
+      if (validIds.length === 0) {
+        this.showToast('Không có bài hát khả dụng trong Mix này.');
+        return false;
+      }
+      const chosenId =
+        startTrackId && validIds.includes(startTrackId)
+          ? startTrackId
+          : options?.shuffle
+            ? undefined
+            : validIds[0];
+      const context: PlaybackContextDescriptor = {
+        contextId: `${mix.id}-${Date.now().toString(36)}`,
+        label: mix.title,
+        kind: 'library',
+        trackIds: validIds,
+        libraryScope: { source: 'local', closed: false },
+      };
+      if (chosenId) {
+        const localRecord = libraryStore.getSnapshot().tracks.find((r) => r.id === chosenId);
+        if (localRecord && options?.shuffle === undefined) {
+          await this.playLocalElectronTrack(localRecord, context);
+          return true;
+        }
+      }
+      this.playFromContext(context, chosenId, options?.shuffle);
+      return true;
+    }
+
+    const hostId = mix.source.slice('connect:'.length);
+    if (hostLibraryStatus(connectStore.getSnapshot().clientSnapshot, hostId) !== 'ready') {
+      this.showToast('Mix từ xa không còn khả dụng hoặc đã mất quyền truy cập.');
+      return false;
+    }
+    let items = remoteTracks ?? [];
+    if (items.length === 0) {
+      try {
+        const livePage = await connectStore.browseLibraryPage(hostId, 'tracks', {
+          limit: 100,
+          offset: 0,
+        });
+        items = livePage.items as RemoteTrackDto[];
+      } catch {
+        this.showToast('Không thể xác thực danh sách bài hát từ máy chủ.');
+        return false;
+      }
+    }
+    const byRemoteId = new Map(items.map((t) => [`remote::${hostId}::${t.trackId}`, t]));
+    const validDtos = mix.trackIds
+      .map((id) => byRemoteId.get(id))
+      .filter((t): t is RemoteTrackDto => Boolean(t));
+    const ids = validDtos.length > 0 ? connectStore.registerLibraryTracks(hostId, validDtos) : [];
+    if (ids.length === 0) {
+      this.showToast('Mix từ xa không còn khả dụng hoặc đã mất quyền truy cập.');
+      return false;
+    }
+    const chosenId =
+      startTrackId && ids.includes(startTrackId)
+        ? startTrackId
+        : options?.shuffle
+          ? undefined
+          : ids[0];
+    this.playFromContext(
+      {
+        contextId: `remote-${mix.id}-${Date.now().toString(36)}`,
+        label: mix.title,
+        kind: 'library',
+        trackIds: ids,
+        libraryScope: { source: mix.source, closed: true },
+      },
+      chosenId,
+      options?.shuffle,
+    );
+    return true;
+  }
+
+  async saveGeneratedMixAsPlaylist(mix: GeneratedMix): Promise<string | null> {
+    if (mix.isPersonalized && !this.isHistoryPersonalizationEnabled()) {
+      this.generatedMixRegistry.delete(mix.id);
+      this.showToast('Cá nhân hóa theo lịch sử nghe đã tắt.');
+      return null;
+    }
+    if (mix.source !== 'local') {
+      this.showToast('Chỉ có thể lưu Mix cục bộ thành Playlist.');
+      return null;
+    }
+    const playlist = await this.createPlaylist(mix.title, mix.reason, mix.trackIds);
+    if (!playlist) return null;
+    this.showToast(`Đã lưu "${mix.title}" vào Playlist của bạn.`);
+    return playlist.id;
+  }
+
+  async playSmartCollection(kind: SmartCollectionKind): Promise<boolean> {
+    const trackIds = this.getSmartCollectionTrackIds(kind);
+    if (trackIds.length === 0) {
+      this.showToast('Chưa có bài hát phù hợp trong mục này.');
+      return false;
+    }
+    const labels: Record<SmartCollectionKind, string> = {
+      all: 'Tất cả bài hát',
+      'recently-played': 'Nghe gần đây',
+      'recently-added': 'Mới thêm vào',
+      'frequently-played': 'Nghe nhiều',
+      rediscover: 'Gặp lại giai điệu cũ',
+      unplayed: 'Chưa từng nghe',
+    };
+    const context: PlaybackContextDescriptor = {
+      contextId: `smart-${kind}-${Date.now().toString(36)}`,
+      label: labels[kind],
+      kind: 'library',
+      trackIds,
+      libraryScope: { source: 'local', closed: false },
+    };
+    const chosenId = trackIds[0];
+    const localRecord = libraryStore.getSnapshot().tracks.find((r) => r.id === chosenId);
+    if (localRecord) {
+      await this.playLocalElectronTrack(localRecord, context);
+    } else {
+      await playerActions.playFromContext(context, chosenId);
+    }
+    return true;
   }
 
   getSmartCollectionTrackIds(kind: SmartCollectionKind): string[] {

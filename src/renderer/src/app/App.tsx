@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { mountMiniPlayerBridge } from '../player/mini-player-bridge';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { MiniPlayer } from '../components/MiniPlayer';
@@ -12,6 +12,14 @@ import { playerActions } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { useForegroundResumeState, useUiAnimationPolicy } from '../utils/animation-policy';
 import { resolveGlobalAppShortcut } from '../utils/keyboard-shortcuts';
+import {
+  DEFAULT_BACKGROUND_BLUR_PX,
+  DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+  DEFAULT_SURFACE_OPACITY,
+  clampBackgroundBlurPx,
+  clampBackgroundOverlayOpacity,
+  clampSurfaceOpacity,
+} from '../../../shared/utils/appearance-presets';
 
 const QueueDrawer = lazy(() =>
   import('../components/QueueDrawer').then((m) => ({ default: m.QueueDrawer })),
@@ -30,6 +38,12 @@ const LibraryPage = lazy(() =>
 );
 const NowPlayingPage = lazy(() =>
   import('../pages/NowPlayingPage').then((m) => ({ default: m.NowPlayingPage })),
+);
+const PlaylistsPage = lazy(() =>
+  import('../pages/PlaylistsPage').then((m) => ({ default: m.PlaylistsPage })),
+);
+const MixDetailPage = lazy(() =>
+  import('../pages/MixDetailPage').then((m) => ({ default: m.MixDetailPage })),
 );
 const PlaylistDetailPage = lazy(() =>
   import('../pages/PlaylistDetailPage').then((m) => ({ default: m.PlaylistDetailPage })),
@@ -56,14 +70,31 @@ export function App() {
   useForegroundResumeState();
   const palette = uiStore.getCurrentPalette();
   const userAccent = uiStore.getUserAccentPalette();
+  const effectiveThemeMode = uiStore.getEffectiveThemeMode();
+  const brandAccentHex = uiStore.getEffectiveBrandAccentHex();
   const {
-    themeMode,
     homeBackgroundMode,
     customBackgroundUrl,
+    customBackgroundColor,
+    backgroundFit,
+    surfaceOpacity,
+    backgroundBlurPx,
+    backgroundOverlayOpacity,
     backgroundEffects,
     uiQualityPreset,
   } = ui.preferences;
   const isPowerSaver = uiQualityPreset === 'power-saver';
+  const [customBgErrorUrl, setCustomBgErrorUrl] = useState<string | null>(null);
+  const effectiveSurfaceOpacity = isPowerSaver
+    ? Math.max(0.88, clampSurfaceOpacity(surfaceOpacity, DEFAULT_SURFACE_OPACITY))
+    : clampSurfaceOpacity(surfaceOpacity, DEFAULT_SURFACE_OPACITY);
+  const effectiveBgBlurPx = isPowerSaver
+    ? 0
+    : clampBackgroundBlurPx(backgroundBlurPx, DEFAULT_BACKGROUND_BLUR_PX);
+  const effectiveBgOverlay = clampBackgroundOverlayOpacity(
+    backgroundOverlayOpacity,
+    DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+  );
 
   useEffect(() => {
     void libraryStore.initialize();
@@ -99,10 +130,10 @@ export function App() {
       return;
     }
     const root = document.documentElement;
-    root.dataset.theme = themeMode;
+    root.dataset.theme = effectiveThemeMode;
     root.dataset.quality = uiQualityPreset ?? 'balanced';
-    root.classList.toggle('dark', themeMode === 'dark');
-  }, [themeMode, uiQualityPreset]);
+    root.classList.toggle('dark', effectiveThemeMode === 'dark');
+  }, [effectiveThemeMode, uiQualityPreset]);
 
   const dynamicCssVars = {
     '--accent-primary': palette.dominant,
@@ -111,18 +142,72 @@ export function App() {
     '--user-accent': userAccent.activeHex,
     '--user-accent-rgb': userAccent.glowRgb,
     '--user-accent-on': userAccent.onAccentText,
+    '--brand-accent': brandAccentHex,
+    '--brand-accent-secondary': userAccent.secondaryHex,
+    '--glass-opacity': String(effectiveSurfaceOpacity),
   } as CSSProperties;
 
   const isNowPlaying = ui.route === 'now-playing';
   const isHome = ui.route === 'home';
-  const isLight = themeMode === 'light';
-  const showCustomHomeBg =
-    isHome && homeBackgroundMode === 'custom' && Boolean(customBackgroundUrl);
+  const isPlaylists = ui.route === 'playlists';
+  const isEditorialSurface = isHome || isPlaylists;
+  const isProtectedBackdropRoute = isNowPlaying || isPlaylists;
+  const isLight = effectiveThemeMode === 'light';
+  const showCustomOrdinaryBg =
+    !isProtectedBackdropRoute &&
+    homeBackgroundMode === 'custom' &&
+    Boolean(customBackgroundUrl) &&
+    customBgErrorUrl !== customBackgroundUrl;
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const scrollKey = (() => {
+    switch (ui.route) {
+      case 'home':
+        return `home:${ui.librarySourceId}`;
+      case 'library':
+        return `library:${ui.libraryTab}:${ui.librarySourceId}`;
+      case 'album-detail':
+        return `album-detail:${ui.selectedAlbumId}`;
+      case 'playlist-detail':
+        return `playlist-detail:${ui.selectedPlaylistId ?? ''}`;
+      case 'artist-detail':
+        return `artist-detail:${ui.selectedArtistName}`;
+      case 'mix-detail':
+        return `mix-detail:${ui.selectedMixId ?? ''}`;
+      default:
+        return ui.route;
+    }
+  })();
+
+  useLayoutEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el || isNowPlaying) return;
+    const targetScroll = uiStore.getRouteScrollTop(scrollKey);
+    el.scrollTop = targetScroll;
+    if (targetScroll <= 0) return;
+
+    let attempts = 0;
+    let rafId = 0;
+    const restoreWhenReady = () => {
+      const node = mainScrollRef.current;
+      if (!node) return;
+      node.scrollTop = targetScroll;
+      attempts += 1;
+      if (Math.abs(node.scrollTop - targetScroll) > 4 && attempts < 18) {
+        rafId = window.requestAnimationFrame(restoreWhenReady);
+      }
+    };
+    rafId = window.requestAnimationFrame(restoreWhenReady);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [scrollKey, isNowPlaying]);
 
   const renderActivePage = () => {
     switch (ui.route) {
       case 'home':
         return <HomePage />;
+      case 'playlists':
+        return <PlaylistsPage />;
+      case 'mix-detail':
+        return <MixDetailPage />;
       case 'library':
         return <LibraryPage />;
       case 'album-detail':
@@ -157,31 +242,49 @@ export function App() {
         : 'linear-gradient(180deg, #111216 0%, #0C0D10 100%)';
     }
 
+    if (!isProtectedBackdropRoute && homeBackgroundMode === 'solid') {
+      return customBackgroundColor ?? (isLight ? '#F2F4FA' : '#0E1016');
+    }
+
     if (
       !backgroundEffects ||
       isPowerSaver ||
-      (isHome && homeBackgroundMode === 'default')
+      (!isProtectedBackdropRoute && homeBackgroundMode === 'default') ||
+      (isPlaylists && homeBackgroundMode === 'default')
     ) {
       return isLight
         ? 'linear-gradient(180deg, #F7F8FC 0%, #ECEEF5 100%)'
-        : 'linear-gradient(180deg, #101114 0%, #090A0D 100%)';
+        : 'linear-gradient(180deg, #0E1016 0%, #080A0F 100%)';
     }
 
-    const glowRgb = isHome ? palette.glowRgb : userAccent.glowRgb;
-    const secondaryRgb = isHome ? palette.secondaryGlowRgb : userAccent.secondaryGlowRgb;
+    const glowRgb = isEditorialSurface ? palette.glowRgb : userAccent.glowRgb;
+    const secondaryRgb = isEditorialSurface ? palette.secondaryGlowRgb : userAccent.secondaryGlowRgb;
+
+    if (!isProtectedBackdropRoute && homeBackgroundMode === 'gradient') {
+      return isLight
+        ? `linear-gradient(135deg, rgba(${glowRgb}, 0.24) 0%, rgba(${secondaryRgb}, 0.14) 48%, #F4F6FB 100%)`
+        : `linear-gradient(135deg, rgba(${glowRgb}, 0.34) 0%, rgba(${secondaryRgb}, 0.18) 50%, #0A0C12 100%)`;
+    }
 
     return isLight
       ? `
-          radial-gradient(ellipse 58% 48% at 52% 18%, rgba(${glowRgb}, 0.16) 0%, rgba(${secondaryRgb}, 0.06) 46%, rgba(236,238,245,0) 78%),
-          radial-gradient(ellipse 42% 36% at 86% 88%, rgba(${secondaryRgb}, 0.09) 0%, rgba(236,238,245,0) 72%),
-          linear-gradient(180deg, #F7F8FC 0%, #ECEEF5 100%)
+          radial-gradient(ellipse 64% 52% at 50% 14%, rgba(${glowRgb}, 0.20) 0%, rgba(${secondaryRgb}, 0.08) 46%, rgba(238,241,248,0) 78%),
+          radial-gradient(ellipse 46% 38% at 86% 86%, rgba(${secondaryRgb}, 0.12) 0%, rgba(238,241,248,0) 72%),
+          linear-gradient(180deg, #F7F8FC 0%, #EEF1F8 100%)
         `
       : `
-          radial-gradient(ellipse 58% 48% at 52% 18%, rgba(${glowRgb}, 0.20) 0%, rgba(${secondaryRgb}, 0.08) 46%, rgba(9,10,13,0) 78%),
-          radial-gradient(ellipse 42% 36% at 86% 88%, rgba(${secondaryRgb}, 0.10) 0%, rgba(9,10,13,0) 72%),
-          linear-gradient(180deg, #101114 0%, #090A0D 100%)
+          radial-gradient(ellipse 64% 52% at 50% 14%, rgba(${glowRgb}, 0.28) 0%, rgba(${secondaryRgb}, 0.12) 46%, rgba(8,10,15,0) 78%),
+          radial-gradient(ellipse 46% 38% at 86% 86%, rgba(${secondaryRgb}, 0.14) 0%, rgba(8,10,15,0) 72%),
+          linear-gradient(180deg, #0E1016 0%, #080A0F 100%)
         `;
   })();
+
+  const bgFitClass =
+    backgroundFit === 'contain'
+      ? 'object-contain object-center'
+      : backgroundFit === 'center'
+        ? 'object-none object-center'
+        : 'object-cover object-center';
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -212,27 +315,42 @@ export function App() {
         {/* Dynamic / Theme Default Atmospheric Backdrop */}
         <div
           aria-hidden="true"
+          data-testid="app-ambient-backdrop"
           className="lp-ambient-layer pointer-events-none fixed inset-0 z-0"
-          style={{ background: ambientBackground }}
+          style={{
+            background: ambientBackground,
+            filter:
+              !isProtectedBackdropRoute && !showCustomOrdinaryBg && effectiveBgBlurPx > 0
+                ? `blur(${Math.min(24, Math.round(effectiveBgBlurPx * 0.6))}px)`
+                : undefined,
+          }}
         />
 
-        {/* Optional Custom Home Background with Contrast-Safe Scrim */}
-        {showCustomHomeBg && customBackgroundUrl && (
-          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        {/* Shared Ordinary-Screen Custom Background with Single Blur & Adjustable Overlay */}
+        {showCustomOrdinaryBg && customBackgroundUrl && (
+          <div
+            aria-hidden="true"
+            data-testid="app-custom-background-layer"
+            className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          >
             <img
               src={customBackgroundUrl}
               alt=""
               decoding="async"
-              className={`h-full w-full object-cover object-center ${
-                isPowerSaver ? '' : 'scale-105 blur-[2px]'
-              }`}
+              onError={() => setCustomBgErrorUrl(customBackgroundUrl)}
+              style={{
+                filter: effectiveBgBlurPx > 0 ? `blur(${effectiveBgBlurPx}px)` : undefined,
+                transform: effectiveBgBlurPx > 0 ? 'scale(1.04)' : undefined,
+              }}
+              className={`h-full w-full transition-[filter,transform] duration-200 ${bgFitClass}`}
             />
             <div
+              data-testid="app-background-overlay"
               className="absolute inset-0"
               style={{
-                background: isLight
-                  ? 'linear-gradient(180deg, rgba(246,247,251,0.72) 0%, rgba(236,238,245,0.82) 100%)'
-                  : 'linear-gradient(180deg, rgba(9,10,13,0.62) 0%, rgba(9,10,13,0.78) 100%)',
+                backgroundColor: isLight
+                  ? `rgba(246, 247, 251, ${effectiveBgOverlay})`
+                  : `rgba(8, 10, 15, ${effectiveBgOverlay})`,
               }}
             />
           </div>
@@ -246,16 +364,22 @@ export function App() {
           {!isNowPlaying && <TopHeader />}
 
           <main
+            ref={mainScrollRef}
+            onScroll={(event) => {
+              if (!isNowPlaying) {
+                uiStore.setRouteScrollTop(scrollKey, event.currentTarget.scrollTop);
+              }
+            }}
             className={
               isNowPlaying
                 ? 'flex-1 overflow-hidden'
-                : isHome
+                : isEditorialSurface
                   ? 'flex-1 overflow-y-auto px-6 pt-1 sm:px-9'
                   : 'flex-1 overflow-y-auto px-6 pt-2 sm:px-9'
             }
           >
             <AppErrorBoundary
-              resetKey={`${ui.route}:${ui.selectedPlaylistId ?? ''}:${ui.selectedAlbumId ?? ''}:${ui.selectedArtistName ?? ''}`}
+              resetKey={`${ui.route}:${ui.selectedPlaylistId ?? ''}:${ui.selectedAlbumId ?? ''}:${ui.selectedArtistName ?? ''}:${ui.selectedMixId ?? ''}`}
               onGoHome={() => uiStore.navigate('home')}
             >
               <Suspense fallback={null}>{renderActivePage()}</Suspense>

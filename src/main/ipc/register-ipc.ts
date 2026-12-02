@@ -54,6 +54,7 @@ import type { LibraryService } from '../services/library-service';
 import type { LyricsService } from '../services/lyrics-service';
 import type { PlaylistService } from '../services/playlist-service';
 import type { ProfileService } from '../services/profile-service';
+import type { SystemAppearanceService } from '../services/system-appearance-service';
 import { SessionRestoreService } from '../services/session-restore-service';
 import type { StatisticsService } from '../services/statistics-service';
 import {
@@ -72,6 +73,7 @@ export interface RegisterIpcOptions {
   miniPlayerManager?: MiniPlayerWindowManager;
   playlistService?: PlaylistService;
   profileService: ProfileService;
+  systemAppearanceService?: SystemAppearanceService;
   statisticsService: StatisticsService;
   diagnosticsService?: DiagnosticsService;
   connectHostService?: ConnectHostService;
@@ -662,7 +664,20 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       rawPartial && typeof rawPartial === 'object'
         ? (rawPartial as Partial<PersonalizationPreferences>)
         : {};
-    return profileService.updatePreferences(partial);
+    const updated = profileService.updatePreferences(partial);
+    options.systemAppearanceService?.syncRuntimeIcons(updated);
+    return updated;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SYSTEM_GET_APPEARANCE, () => {
+    return (
+      options.systemAppearanceService?.getSnapshot() ?? {
+        systemTheme: 'dark',
+        systemAccentHex: null,
+        highContrast: false,
+        supported: false,
+      }
+    );
   });
 
   ipcMain.handle(

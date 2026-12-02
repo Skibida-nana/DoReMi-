@@ -1,21 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 520" width="520" height="520" role="img" aria-label="NỐT — Chạm vào từng nốt nhạc.">
-  
-  <g transform="translate(100, 36) scale(0.3125)">
-    
-  <g fill="none" stroke="none">
-    <!-- Outer vinyl / letter O body -->
-    <circle cx="512" cy="620" r="238" stroke="#EAE4D8" stroke-width="82" />
-    <!-- Subtle concentric vinyl groove -->
-    <circle cx="512" cy="620" r="152" stroke="#A69B87" stroke-width="18" opacity="0.85" />
-    <!-- Center label ring & spindle hole -->
-    <circle cx="512" cy="620" r="78" fill="#EAE4D8" />
-    <circle cx="512" cy="620" r="25" fill="#EAE4D8" />
-    <!-- Vietnamese circumflex ^ -->
-    <path d="M 370 314 L 512 194 L 654 314" stroke="#EAE4D8" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Vietnamese acute accent ´ -->
-    <path d="M 638 214 L 740 126" stroke="#EAE4D8" stroke-width="56" stroke-linecap="round" fill="none" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="NỐT">
+  <defs>
+    <linearGradient id="stackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B39DFF" />
+      <stop offset="100%" stop-color="#6D4AFF" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(48,16) scale(0.28125)">
+    <circle cx="256" cy="256" r="240" fill="#171A25" />
+    <circle cx="256" cy="256" r="233" fill="none" stroke="#A78BFA" stroke-width="14" stroke-opacity="0.55" />
+    <path d="M 100 156 A 176 176 0 1 1 158 404" fill="none" stroke="url(#stackGrad)" stroke-width="32" stroke-linecap="round" />
+    <circle cx="256" cy="256" r="94" fill="url(#stackGrad)" />
+    <circle cx="256" cy="256" r="30" fill="#F7F6F2" />
   </g>
-  </g>
-  <text x="260" y="424" text-anchor="middle" font-family="'Cambria', 'Times New Roman', serif" font-size="92" font-weight="700" letter-spacing="-1.5" fill="#EAE4D8">nố<tspan dx="-12">t</tspan><tspan dx="-2" fill="#A69B87">.</tspan></text>
-  <text x="260" y="470" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="20" font-weight="500" letter-spacing="1.2" fill="#A69B87">CHẠM VÀO TỪNG NỐT NHẠC.</text>
+  <text x="120" y="210" text-anchor="middle" font-family="'Segoe UI Variable Display', 'Segoe UI', Cambria, Georgia, sans-serif" font-size="40" font-weight="700" letter-spacing="4" fill="#F5F6F8">NỐT<tspan fill="#A78BFA">.</tspan></text>
 </svg>

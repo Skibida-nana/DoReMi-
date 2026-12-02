@@ -1,16 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
-
-  <g fill="none" stroke="none">
-    <!-- Outer vinyl / letter O body -->
-    <circle cx="512" cy="620" r="238" stroke="#252523" stroke-width="82" />
-    <!-- Subtle concentric vinyl groove -->
-    <circle cx="512" cy="620" r="152" stroke="#252523" stroke-width="18" opacity="0.85" />
-    <!-- Center label ring & spindle hole -->
-    <circle cx="512" cy="620" r="78" fill="#252523" />
-    <circle cx="512" cy="620" r="25" fill="#F7F5F0" />
-    <!-- Vietnamese circumflex ^ -->
-    <path d="M 370 314 L 512 194 L 654 314" stroke="#252523" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Vietnamese acute accent ´ -->
-    <path d="M 638 214 L 740 126" stroke="#252523" stroke-width="56" stroke-linecap="round" fill="none" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="NỐT">
+  <circle cx="256" cy="256" r="224" fill="none" stroke="#F5F6F8" stroke-width="36" />
+  <path d="M 116 164 A 164 164 0 1 1 168 394" fill="none" stroke="#F5F6F8" stroke-width="32" stroke-linecap="round" opacity="0.9" />
+  <circle cx="256" cy="256" r="88" fill="#F5F6F8" />
+  <circle cx="256" cy="256" r="28" fill="none" stroke="#F5F6F8" stroke-width="12" opacity="0.35" />
 </svg>

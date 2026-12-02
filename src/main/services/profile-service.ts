@@ -34,9 +34,22 @@ import {
   DEFAULT_PLAYBACK_CONTROLS,
   normalizePlaybackControls,
 } from '../../shared/utils/playback-controls';
+import {
+  DEFAULT_BACKGROUND_BLUR_PX,
+  DEFAULT_BACKGROUND_OVERLAY_OPACITY,
+  DEFAULT_SURFACE_OPACITY,
+  clampBackgroundBlurPx,
+  clampBackgroundOverlayOpacity,
+  clampSurfaceOpacity,
+  normalizeBackgroundFit,
+  normalizeBrandColorMode,
+  resolveAppearancePresetMatch,
+} from '../../shared/utils/appearance-presets';
 import { buildMediaCorsHeaders, isAllowedMediaCorsOrigin } from './audio-stream-handler';
 
 export const MAX_PROFILE_MEDIA_BYTES = 10 * 1024 * 1024; // 10 MB default limit
+export const MAX_IMAGE_DIMENSION_PX = 8192;
+export const MAX_IMAGE_TOTAL_PIXELS = 33_554_432; // 32 MP decompression-bomb guard
 export const MAX_DISPLAY_NAME_LENGTH = 48;
 export const DEFAULT_DISPLAY_NAME = 'Người nghe nhạc';
 
@@ -119,8 +132,96 @@ export function isAnimatedGifBuffer(buffer: Buffer): boolean {
 }
 
 /**
+ * Extracts width/height from PNG/JPEG/WebP headers without full pixel decoding
+ * to guard against decompression bombs or invalid/corrupted image streams.
+ */
+export function inspectRasterImageDimensions(
+  buffer: Buffer,
+  mimeType: ValidatedProfileImage['mimeType'],
+): { width: number; height: number } | null {
+  try {
+    if (mimeType === 'image/png' && buffer.length >= 24) {
+      if (buffer.subarray(12, 16).toString('ascii') === 'IHDR') {
+        return {
+          width: buffer.readUInt32BE(16),
+          height: buffer.readUInt32BE(20),
+        };
+      }
+      return null;
+    }
+
+    if (mimeType === 'image/jpeg') {
+      let offset = 2;
+      while (offset + 9 < buffer.length) {
+        if (buffer[offset] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        const marker = buffer[offset + 1];
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+          offset += 2;
+          continue;
+        }
+        if (marker === 0xd9 || marker === 0xda) {
+          break;
+        }
+        const segLen = buffer.readUInt16BE(offset + 2);
+        if (segLen < 2 || offset + 2 + segLen > buffer.length) {
+          break;
+        }
+        // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+        if (
+          (marker >= 0xc0 && marker <= 0xc3) ||
+          (marker >= 0xc5 && marker <= 0xc7) ||
+          (marker >= 0xc9 && marker <= 0xcb) ||
+          (marker >= 0xcd && marker <= 0xcf)
+        ) {
+          if (offset + 8 < buffer.length) {
+            return {
+              height: buffer.readUInt16BE(offset + 5),
+              width: buffer.readUInt16BE(offset + 7),
+            };
+          }
+          break;
+        }
+        offset += 2 + segLen;
+      }
+      return null;
+    }
+
+    if (mimeType === 'image/webp' && buffer.length >= 30) {
+      const chunk = buffer.subarray(12, 16).toString('ascii');
+      if (chunk === 'VP8X' && buffer.length >= 30) {
+        const w = 1 + buffer.readUIntLE(24, 3);
+        const h = 1 + buffer.readUIntLE(27, 3);
+        return { width: w, height: h };
+      }
+      if (chunk === 'VP8 ' && buffer.length >= 30) {
+        if (buffer[23] === 0x9d && buffer[24] === 0x01 && buffer[25] === 0x2a) {
+          return {
+            width: buffer.readUInt16LE(26) & 0x3fff,
+            height: buffer.readUInt16LE(28) & 0x3fff,
+          };
+        }
+      }
+      if (chunk === 'VP8L' && buffer.length >= 25 && buffer[20] === 0x2f) {
+        const bits = buffer.readUInt32LE(21);
+        return {
+          width: (bits & 0x3fff) + 1,
+          height: ((bits >> 14) & 0x3fff) + 1,
+        };
+      }
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
  * Validates avatar or background image bytes strictly by binary magic header
- * (JPG, PNG, WEBP, GIF) and enforces byte size limits.
+ * (JPG, PNG, WEBP, GIF), enforces byte size limits, and checks raster dimensions.
  */
 export function validateProfileImageBuffer(
   buffer: Buffer,
@@ -135,13 +236,13 @@ export function validateProfileImageBuffer(
     throw new Error(`Dung lượng ảnh vượt quá giới hạn ${mb}MB.`);
   }
 
+  let detected: ValidatedProfileImage | null = null;
+
   // JPEG: FF D8 FF
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return { mimeType: 'image/jpeg', extension: '.jpg', isAnimated: false };
-  }
-
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
+    detected = { mimeType: 'image/jpeg', extension: '.jpg', isAnimated: false };
+  } else if (
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
     buffer[2] === 0x4e &&
@@ -151,35 +252,51 @@ export function validateProfileImageBuffer(
     buffer[6] === 0x1a &&
     buffer[7] === 0x0a
   ) {
-    return { mimeType: 'image/png', extension: '.png', isAnimated: false };
-  }
-
-  // WEBP: RIFF....WEBP
-  if (
+    detected = { mimeType: 'image/png', extension: '.png', isAnimated: false };
+  } else if (
+    // WEBP: RIFF....WEBP
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buffer.subarray(8, 12).toString('ascii') === 'WEBP'
   ) {
-    return { mimeType: 'image/webp', extension: '.webp', isAnimated: false };
-  }
-
-  // GIF: GIF87a / GIF89a
-  const gifSig = buffer.subarray(0, 6).toString('ascii');
-  if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
-    if (!options.allowGif) {
-      throw new Error('Ảnh nền chỉ hỗ trợ JPG, PNG hoặc WEBP.');
+    detected = { mimeType: 'image/webp', extension: '.webp', isAnimated: false };
+  } else {
+    // GIF: GIF87a / GIF89a
+    const gifSig = buffer.subarray(0, 6).toString('ascii');
+    if (gifSig === 'GIF87a' || gifSig === 'GIF89a') {
+      if (!options.allowGif) {
+        throw new Error('Ảnh nền chỉ hỗ trợ JPG, PNG hoặc WEBP.');
+      }
+      return {
+        mimeType: 'image/gif',
+        extension: '.gif',
+        isAnimated: isAnimatedGifBuffer(buffer),
+      };
     }
-    return {
-      mimeType: 'image/gif',
-      extension: '.gif',
-      isAnimated: isAnimatedGifBuffer(buffer),
-    };
   }
 
-  throw new Error(
-    options.allowGif
-      ? 'Định dạng avatar không hợp lệ. Chỉ hỗ trợ JPG, PNG, WEBP hoặc GIF.'
-      : 'Định dạng ảnh nền không hợp lệ. Chỉ hỗ trợ JPG, PNG hoặc WEBP.',
-  );
+  if (!detected) {
+    throw new Error(
+      options.allowGif
+        ? 'Định dạng avatar không hợp lệ. Chỉ hỗ trợ JPG, PNG, WEBP hoặc GIF.'
+        : 'Định dạng ảnh nền không hợp lệ. Chỉ hỗ trợ JPG, PNG hoặc WEBP.',
+    );
+  }
+
+  const dims = inspectRasterImageDimensions(buffer, detected.mimeType);
+  if (!dims || dims.width <= 0 || dims.height <= 0) {
+    throw new Error('Không thể đọc kích thước ảnh hợp lệ (tệp có thể bị hỏng).');
+  }
+  if (
+    dims.width > MAX_IMAGE_DIMENSION_PX ||
+    dims.height > MAX_IMAGE_DIMENSION_PX ||
+    dims.width * dims.height > MAX_IMAGE_TOTAL_PIXELS
+  ) {
+    throw new Error(
+      `Kích thước ảnh (${dims.width}×${dims.height}) vượt quá giới hạn an toàn (tối đa ${MAX_IMAGE_DIMENSION_PX}px và 32MP).`,
+    );
+  }
+
+  return detected;
 }
 
 /**
@@ -208,11 +325,19 @@ export function sanitizeDisplayName(raw: string): string {
 
 export const DEFAULT_PERSONALIZATION_PREFERENCES: PersonalizationPreferences = {
   themeMode: 'dark',
+  themeFollowSystem: false,
   accentPresetId: 'violet',
   customAccentHex: null,
+  brandColorMode: 'app-accent',
   homeBackgroundMode: 'dynamic',
   customBackgroundUrl: null,
   customBackgroundHash: null,
+  customBackgroundColor: null,
+  backgroundFit: 'cover',
+  appearancePreset: 'frosted',
+  surfaceOpacity: DEFAULT_SURFACE_OPACITY,
+  backgroundBlurPx: DEFAULT_BACKGROUND_BLUR_PX,
+  backgroundOverlayOpacity: DEFAULT_BACKGROUND_OVERLAY_OPACITY,
   dynamicAlbumColors: true,
   vinylAnimation: true,
   reducedMotion: false,
@@ -557,8 +682,28 @@ export class ProfileService {
     const durationSec: FadeDurationSec =
       rawDuration && VALID_FADE_DURATIONS.has(rawDuration) ? rawDuration : 1;
 
+    const surfaceOpacity = clampSurfaceOpacity(stored.surfaceOpacity);
+    const backgroundBlurPx = clampBackgroundBlurPx(stored.backgroundBlurPx);
+    const backgroundOverlayOpacity = clampBackgroundOverlayOpacity(stored.backgroundOverlayOpacity);
+    const appearancePreset =
+      stored.appearancePreset === 'crystal' ||
+      stored.appearancePreset === 'frosted' ||
+      stored.appearancePreset === 'ambient' ||
+      stored.appearancePreset === 'solid' ||
+      stored.appearancePreset === 'custom'
+        ? stored.appearancePreset
+        : resolveAppearancePresetMatch(
+            surfaceOpacity,
+            backgroundBlurPx,
+            backgroundOverlayOpacity,
+          );
+
     this.cachedPreferences = {
       themeMode: stored.themeMode === 'light' ? 'light' : 'dark',
+      themeFollowSystem:
+        typeof stored.themeFollowSystem === 'boolean'
+          ? stored.themeFollowSystem
+          : DEFAULT_PERSONALIZATION_PREFERENCES.themeFollowSystem,
       accentPresetId:
         typeof stored.accentPresetId === 'string' && stored.accentPresetId.length > 0
           ? stored.accentPresetId
@@ -567,14 +712,27 @@ export class ProfileService {
         typeof stored.customAccentHex === 'string' && HEX_COLOR_REGEX.test(stored.customAccentHex)
           ? stored.customAccentHex.toUpperCase()
           : null,
+      brandColorMode: normalizeBrandColorMode(stored.brandColorMode),
       homeBackgroundMode:
         stored.homeBackgroundMode === 'custom' && bgExists
           ? 'custom'
-          : stored.homeBackgroundMode === 'default'
-            ? 'default'
+          : stored.homeBackgroundMode === 'default' ||
+              stored.homeBackgroundMode === 'solid' ||
+              stored.homeBackgroundMode === 'gradient'
+            ? stored.homeBackgroundMode
             : 'dynamic',
       customBackgroundUrl: bgExists ? buildProfileMediaUrl('background', bgMeta!.hash) : null,
       customBackgroundHash: bgExists ? bgMeta!.hash : null,
+      customBackgroundColor:
+        typeof stored.customBackgroundColor === 'string' &&
+        HEX_COLOR_REGEX.test(stored.customBackgroundColor)
+          ? stored.customBackgroundColor.toUpperCase()
+          : null,
+      backgroundFit: normalizeBackgroundFit(stored.backgroundFit),
+      appearancePreset,
+      surfaceOpacity,
+      backgroundBlurPx,
+      backgroundOverlayOpacity,
       dynamicAlbumColors:
         typeof stored.dynamicAlbumColors === 'boolean'
           ? stored.dynamicAlbumColors
@@ -668,6 +826,29 @@ export class ProfileService {
     if (merged.customAccentHex && !HEX_COLOR_REGEX.test(merged.customAccentHex)) {
       merged.customAccentHex = current.customAccentHex;
     }
+    if (merged.customBackgroundColor && !HEX_COLOR_REGEX.test(merged.customBackgroundColor)) {
+      merged.customBackgroundColor = current.customBackgroundColor;
+    }
+    merged.themeFollowSystem =
+      typeof merged.themeFollowSystem === 'boolean'
+        ? merged.themeFollowSystem
+        : current.themeFollowSystem;
+    merged.brandColorMode = normalizeBrandColorMode(merged.brandColorMode);
+    merged.backgroundFit = normalizeBackgroundFit(merged.backgroundFit);
+    merged.surfaceOpacity = clampSurfaceOpacity(merged.surfaceOpacity, current.surfaceOpacity);
+    merged.backgroundBlurPx = clampBackgroundBlurPx(
+      merged.backgroundBlurPx,
+      current.backgroundBlurPx,
+    );
+    merged.backgroundOverlayOpacity = clampBackgroundOverlayOpacity(
+      merged.backgroundOverlayOpacity,
+      current.backgroundOverlayOpacity,
+    );
+    merged.appearancePreset = resolveAppearancePresetMatch(
+      merged.surfaceOpacity,
+      merged.backgroundBlurPx,
+      merged.backgroundOverlayOpacity,
+    );
     if (!VALID_FADE_DURATIONS.has(merged.transition.durationSec)) {
       merged.transition.durationSec = current.transition.durationSec;
     }

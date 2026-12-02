@@ -5,14 +5,14 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SIZES = [16, 20, 24, 32, 48, 64, 96, 128, 256, 512, 1024];
-const ICO_SIZES = [16, 20, 24, 32, 48, 64, 128, 256];
+const SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024];
+const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 const TRAY_ICO_SIZES = [16, 20, 24, 32, 48];
 
 const buildDir = path.resolve('build');
 const brandDir = path.join(buildDir, 'brand');
 const rasterDir = path.join(brandDir, 'raster');
-const previewOut = path.resolve('qa/logs/phase710-final-ux-rc2/brand-preview.png');
+const previewOut = path.resolve('qa/logs/phase710-adaptive-brand-personalization-rc5/brand-preview.png');
 
 function buildIcoBuffer(entries) {
   // ICONDIR: reserved(2)=0, type(2)=1 (ICO), count(2)=N
@@ -86,13 +86,13 @@ async function main() {
   const trayEntries = [];
 
   for (const size of SIZES) {
-    // Use optical simplification at small sizes (<= 32px)
-    const sourceSvg = size <= 32 ? simplifiedSvg : primarySvg;
+    // Use optical simplification at small sizes (<= 32px) and crisp dark-obsidian Resonance master for >= 40px
+    const sourceSvg = size <= 32 ? simplifiedSvg : darkSvg;
     const pngBuf = await rasterizeSvg(win, sourceSvg, size);
     fs.writeFileSync(path.join(rasterDir, `icon-${size}.png`), pngBuf);
 
-    const darkPngBuf = await rasterizeSvg(win, darkSvg, size);
-    fs.writeFileSync(path.join(rasterDir, `icon-dark-${size}.png`), darkPngBuf);
+    const lightPngBuf = await rasterizeSvg(win, primarySvg, size);
+    fs.writeFileSync(path.join(rasterDir, `icon-light-${size}.png`), lightPngBuf);
 
     if (ICO_SIZES.includes(size)) {
       icoEntries.push({ size, png: pngBuf });
@@ -119,48 +119,45 @@ async function main() {
   const lockupSLight = fs.readFileSync(path.join(brandDir, 'lockup-stacked-light.svg'), 'utf8');
 
   const toDataUri = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
-  const sizeImgs = [16, 20, 24, 32, 48, 128, 256]
+  const sizeImgs = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     .map((s) => {
       const b64 = fs.readFileSync(path.join(rasterDir, `icon-${s}.png`)).toString('base64');
-      return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;"><img src="data:image/png;base64,${b64}" width="${s}" height="${s}" style="image-rendering:${s <= 32 ? 'pixelated' : 'auto'}"/><span style="font-size:11px;color:#52524d">${s}px</span></div>`;
+      return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;"><img src="data:image/png;base64,${b64}" width="${s}" height="${s}" style="image-rendering:${s <= 32 ? 'pixelated' : 'auto'}"/><span style="font-size:11px;color:#9CA3AF">${s}px</span></div>`;
     })
     .join('');
 
-  const previewHtml = `<!DOCTYPE html><html><body style="margin:0;padding:32px;background:#F7F5F0;color:#252523;font-family:'Segoe UI',sans-serif;">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #d9d2c5;padding-bottom:16px;margin-bottom:24px;">
+  const previewHtml = `<!DOCTYPE html><html><body style="margin:0;padding:32px;background:#0F1117;color:#F5F6F8;font-family:'Segoe UI',sans-serif;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:16px;margin-bottom:24px;">
       <div>
-        <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A69B87;">NỐT Brand Identity Sheet</div>
-        <h1 style="margin:4px 0 0;font-size:28px;">NỐT — Chạm vào từng nốt nhạc.</h1>
+        <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A78BFA;">NỐT RC5 Adaptive Brand Identity · Resonance</div>
+        <h1 style="margin:4px 0 0;font-size:26px;">NỐT — Chạm vào từng nốt nhạc.</h1>
       </div>
-      <div style="display:flex;gap:12px;align-items:center;">
-        <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#252523;display:inline-block;"></span>#252523</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#EAE4D8;border:1px solid #ccc;display:inline-block;"></span>#EAE4D8</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#A69B87;display:inline-block;"></span>#A69B87</span>
-        <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;"><span style="width:16px;height:16px;border-radius:4px;background:#F7F5F0;border:1px solid #ccc;display:inline-block;"></span>#F7F5F0</span>
+      <div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#9CA3AF;">
+        <span>Shape: Stable</span><span>•</span><span>Color: Adaptive</span>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px;">
-      <div style="background:#EAE4D8;padding:24px;border-radius:16px;">
-        <div style="font-size:12px;color:#6f6657;margin-bottom:12px;">Light Surface — Wordmark & Horizontal Lockup</div>
-        <img src="${toDataUri(wordmarkLight)}" height="68" />
+      <div style="background:#F4F5F9;padding:24px;border-radius:16px;color:#14161E;">
+        <div style="font-size:12px;color:#525866;margin-bottom:12px;">Light Surface — Wordmark & Horizontal Lockup</div>
+        <img src="${toDataUri(wordmarkLight)}" height="56" />
         <br/>
-        <img src="${toDataUri(lockupHLight)}" height="84" />
+        <img src="${toDataUri(lockupHLight)}" height="72" />
       </div>
-      <div style="background:#252523;padding:24px;border-radius:16px;">
-        <div style="font-size:12px;color:#A69B87;margin-bottom:12px;">Dark Surface — Wordmark & Horizontal Lockup</div>
-        <img src="${toDataUri(wordmarkDark)}" height="68" />
+      <div style="background:#171A24;padding:24px;border-radius:16px;border:1px solid rgba(255,255,255,0.08);">
+        <div style="font-size:12px;color:#A78BFA;margin-bottom:12px;">Dark Surface — Wordmark & Horizontal Lockup</div>
+        <img src="${toDataUri(wordmarkDark)}" height="56" />
         <br/>
-        <img src="${toDataUri(lockupHDark)}" height="84" />
+        <img src="${toDataUri(lockupHDark)}" height="72" />
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:24px;">
-      <div style="background:#fff;border:1px solid #e5dfd3;padding:24px;border-radius:16px;">
-        <div style="font-size:12px;color:#6f6657;margin-bottom:16px;">Multi-Resolution Icon Clarity (16px – 256px)</div>
-        <div style="display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;">${sizeImgs}</div>
+    <div style="display:grid;grid-template-columns:1.35fr 0.65fr;gap:24px;">
+      <div style="background:#171A24;border:1px solid rgba(255,255,255,0.08);padding:24px;border-radius:16px;">
+        <div style="font-size:12px;color:#9CA3AF;margin-bottom:16px;">Windows Taskbar & Desktop Multi-Resolution Clarity (16px – 256px)</div>
+        <div style="display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;">${sizeImgs}</div>
       </div>
-      <div style="background:#EAE4D8;padding:20px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-        <div style="font-size:12px;color:#6f6657;margin-bottom:8px;">Stacked Lockup</div>
-        <img src="${toDataUri(lockupSLight)}" height="180" />
+      <div style="background:#F4F5F9;padding:20px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+        <div style="font-size:12px;color:#525866;margin-bottom:8px;">Stacked Lockup</div>
+        <img src="${toDataUri(lockupSLight)}" height="170" />
       </div>
     </div>
   </body></html>`;

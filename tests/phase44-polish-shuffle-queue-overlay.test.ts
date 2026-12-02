@@ -272,7 +272,7 @@ test('Phase 4.4H: Global Overlay Layer math flips/clamps cleanly & Statistics/Po
   assert.match(read('src/renderer/src/components/TrackMetadataModal.tsx'), /OverlayPortal layer="modal"/);
   assert.match(read('src/renderer/src/components/PlaylistPickerModal.tsx'), /OverlayPortal layer="modal"/);
   assert.match(read('src/renderer/src/components/LibrarySourcesAndMissingModal.tsx'), /OverlayPortal layer="modal"/);
-  assert.match(read('src/renderer/src/pages/HomePage.tsx'), /OverlayPortal layer="modal"/);
+  assert.match(read('src/renderer/src/pages/PlaylistsPage.tsx'), /OverlayPortal layer="modal"/);
   assert.match(read('src/renderer/src/pages/LibraryPage.tsx'), /OverlayPortal layer="modal"/);
   assert.match(read('src/renderer/src/pages/NowPlayingPage.tsx'), /OverlayPortal layer="modal"/);
 });
