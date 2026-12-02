@@ -40,6 +40,7 @@ const useDevRuntime = process.argv.includes('--dev');
 const fixTwo = process.argv.includes('--fix2');
 const fixThree = process.argv.includes('--fix3');
 const fixFour = process.argv.includes('--fix4');
+const fixFourR2 = process.argv.includes('--fix4r2');
 const upgradeFlag = process.argv.indexOf('--upgrade-from');
 if (!useDevRuntime) {
   assert.equal(fs.existsSync(packagedExe), true, `Missing packaged DoReMi.exe at ${packagedExe}`);
@@ -129,7 +130,7 @@ try {
     DOREMI_SMOKE_USER_DATA: tmpUserData,
     DOREMI_SMOKE_AUDIO_FILE: sampleFlac,
     DOREMI_SMOKE_OUT: boot1Json,
-    ...(fixTwo || fixThree || fixFour ? { DOREMI_SMOKE_FIX2: '1' } : {}),
+    ...(fixTwo || fixThree || fixFour || fixFourR2 ? { DOREMI_SMOKE_FIX2: '1' } : {}),
   };
   delete env1.ELECTRON_RUN_AS_NODE;
 
@@ -181,16 +182,18 @@ try {
     assert.equal(ext1.remoteBuffer?.reservedBytes, 0);
     assert.equal(ext1.remoteBuffer?.policyState, 'SPECULATIVE_NETWORK_DISABLED');
   }
-  if (fixTwo || fixThree || fixFour) {
+  if (fixTwo || fixThree || fixFour || fixFourR2) {
     assert.equal(ext1.playbackTrace?.sessionRecorded, true);
     assert.equal(ext1.playbackTrace?.redacted, true);
     assert.match(
       ext1.playbackTrace?.build.buildId,
-      fixFour
-        ? /^phase66\.7-uat-fix4-/
-        : fixThree
-          ? /^phase66\.7-uat-fix3-/
-          : /phase66\.7-uat-fix2/,
+      fixFourR2
+        ? /^phase66\.7-uat-fix4-r2-/
+        : fixFour
+          ? /^phase66\.7-uat-fix4-/
+          : fixThree
+            ? /^phase66\.7-uat-fix3-/
+            : /phase66\.7-uat-fix2/,
     );
     assert.match(ext1.playbackTrace?.build.sourceRevision, /^[0-9a-f]{7,40}$/);
   }

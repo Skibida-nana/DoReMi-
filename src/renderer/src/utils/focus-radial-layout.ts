@@ -712,25 +712,28 @@ export function estimateLyricGroupHeightPx(
   maxWidthPx: number,
   isCenter: boolean,
 ): number {
-  const safeWidth = Math.max(152, maxWidthPx * 0.89);
+  // Leave room for bold glyphs and the earlier breaks chosen by text-wrap: pretty.
+  const safeWidth = Math.max(1, maxWidthPx * 0.87);
   const estimateWrappedLineCount = (text: string, fontPx: number, boldCenter: boolean): number => {
     const trimmed = text.trim();
     if (!trimmed) return 1;
-    const latinFactor = boldCenter ? 0.57 : 0.52;
+    const latinFactor = boldCenter ? 0.60 : 0.55;
     const upperFactor = boldCenter ? 0.68 : 0.62;
     const spaceWidth = fontPx * (boldCenter ? 0.30 : 0.28);
 
     const measureTokenPx = (token: string): number => {
       let units = 0;
-      for (let i = 0; i < token.length; i += 1) {
-        const code = token.charCodeAt(i);
+      for (const char of token.normalize('NFC')) {
+        const code = char.codePointAt(0)!;
         const isWideCjk =
           (code >= 0x3000 && code <= 0x9fff) ||
           (code >= 0xac00 && code <= 0xd7af) ||
           (code >= 0xff00 && code <= 0xffef);
-        if (isWideCjk) {
+        if (/\p{Mark}/u.test(char)) {
+          continue;
+        } else if (isWideCjk || code >= 0x1f000) {
           units += 1.0;
-        } else if (code >= 0x41 && code <= 0x5a) {
+        } else if (/\p{Lu}/u.test(char)) {
           units += upperFactor;
         } else {
           units += latinFactor;
@@ -775,7 +778,7 @@ export function estimateLyricGroupHeightPx(
       }
     }
 
-    return Math.max(1, Math.min(12, lineCount));
+    return lineCount;
   };
 
   const mainLines = estimateWrappedLineCount(lines[0] ?? '', mainFontPx, isCenter);
@@ -814,7 +817,7 @@ export interface AdaptiveMultilineLyricLayoutResult {
  * Pure non-overlapping multiline radial lyrics positioner (`Phase 4.4C` + `Phase 6.6.7 FIX3`):
  * - Allocates actual height per lyric group (`measuredHeights` keyed at exact arc-derived slot width,
  *   with word-aware deterministic fallback), guaranteeing ZERO text overlap across 1–4+ line groups.
- * - Uses bounded 2-pass `Y ↔ dxPx ↔ widthPx` convergence so X offsets follow the original
+ * - Uses bounded `Y ↔ dxPx ↔ widthPx` convergence so X offsets follow the original
  *   `computeVinylRadialChordX` arc at each group's corrected vertical position while available width
  *   matches actual DOM wrapping width cleanly without oscillation.
  * - Adapts visible slot window (`9 -> 7 -> 5 -> 3`, with `1` emergency micro-viewport fallback)
@@ -838,6 +841,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
   outerFontPx: number;
   adj3FontPx: number;
   farFontPx: number;
+  getTextInsetPx?: (groupIndex: number) => number;
   getMeasuredHeight?: (groupIndex: number, fontSizePx: number, widthPx: number) => number | undefined;
 }): AdaptiveMultilineLyricLayoutResult {
   const {
@@ -858,6 +862,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
     outerFontPx,
     adj3FontPx,
     farFontPx,
+    getTextInsetPx,
     getMeasuredHeight,
   } = input;
 
@@ -908,7 +913,12 @@ export function computeAdaptiveMultilineLyricLayout(input: {
     const height =
       typeof measured === 'number' && Number.isFinite(measured) && measured > 8
         ? Math.ceil(measured)
-        : estimateLyricGroupHeightPx(lyricGroups[idx].lines, fontPx, quantizedW, dist === 0);
+        : estimateLyricGroupHeightPx(
+          lyricGroups[idx].lines,
+          fontPx,
+          quantizedW - (getTextInsetPx?.(idx) ?? 0),
+          dist === 0,
+        );
     return { height, fontSizePx: fontPx };
   };
 
@@ -922,12 +932,10 @@ export function computeAdaptiveMultilineLyricLayout(input: {
     centerY: number;
     stageHeight: number;
   } | null => {
-    const slotMetrics = new Map<number, { height: number; fontSizePx: number; idx: number; widthPx: number }>();
+    const slotMetrics = new Map<number, { height: number; fontSizePx: number }>();
     for (const d of deltas) {
       const idx = centerIndex + d;
-      const availW = widthsByDelta.get(d) ?? quantizeLyricSlotWidthPx(maxWidthPx - (d < 0 ? 16 : 0));
-      const { height, fontSizePx } = measureSlotAtWidth(idx, d, availW);
-      slotMetrics.set(d, { height, fontSizePx, idx, widthPx: availW });
+      slotMetrics.set(d, measureSlotAtWidth(idx, d, widthsByDelta.get(d)!));
     }
 
     const centerMetric = slotMetrics.get(0);
@@ -964,7 +972,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
       const prevCloser = i === 0 ? 0 : negDeltas[i - 1];
       const m = slotMetrics.get(d)!;
       cursorTop -= pairGapForAdjacent(d, prevCloser) + m.height;
-      yMap.set(d, { yPx: Math.max(0, cursorTop), height: m.height, fontSizePx: m.fontSizePx });
+      yMap.set(d, { yPx: cursorTop, height: m.height, fontSizePx: m.fontSizePx });
     }
 
     let cursorBottom = centerTop + centerMetric.height;
@@ -1006,9 +1014,10 @@ export function computeAdaptiveMultilineLyricLayout(input: {
         d === 0
           ? Math.round(Math.max(minSafeDx, 0))
           : Math.round(Math.max(minSafeDx, Math.max(-44, Math.min(34, rawDx))));
-      const rawWidth = quantizeLyricSlotWidthPx(maxWidthPx - Math.max(0, dxPx));
-      const prevWidth = widthsByDelta.get(d);
-      const widthPx = prevWidth !== undefined ? Math.min(prevWidth, rawWidth) : rawWidth;
+      const widthPx = Math.min(
+        widthsByDelta.get(d)!,
+        quantizeLyricSlotWidthPx(maxWidthPx - Math.max(0, dxPx)),
+      );
 
       positionsByDelta.set(d, {
         groupIndex: idx,
@@ -1047,44 +1056,37 @@ export function computeAdaptiveMultilineLyricLayout(input: {
       initialWidths.set(d, quantizeLyricSlotWidthPx(maxWidthPx - (d < 0 ? 16 : 0)));
     }
 
-    // Pass 1: initial vertical layout -> arc dxPx -> exact quantized slot widths
-    const pass1 = buildVerticalAndArcPass(deltas, initialWidths);
-    if (!pass1) return null;
+    let widths = initialWidths;
+    for (let passIndex = 0; passIndex < 3; passIndex += 1) {
+      const pass = buildVerticalAndArcPass(deltas, widths);
+      if (!pass) return null;
 
-    const pass2Widths = new Map<number, number>();
-    let widthsChanged = false;
-    for (const [d, pos] of pass1.positionsByDelta) {
-      const nextW = quantizeLyricSlotWidthPx(maxWidthPx - Math.max(0, pos.dxPx));
-      pass2Widths.set(d, nextW);
-      if (nextW !== initialWidths.get(d)) {
-        widthsChanged = true;
+      const nextWidths = new Map<number, number>();
+      for (const [d, pos] of pass.positionsByDelta) {
+        // The seed pass may widen above-center slots. Later passes only narrow.
+        nextWidths.set(d, passIndex === 0
+          ? quantizeLyricSlotWidthPx(maxWidthPx - Math.max(0, pos.dxPx))
+          : pos.widthPx);
       }
+      if (deltas.every((d) => nextWidths.get(d) === widths.get(d))) return pass;
+      widths = nextWidths;
     }
 
-    if (!widthsChanged) {
-      return pass1;
+    // The rim's equator bounds clearance at every Y. Measure once at widths
+    // that fit even at the maximum possible dx, so this last pass cannot narrow.
+    const maxSafeDx = Math.round(guideCenterX + focusArcRadiusPx + minRimMargin - baseLeftPx);
+    for (const d of deltas) {
+      const maxDx = Math.max(maxSafeDx, d === 0 ? 0 : 34);
+      widths.set(d, Math.min(widths.get(d)!, quantizeLyricSlotWidthPx(maxWidthPx - maxDx)));
     }
-
-    // Pass 2: re-evaluate heights at exact arc-derived slot widths and recompute arc coordinates
-    const pass2 = buildVerticalAndArcPass(deltas, pass2Widths);
-    if (!pass2) return pass1;
-
-    let narrowedFurther = false;
-    const pass3Widths = new Map<number, number>();
-    for (const [d, pos] of pass2.positionsByDelta) {
-      pass3Widths.set(d, pos.widthPx);
-      if (pos.widthPx < (pass2Widths.get(d) ?? pos.widthPx)) {
-        narrowedFurther = true;
-      }
-    }
-    return narrowedFurther ? (buildVerticalAndArcPass(deltas, pass3Widths) ?? pass2) : pass2;
+    return buildVerticalAndArcPass(deltas, widths);
   };
 
   const candidates = ([9, 7, 5, 3, 1] as const).filter(
     (c) => c <= preferredVisibleCount || c === 5 || c === 3 || c === 1,
   );
   let chosenCount: 1 | 3 | 5 | 7 | 9 = 3;
-  let chosenSolved = solveCandidateCount(3) ?? solveCandidateCount(1);
+  let chosenSolved: ReturnType<typeof solveCandidateCount> = null;
 
   for (const count of candidates) {
     const solved = solveCandidateCount(count);

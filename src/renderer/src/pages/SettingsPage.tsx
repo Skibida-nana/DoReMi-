@@ -90,7 +90,17 @@ export function SettingsPage() {
   const library = useLibraryState();
   const dsp = useAudioDspState();
   const userAccent = uiStore.getUserAccentPalette();
-  const [section, setSection] = useState<SettingsSection>('playback');
+  const [section, setSection] = useState<SettingsSection>(() => {
+    return uiStore.getPendingSettingsSection().section ?? 'playback';
+  });
+
+  useEffect(() => {
+    const { section: requested, seq } = uiStore.getPendingSettingsSection();
+    if (requested) {
+      setSection(requested);
+      uiStore.clearPendingSettingsSection(seq);
+    }
+  }, [ui]);
 
   const { enabled: fadeEnabled, durationSec: fadeDurationSec } = ui.preferences.transition;
   const audioLab = uiStore.getAudioLabSettings();
@@ -407,6 +417,30 @@ export function SettingsPage() {
                     />
                   </div>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+                <div className="space-y-1">
+                  <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                    Chẩn đoán phát nhạc &amp; Đĩa than (Playback Diagnostics)
+                  </h3>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Ghi trace trạng thái phát nhạc, hiệu ứng đĩa than Vinyl và mốc chuyển bài ra tệp JSON (hoạt động độc lập cả khi nghe Local).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="settings-playback-open-diagnostics-btn"
+                  onClick={() => setSection('diagnostics')}
+                  style={{
+                    backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
+                    borderColor: `rgba(${userAccent.glowRgb}, 0.35)`,
+                  }}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:brightness-110"
+                >
+                  <Activity className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                  <span>Mở Chẩn đoán phát nhạc</span>
+                </button>
               </div>
 
               <div className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">

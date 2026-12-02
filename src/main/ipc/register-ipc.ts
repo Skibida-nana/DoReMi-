@@ -73,6 +73,8 @@ export interface RegisterIpcOptions {
   databasePath: string;
   sqliteVersion?: string;
   userDataDir?: string;
+  diagnosticProfileMode?: RuntimeDiagnosticsIdentity['diagnosticProfileMode'];
+  gpuDisabledDiagnostic?: boolean;
 }
 
 const VALID_LYRICS_ENCODINGS = new Set<LyricsEncodingOption>([
@@ -93,9 +95,17 @@ declare const __DOREMI_TRACE_BUILD__: {
 
 function readRuntimeDiagnosticsIdentity(
   sender: Electron.WebContents,
+  {
+    diagnosticProfileMode = 'normal',
+    gpuDisabledDiagnostic = false,
+  }: Pick<RegisterIpcOptions, 'diagnosticProfileMode' | 'gpuDisabledDiagnostic'>,
 ): RuntimeDiagnosticsIdentity {
   const build = typeof __DOREMI_TRACE_BUILD__ === 'undefined' ? null : __DOREMI_TRACE_BUILD__;
   const allowlistedSwitches = DIAGNOSTICS_CHROMIUM_SWITCHES.filter((name) => app.commandLine.hasSwitch(name));
+  const gpuFeatureStatus = { ...app.getGPUFeatureStatus() };
+  const gpuCompositing = gpuFeatureStatus.gpu_compositing;
+  const hardwareAccelerationEnabled = !gpuDisabledDiagnostic && !app.commandLine.hasSwitch('disable-gpu') &&
+    (gpuCompositing ? !/^(disabled|unavailable)/.test(gpuCompositing) : app.isHardwareAccelerationEnabled());
   return {
     appVersion: app.getVersion(),
     buildId: build?.buildId ?? null,
@@ -106,8 +116,10 @@ function readRuntimeDiagnosticsIdentity(
     osPlatform: process.platform,
     osRelease: os.release(),
     electronZoomFactor: Number.isFinite(sender.getZoomFactor()) ? Number(sender.getZoomFactor().toFixed(4)) : 1,
-    hardwareAccelerationEnabled: app.isHardwareAccelerationEnabled(),
-    gpuFeatureStatus: { ...app.getGPUFeatureStatus() },
+    hardwareAccelerationEnabled,
+    diagnosticProfileMode,
+    gpuDisabledDiagnostic,
+    gpuFeatureStatus,
     backgroundThrottlingDisabled:
       allowlistedSwitches.includes('disable-background-timer-throttling') ||
       !sender.getBackgroundThrottling(),
@@ -223,7 +235,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   };
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY, (event) =>
-    readRuntimeDiagnosticsIdentity(event.sender));
+    readRuntimeDiagnosticsIdentity(event.sender, options));
   ipcMain.handle(IPC_CHANNELS.APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON, (event, input: unknown) =>
     savePlaybackDiagnostics(event.sender, input));
 

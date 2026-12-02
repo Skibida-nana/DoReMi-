@@ -1,6 +1,9 @@
 export type PlaybackDiagnosticScope = 'vinyl' | 'transition' | 'combined';
 export type PlaybackDiagnosticRecorderState = 'idle' | 'recording' | 'stopped';
 
+export type VinylPreferenceSource = 'localStorage-v2' | 'localStorage-legacy' | 'default' | 'unavailable';
+export type VinylPreferenceHydrationState = 'hydrated' | 'default-fallback' | 'parse-error' | 'ssr';
+
 export interface RuntimeDiagnosticsIdentity {
   appVersion: string;
   buildId: string | null;
@@ -12,6 +15,8 @@ export interface RuntimeDiagnosticsIdentity {
   osRelease: string;
   electronZoomFactor?: number | null;
   hardwareAccelerationEnabled: boolean;
+  diagnosticProfileMode: 'normal' | 'isolated';
+  gpuDisabledDiagnostic: boolean;
   gpuFeatureStatus: Record<string, string>;
   backgroundThrottlingDisabled: boolean;
   allowlistedSwitches: string[];

@@ -1,9 +1,9 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
-- **Active Task**: `PHASE-6.6.7-UAT-FIX4` (Task 1 Final Stabilization — Vinyl Runtime Diagnostics & Fast Track Transition) · `CANDIDATE_VERIFIED · PARTIAL · AWAITING_USER_VALIDATION` (`HYBRID`: Antigravity Orchestrator + Codex CLI).
-- **Coordination & Handoff**: [`.ai-context/TASK_1_COORDINATION.md`](./TASK_1_COORDINATION.md) (`active_stage: H_COMPLETED`, `status: AWAITING_PHYSICAL_UAT`) · Accepted Visual Baseline: `FIX3` ([`TASK_1_FOCUS_VINYL_BASELINE.md`](../docs/phase-6/TASK_1_FOCUS_VINYL_BASELINE.md)).
-- **Ứng viên phát hành hiện hành**: [`release/v1.0.0-rc.9-phase66-uat-fix.4/`](../release/v1.0.0-rc.9-phase66-uat-fix.4/SHA256SUMS.txt) (`buildId = phase66.7-uat-fix4-20261201`; `272/272` Electron tests PASS, `25/25` resource benchmark PASS, `N = 20` transition benchmark PASS, `DoReMi.exe` 2-boot + upgrade từ FIX3 + Search Local/LAN + Diagnostics GUI E2E PASS).
-- **Recovery FIX4**: `backups/phase-6.6.7-pre-uat-fix4-checkpoint/` (`53` tệp working tree FIX3 + `344` mục SHA-256 + `5/5` artifact FIX3 khớp + `17` manifest release cũ khớp).
+- **Active Task**: `PHASE-6.6.7-UAT-FIX4-R2` (Machine-Specific Vinyl Rotation & Playback Diagnostics) · `CANDIDATE_VERIFIED · PARTIAL · AWAITING_USER_VALIDATION` (`HYBRID`: Antigravity Orchestrator/UI + Codex CLI).
+- **Ứng viên phát hành hiện hành**: [`release/v1.0.0-rc.9-phase66-uat-fix.4-r2/`](../release/v1.0.0-rc.9-phase66-uat-fix.4-r2/SHA256SUMS.txt) (`buildId = phase66.7-uat-fix4-r2-20261202`; `275/275` Electron tests PASS, `DoReMi.exe` 2-boot + upgrade từ FIX4 + Search Local/LAN + Diagnostics GUI E2E PASS).
+- **Recovery FIX4-R2**: `backups/phase-6.6.7-pre-uat-fix4-r2-checkpoint/` (`66` tệp working tree FIX4).
+- **Next Executable Action**: Thực hiện 4 bài test đối chiếu Máy A/B trên bản `release/v1.0.0-rc.9-phase66-uat-fix.4-r2/` theo [checklist FIX4-R2](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R2_WINDOWS_UAT.md) và thu `Machine-A-Vinyl-Normal-FIX4-R2.json` / `Machine-B-Vinyl-Normal-FIX4-R2.json` (và `Clean-Profile` / `GPU-Off` nếu cần).
 - **Tiến độ các Stage của FIX4**:
   - **Stage A (Antigravity — `COMPLETED`)**: Preflight, recovery checkpoint `backups/phase-6.6.7-pre-uat-fix4-checkpoint/`, phân tích log 64 request Máy B (`qa/logs/fix4-machine-b-fix3-input.json`).
   - **Stage B (Codex CLI — `COMPLETED`)**: Schema `v2` `playback-trace.ts`, IPC runtime/GPU/zoom & Save dialog, cột mốc `T0`–`T12`.

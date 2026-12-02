@@ -2573,7 +2573,7 @@ export function ServerPage() {
               <button
                 type="button"
                 data-testid="open-settings-playback-diagnostics"
-                onClick={() => uiStore.navigate('settings')}
+                onClick={() => uiStore.openSettingsSection('diagnostics')}
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
               >
                 Chẩn đoán phát nhạc ({traceSnap.eventCount})

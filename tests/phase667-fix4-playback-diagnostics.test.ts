@@ -65,6 +65,7 @@ test('offline lifecycle keeps the stopped recording and marks only a successful 
     appVersion: '1.0.0-rc.9', buildId: 'fixture-123', sourceRevision: 'abcdef123456',
     runtimeMode: 'development', electronVersion: '39.0.0', chromeVersion: '142.0.0.0',
     osPlatform: 'win32', osRelease: '10.0.26100', hardwareAccelerationEnabled: true,
+    diagnosticProfileMode: 'isolated', gpuDisabledDiagnostic: false,
     gpuFeatureStatus: { gpu_compositing: 'enabled' }, backgroundThrottlingDisabled: false,
     allowlistedSwitches: ['disable-gpu-compositing'],
   };
@@ -122,9 +123,142 @@ test('offline lifecycle keeps the stopped recording and marks only a successful 
   assert.equal(report.session.endedAt, stopped.endedAt);
   assert.equal(report.session.events[0].event, 'playback-state');
   assert.equal(report.runtime.hardwareAccelerationEnabled, true);
+  assert.equal(report.runtime.diagnosticProfileMode, 'isolated');
+  assert.equal(report.runtime.gpuDisabledDiagnostic, false);
   assert.equal(report.host, null);
   assert.equal(report.client, null);
   assert.equal(JSON.stringify(report).includes('savedFilePath'), false);
+});
+
+test('records the active vinyl preference separately from observed hydration and effective rotation', (t) => {
+  const activeKey = 'doremi_personalization_prefs_v1';
+  const v2Key = 'doremi_personalization_v2';
+  const legacyKey = 'lossless_player_personalization_v1';
+  const stored = new Map([
+    [activeKey, JSON.stringify({ vinylAnimation: 'off', displayName: 'PrivateName', avatarPath: localTrack.original_path })],
+    [v2Key, JSON.stringify({ vinylAnimation: true })],
+    [legacyKey, JSON.stringify({ vinylAnimation: true })],
+  ]);
+  const getItem = t.mock.fn((key: string) => stored.get(key) ?? null);
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: { getItem } },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+
+  playbackTrace.start({ scope: 'vinyl' });
+  const beforeObservation = buildPlaybackTraceReport().runtime;
+  assert.equal(beforeObservation.persistedVinylRotationPreference, false);
+  assert.equal(beforeObservation.hydratedVinylRotationPreference, null);
+  assert.equal(beforeObservation.effectiveVinylRotationPreference, null);
+  assert.equal(beforeObservation.preferenceHydrationState, 'default-fallback');
+  stored.set(activeKey, '{"vinylAnimation":true}');
+  playbackTrace.recordVinylLifecycle('vinyl-state', {
+    persistedVinylRotationPreference: true,
+    vinylAnimationPref: true,
+    vinylAnimationEnabled: false,
+    reducedMotionMediaQuery: true,
+    highPerformanceMode: false,
+  });
+  playbackTrace.recordVinylLifecycle('vinyl-unmount', { vinylMounted: false });
+  playbackTrace.stop();
+  const report = buildPlaybackTraceReport();
+  const preferences = {
+    persistedVinylRotationPreference: false,
+    hydratedVinylRotationPreference: true,
+    effectiveVinylRotationPreference: false,
+    preferenceSource: 'localStorage-v2',
+    preferenceHydrationState: 'hydrated',
+    reducedMotionMediaQuery: true,
+    highPerformanceMode: false,
+  };
+  for (const [key, value] of Object.entries(preferences)) {
+    assert.equal(report.runtime[key as keyof typeof preferences], value);
+    assert.equal(report.session.events[0].values[key], value);
+  }
+  assert.deepEqual(getItem.mock.calls.map(({ arguments: args }) => args), [[activeKey]]);
+  assert.doesNotMatch(JSON.stringify(report), /PrivateName|avatarPath|displayName/);
+
+  playbackTrace.reset();
+  for (const [storedValue, coerced] of [
+    [false, false], [0, false], ['false', false], ['0', false], [' OFF ', false],
+    [true, true], [1, true], ['true', true], ['1', true], [' ON ', true], [2, true],
+  ] as const) {
+    stored.set(activeKey, JSON.stringify({ vinylAnimation: storedValue }));
+    const mirror = buildPlaybackTraceReport().runtime;
+    assert.equal(mirror.persistedVinylRotationPreference, coerced);
+    assert.equal(mirror.preferenceSource, 'localStorage-v2');
+  }
+  stored.set(activeKey, '{"vinylAnimation":"unknown"}');
+  assert.equal(buildPlaybackTraceReport().runtime.persistedVinylRotationPreference, null);
+  stored.delete(activeKey);
+  stored.delete(v2Key);
+  const legacyOnly = buildPlaybackTraceReport().runtime;
+  assert.equal(legacyOnly.persistedVinylRotationPreference, null);
+  assert.equal(legacyOnly.preferenceSource, 'default');
+  assert.equal(legacyOnly.preferenceHydrationState, 'default-fallback');
+  stored.clear();
+  stored.set(activeKey, '{"vinylAnimation":"PrivateTrack"');
+  const invalid = buildPlaybackTraceReport().runtime;
+  assert.equal(invalid.persistedVinylRotationPreference, null);
+  assert.equal(invalid.preferenceSource, 'default');
+  assert.equal(invalid.preferenceHydrationState, 'parse-error');
+  stored.clear();
+  assert.equal(buildPlaybackTraceReport().runtime.preferenceHydrationState, 'default-fallback');
+  getItem.mock.mockImplementation(() => { throw new Error('PrivateName'); });
+  assert.equal(buildPlaybackTraceReport().runtime.preferenceSource, 'unavailable');
+});
+
+test('allowlists preference fields and runtime profile metadata in schema v2', () => {
+  const privateValue = 'C:\\Users\\PrivateName\\Music';
+  playbackTrace.start();
+  playbackTrace.recordVinylLifecycle('vinyl-state', {
+    persistedVinylRotationPreference: privateValue,
+    hydratedVinylRotationPreference: 1,
+    effectiveVinylRotationPreference: privateValue,
+    preferenceSource: privateValue,
+    preferenceHydrationState: privateValue,
+    reducedMotionMediaQuery: privateValue,
+    highPerformanceMode: privateValue,
+    unrelatedPreference: true,
+  });
+  playbackTrace.stop();
+  const identity = {
+    diagnosticProfileMode: privateValue,
+    gpuDisabledDiagnostic: privateValue,
+    allowlistedSwitches: [],
+    userDataDir: privateValue,
+  } as unknown as RuntimeDiagnosticsIdentity;
+  const report = buildPlaybackTraceReport(null, null, null, identity);
+  assert.equal(report.schemaVersion, 2);
+  assert.equal(report.runtime.preferenceHydrationState, 'ssr');
+  assert.equal(report.runtime.diagnosticProfileMode, null);
+  assert.equal(report.runtime.gpuDisabledDiagnostic, null);
+  assert.deepEqual(report.session.events[0].values, {
+    persistedVinylRotationPreference: null,
+    hydratedVinylRotationPreference: null,
+    effectiveVinylRotationPreference: null,
+    preferenceSource: 'unavailable',
+    preferenceHydrationState: 'ssr',
+    reducedMotionMediaQuery: null,
+    highPerformanceMode: null,
+  });
+  assert.doesNotMatch(JSON.stringify(report), /PrivateName|userDataDir|unrelatedPreference/);
+
+  const isolated = buildPlaybackTraceReport(null, null, null, {
+    ...identity, diagnosticProfileMode: 'isolated', gpuDisabledDiagnostic: true,
+  }).runtime;
+  assert.equal(isolated.diagnosticProfileMode, 'isolated');
+  assert.equal(isolated.gpuDisabledDiagnostic, true);
+  const normal = buildPlaybackTraceReport(null, null, null, {
+    ...identity, diagnosticProfileMode: 'normal', gpuDisabledDiagnostic: false,
+  }).runtime;
+  assert.equal(normal.diagnosticProfileMode, 'normal');
+  assert.equal(normal.gpuDisabledDiagnostic, false);
 });
 
 test('canceling or saving a live snapshot leaves recording active and preserves the unsaved session', async (t) => {
@@ -173,12 +307,12 @@ test('canceling or saving a live snapshot leaves recording active and preserves 
   assert.equal(playbackTrace.getSnapshot(), stopped);
 });
 
-test('canceling the native save dialog through diagnostics IPC keeps the recording unsaved', async (t) => {
+async function loadMockDiagnosticsIpc() {
   const bundled = await build({
     stdin: {
       contents: [
         "export { registerIpcHandlers } from './src/main/ipc/register-ipc';",
-        "export { dialog, ipcMain } from 'electron';",
+        "export { app, dialog, ipcMain } from 'electron';",
       ].join('\n'),
       resolveDir: process.cwd(),
     },
@@ -198,12 +332,61 @@ test('canceling the native save dialog through diagnostics IPC keeps the recordi
       },
     }],
   });
-  const native = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64')) as {
+  return await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64')) as {
     registerIpcHandlers(options: RegisterIpcOptions): void;
+    app: Pick<Electron.App, 'commandLine' | 'getVersion' | 'isPackaged' | 'isHardwareAccelerationEnabled'> & {
+      getGPUFeatureStatus(): Partial<Electron.GPUFeatureStatus>;
+    };
     dialog: { showSaveDialog?: () => Promise<{ canceled: boolean }> };
-    ipcMain: { handlers: Map<string, (event: { sender: object }, input: unknown) =>
-      ReturnType<NonNullable<LosslessDesktopApi['exportPlaybackDiagnosticsJson']>>> };
+    ipcMain: { handlers: Map<string, (event: { sender: object }, input?: unknown) => unknown> };
   };
+}
+
+test('runtime diagnostics IPC reports observed GPU compositing and the requested disable mode independently', async () => {
+  const native = await loadMockDiagnosticsIpc();
+  const switches = new Set<string>();
+  let compositing: string | undefined;
+  let accelerationEnabled = true;
+  Object.assign(native.app, {
+    commandLine: { hasSwitch: (name: string) => switches.has(name) },
+    getVersion: () => '1.0.0-rc.9',
+    getGPUFeatureStatus: () => compositing === undefined ? {} : { gpu_compositing: compositing },
+    isHardwareAccelerationEnabled: () => accelerationEnabled,
+  });
+  const sender = { getZoomFactor: () => 1, getBackgroundThrottling: () => true };
+  const readIdentity = (gpuDisabledDiagnostic: boolean) => {
+    native.registerIpcHandlers({
+      databasePath: ':memory:', diagnosticProfileMode: 'isolated', gpuDisabledDiagnostic,
+    } as RegisterIpcOptions);
+    const handler = native.ipcMain.handlers.get(IPC_CHANNELS.APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY);
+    assert.ok(handler);
+    return handler({ sender }) as RuntimeDiagnosticsIdentity;
+  };
+
+  for (const status of ['disabled_software', 'disabled_off', 'unavailable_software', 'unavailable_off']) {
+    compositing = status;
+    const identity = readIdentity(false);
+    assert.equal(identity.gpuFeatureStatus.gpu_compositing, status);
+    assert.equal(identity.hardwareAccelerationEnabled, false);
+    assert.equal(identity.gpuDisabledDiagnostic, false);
+  }
+  compositing = 'enabled';
+  assert.equal(readIdentity(false).hardwareAccelerationEnabled, true);
+  switches.add('disable-gpu');
+  const disabledBySwitch = readIdentity(false);
+  assert.equal(disabledBySwitch.hardwareAccelerationEnabled, false);
+  assert.equal(disabledBySwitch.gpuDisabledDiagnostic, false);
+  switches.clear();
+  const disabledByDiagnostic = readIdentity(true);
+  assert.equal(disabledByDiagnostic.hardwareAccelerationEnabled, false);
+  assert.equal(disabledByDiagnostic.gpuDisabledDiagnostic, true);
+  compositing = undefined;
+  accelerationEnabled = false;
+  assert.equal(readIdentity(false).hardwareAccelerationEnabled, false);
+});
+
+test('canceling the native save dialog through diagnostics IPC keeps the recording unsaved', async (t) => {
+  const native = await loadMockDiagnosticsIpc();
   const saveDialog = t.mock.fn(async () => ({ canceled: true }));
   native.dialog.showSaveDialog = saveDialog;
   native.registerIpcHandlers({ databasePath: ':memory:' } as RegisterIpcOptions);

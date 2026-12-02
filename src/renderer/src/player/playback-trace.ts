@@ -5,6 +5,8 @@ import {
   type PlaybackDiagnosticRecorderState,
   type PlaybackDiagnosticScope,
   type RuntimeDiagnosticsIdentity,
+  type VinylPreferenceHydrationState,
+  type VinylPreferenceSource,
 } from '../../../shared/types/diagnostics';
 
 export type TraceValue = string | number | boolean | null | string[] | number[][];
@@ -102,6 +104,8 @@ const eventEnums = {
   visibility: ['visible', 'hidden', 'collapse'],
   documentVisibilityState: visibilityStates,
   mode: ['standard', 'focus', 'focus-vinyl', 'storyboard'],
+  preferenceSource: ['localStorage-v2', 'localStorage-legacy', 'default', 'unavailable'] satisfies VinylPreferenceSource[],
+  preferenceHydrationState: ['hydrated', 'default-fallback', 'parse-error', 'ssr'] satisfies VinylPreferenceHydrationState[],
 };
 
 const numericFields = [
@@ -120,6 +124,7 @@ const booleanFields = [
   'appHidden', 'vinylAnimationEnabled', 'prefersReducedMotionMedia', 'suppressResumeTransitions',
   'vinylMounted', 'rotationRequested', 'rotationAllowed', 'animationPending', 'reducedMotionMediaQuery',
   'highPerformanceMode', 'vinylAnimationPref', 'reducedMotionPref', 'backgroundEffectsPref', 'dynamicAlbumColorsPref',
+  'persistedVinylRotationPreference', 'hydratedVinylRotationPreference', 'effectiveVinylRotationPreference',
 ];
 
 const finite = (value: unknown): number | null =>
@@ -169,6 +174,67 @@ function redactValues(values: Record<string, TraceValue>): Record<string, TraceV
   return clean;
 }
 
+const activeVinylPreferenceKey = 'doremi_personalization_prefs_v1';
+const vinylPreferenceKeys = [
+  [activeVinylPreferenceKey, 'localStorage-v2'],
+] as const;
+
+// Match ui-store.ts coercion while keeping absent or unrecognized storage values unknown.
+function coercePrefBool(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+    if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+  }
+  return null;
+}
+
+function readPersistedVinylPreference(): {
+  persistedVinylRotationPreference: boolean | null;
+  preferenceSource: VinylPreferenceSource;
+  preferenceHydrationState: Exclude<VinylPreferenceHydrationState, 'hydrated'>;
+} {
+  if (typeof window === 'undefined') {
+    return {
+      persistedVinylRotationPreference: null, preferenceSource: 'unavailable', preferenceHydrationState: 'ssr',
+    };
+  }
+  let parseError = false;
+  try {
+    for (const [key, source] of vinylPreferenceKeys) {
+      const raw = window.localStorage.getItem(key);
+      if (raw === null) continue;
+      try {
+        const stored: unknown = JSON.parse(raw);
+        if (stored && typeof stored === 'object' && 'vinylAnimation' in stored && Object.hasOwn(stored, 'vinylAnimation')) {
+          const preference = coercePrefBool(stored.vinylAnimation);
+          if (preference !== null) {
+            return {
+              persistedVinylRotationPreference: preference,
+              preferenceSource: source,
+              preferenceHydrationState: 'default-fallback',
+            };
+          }
+        }
+      } catch {
+        parseError = true;
+      }
+      if (key === activeVinylPreferenceKey) break;
+    }
+  } catch {
+    return {
+      persistedVinylRotationPreference: null, preferenceSource: 'unavailable', preferenceHydrationState: 'default-fallback',
+    };
+  }
+  return {
+    persistedVinylRotationPreference: null,
+    preferenceSource: 'default',
+    preferenceHydrationState: parseError ? 'parse-error' : 'default-fallback',
+  };
+}
+
 function captureRendererEnvironment() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return null;
   const root = document.documentElement.dataset;
@@ -200,6 +266,14 @@ let droppedEventCount = 0;
 let coalescedEventCount = 0;
 let warningCode: PlaybackTraceStatusSnapshot['warningCode'] = null;
 let rendererEnvironment: ReturnType<typeof captureRendererEnvironment> = null;
+let persistedVinylPreference: ReturnType<typeof readPersistedVinylPreference> | null = null;
+const vinylRuntimeFields = [
+  ['hydratedVinylRotationPreference', 'vinylAnimationPref'],
+  ['effectiveVinylRotationPreference', 'vinylAnimationEnabled'],
+  ['reducedMotionMediaQuery', 'prefersReducedMotionMedia'],
+  ['highPerformanceMode', 'highPerformanceMode'],
+] as const;
+let observedVinylPreferences: Partial<Record<(typeof vinylRuntimeFields)[number][0], boolean | null>> = {};
 let nextEventKey = 0;
 let lastEvent: TraceEvent | null = null;
 let snapshot: PlaybackTraceStatusSnapshot;
@@ -283,6 +357,20 @@ function evict(key: number) {
 
 function append(event: string, values: Record<string, TraceValue>, category: PlaybackTraceCategory, now: number) {
   const clean = redactValues(values);
+  if (category === 'vinyl') {
+    for (const [key, alias] of vinylRuntimeFields) {
+      if (!Object.hasOwn(clean, key) && !Object.hasOwn(clean, alias)) continue;
+      const value = bool(Object.hasOwn(clean, key) ? clean[key] : clean[alias]);
+      clean[key] = value;
+      observedVinylPreferences[key] = value;
+    }
+    if (persistedVinylPreference) {
+      Object.assign(clean, persistedVinylPreference);
+      if (typeof observedVinylPreferences.hydratedVinylRotationPreference === 'boolean') {
+        clean.preferenceHydrationState = 'hydrated';
+      }
+    }
+  }
   const isSample = event === 'vinyl-sample';
   if (isSample && lastEvent?.event === event && JSON.stringify(lastEvent.values) === JSON.stringify(clean)) {
     coalescedEventCount += 1;
@@ -343,6 +431,8 @@ function clearSession() {
   sessionId = startedAt = endedAt = exportedAt = null;
   startedPerfMs = stoppedElapsedMs = droppedEventCount = coalescedEventCount = nextEventKey = 0;
   warningCode = lastEvent = rendererEnvironment = null;
+  persistedVinylPreference = null;
+  observedVinylPreferences = {};
   events.clear();
   vinylSamples.clear();
   counts.playback = counts.vinyl = counts.transition = 0;
@@ -360,6 +450,7 @@ export const playbackTrace = {
     startedAt = new Date().toISOString();
     startedPerfMs = performance.now();
     rendererEnvironment = captureRendererEnvironment();
+    persistedVinylPreference = readPersistedVinylPreference();
     refreshSampler();
     publish(startedPerfMs, true);
     lastNotificationMs = -Infinity;
@@ -449,6 +540,7 @@ export function buildPlaybackTraceReport(
 ) {
   isRecording();
   const current = getSnapshot();
+  const vinylPreference = persistedVinylPreference ?? readPersistedVinylPreference();
   const recent = <T extends { timestamp: string }>(traces: readonly T[]) =>
     traces.filter(({ timestamp }) => matching(timestamp, utcTimestamp) !== null &&
       (!current.startedAt || (timestamp >= current.startedAt && (!current.endedAt || timestamp <= current.endedAt))));
@@ -471,6 +563,8 @@ export function buildPlaybackTraceReport(
       osRelease: matching(runtimeIdentity?.osRelease, /^\d+(?:\.\d+){1,4}(?:-[0-9a-z.-]+)?$/i),
       electronZoomFactor: finite(runtimeIdentity?.electronZoomFactor),
       hardwareAccelerationEnabled: bool(runtimeIdentity?.hardwareAccelerationEnabled),
+      diagnosticProfileMode: enumValue(runtimeIdentity?.diagnosticProfileMode, ['normal', 'isolated']),
+      gpuDisabledDiagnostic: bool(runtimeIdentity?.gpuDisabledDiagnostic),
       gpuFeatureStatus: Object.fromEntries(gpuStatusKeys.flatMap((key) => {
         const status = matching(runtimeIdentity?.gpuFeatureStatus?.[key], /^(?:enabled|disabled|unavailable)(?:_[a-z]+){0,4}$/);
         return status === null ? [] : [[key, status]];
@@ -478,6 +572,16 @@ export function buildPlaybackTraceReport(
       backgroundThrottlingDisabled: bool(runtimeIdentity?.backgroundThrottlingDisabled),
       allowlistedSwitches: DIAGNOSTICS_CHROMIUM_SWITCHES.filter((name) => runtimeIdentity?.allowlistedSwitches.includes(name)),
       renderer: rendererEnvironment ? { ...rendererEnvironment } : null,
+      ...vinylPreference,
+      preferenceHydrationState: typeof observedVinylPreferences.hydratedVinylRotationPreference === 'boolean'
+        ? 'hydrated'
+        : vinylPreference.preferenceHydrationState,
+      hydratedVinylRotationPreference: observedVinylPreferences.hydratedVinylRotationPreference ?? null,
+      effectiveVinylRotationPreference: observedVinylPreferences.effectiveVinylRotationPreference ?? null,
+      reducedMotionMediaQuery: Object.hasOwn(observedVinylPreferences, 'reducedMotionMediaQuery')
+        ? observedVinylPreferences.reducedMotionMediaQuery ?? null
+        : rendererEnvironment?.prefersReducedMotionMedia ?? null,
+      highPerformanceMode: observedVinylPreferences.highPerformanceMode ?? null,
     },
     session: {
       sessionId: current.sessionId, scope: current.scope, state: current.state, startedAt: current.startedAt,

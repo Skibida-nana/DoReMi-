@@ -30,6 +30,8 @@ import { DEFAULT_DOREMI_ARTWORK_URL } from '../../assets/default-artwork';
 import { useLibraryState } from '../../stores/library-store';
 import { uiStore } from '../../stores/ui-store';
 
+declare const __DOREMI_TRACE_BUILD__: { buildId: string | null };
+
 export interface AboutSectionProps {
   onOpenGuide?: () => void;
 }
@@ -68,6 +70,10 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
   const library = useLibraryState();
   const userAccent = uiStore.getUserAccentPalette();
   const [appInfo, setAppInfo] = useState<AppRuntimeInfo | null>(null);
+  const [runtimeIdentity, setRuntimeIdentity] = useState<{
+    appVersion: string;
+    buildId: string | null;
+  } | null>(null);
   const [showTechDetails, setShowTechDetails] = useState(true);
   const [showCredits, setShowCredits] = useState(false);
   const [codecReport, setCodecReport] = useState<OptionalCodecStatusReport | null>(null);
@@ -76,11 +82,11 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
   useEffect(() => {
     let active = true;
     const api = typeof window !== 'undefined' ? window.losslessApi : undefined;
-    if (!api?.getAppInfo) {
+    if (!api) {
       return;
     }
     void api
-      .getAppInfo()
+      .getAppInfo?.()
       .then((info) => {
         if (active) {
           setAppInfo(info);
@@ -89,15 +95,23 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
       .catch(() => {
         // Non-fatal in preview/test harnesses
       });
+    void api.getRuntimeDiagnosticsIdentity?.().then(({ appVersion, buildId }) => {
+      if (active) setRuntimeIdentity({ appVersion, buildId });
+    }).catch(() => {
+      // The renderer's build identity is available in candidate builds.
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  const versionText = appInfo?.appVersion ?? 'Web Preview';
-  const channelText = appInfo?.appVersion
+  const appVersion = appInfo?.appVersion ?? runtimeIdentity?.appVersion;
+  const versionText = appVersion ?? 'Web Preview';
+  const buildId = runtimeIdentity?.buildId ??
+    (typeof __DOREMI_TRACE_BUILD__ === 'undefined' ? null : __DOREMI_TRACE_BUILD__.buildId);
+  const channelText = appVersion
     ? formatReleaseChannelBadge(
-        appInfo.releaseChannel ?? resolveReleaseChannel(appInfo.appVersion),
+        appInfo?.releaseChannel ?? resolveReleaseChannel(appVersion),
       )
     : 'Browser Preview';
   const platformText = appInfo
@@ -149,6 +163,11 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
                   {channelText}
                 </span>
               </div>
+              {buildId && (
+                <p data-testid="about-build-id" className="font-mono-tabular mt-1 break-all text-[11.5px] text-[var(--text-muted)]">
+                  Build {buildId}
+                </p>
+              )}
               <p className="mt-1 text-[13.5px] font-medium text-[var(--text-secondary)]">
                 {DOREMI_PRODUCT_SUBTITLE}
               </p>

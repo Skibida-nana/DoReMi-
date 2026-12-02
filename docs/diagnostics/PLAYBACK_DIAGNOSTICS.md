@@ -1,7 +1,9 @@
 # Hướng dẫn & Kiến trúc Chẩn đoán Phát nhạc (`Playback Diagnostics` v2)
 
 - **Phiên bản Schema**: `schemaVersion: 2`
-- **Mã bản dựng bắt đầu áp dụng**: `phase66.7-uat-fix4-20261201` (`release/v1.0.0-rc.9-phase66-uat-fix.4/`)
+- **Mã bản dựng bắt đầu áp dụng**: `phase66.7-uat-fix4-20261201` (nâng cấp thêm `persisted`/`hydrated`/`effective` preference & profile chẩn đoán tại `phase66.7-uat-fix4-r2-20261202`)
+- **Lối tắt nhanh**: Có thể mở trực tiếp từ **Cài đặt → Chẩn đoán phát nhạc** hoặc nút **Mở Chẩn đoán phát nhạc** ở cuối tab **Cài đặt → Phát nhạc**.
+- **Chế độ khởi chạy cô lập (`--diagnostic-profile` & `--diagnostic-disable-gpu`)**: Sử dụng `Run-Vinyl-Diagnostic-Clean-Profile.cmd` hoặc `Run-Vinyl-Diagnostic-GPU-Off.cmd` trong thư mục phát hành FIX4-R2 để chạy profile tạm riêng biệt dưới `%TEMP%`, không chạm tới `%APPDATA%\Lossless Player`.
 - **Phạm vi**: Chẩn đoán cục bộ (Local), LAN Direct và Remote HTTPS mà **không cần bật Server/Connect** và **không gửi bất kỳ dữ liệu nào ra ngoài**.
 
 ---

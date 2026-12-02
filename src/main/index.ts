@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, powerMonitor, session } from 'electron';
 import { ArtworkRepository } from './database/artwork-repository';
@@ -39,13 +40,21 @@ import { createMainWindow } from './windows/main-window';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
 // so renaming the packaged display/productName to "DoReMi" never creates an empty data directory.
-const isSmokeTest = process.env.DOREMI_SMOKE_TEST === '1';
+const isolatedDiagnosticProfile = process.argv.includes('--diagnostic-profile');
+const gpuDisabledDiagnostic = process.argv.includes('--diagnostic-disable-gpu');
+const diagnosticUserDataDir = isolatedDiagnosticProfile
+  ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'doremi-diag-profile-')))
+  : null;
+const isSmokeTest = !isolatedDiagnosticProfile && process.env.DOREMI_SMOKE_TEST === '1';
 const smokeUserDataOverride =
   isSmokeTest && process.env.DOREMI_SMOKE_USER_DATA
     ? path.resolve(process.env.DOREMI_SMOKE_USER_DATA)
     : null;
 
-if (smokeUserDataOverride) {
+if (diagnosticUserDataDir) {
+  app.setPath('userData', diagnosticUserDataDir);
+  app.setPath('sessionData', diagnosticUserDataDir);
+} else if (smokeUserDataOverride) {
   app.setPath('userData', smokeUserDataOverride);
 } else {
   const safeUserData = resolveSafeUserDataPath({
@@ -56,6 +65,9 @@ if (smokeUserDataOverride) {
   if (safeUserData.shouldOverride) {
     app.setPath('userData', safeUserData.targetUserDataPath);
   }
+}
+if (gpuDisabledDiagnostic) {
+  app.disableHardwareAcceleration();
 }
 
 // Must be called synchronously before app.whenReady()
@@ -167,6 +179,13 @@ function initializeApplication(): void {
   // Store library.db exclusively inside Electron's userData directory (never inside ASAR or EXE dir)
   const userDataDir = app.getPath('userData');
   const databasePath = path.join(userDataDir, 'library.db');
+  if (diagnosticUserDataDir) {
+    const databaseDir = fs.realpathSync(path.dirname(databasePath));
+    if (databaseDir !== fs.realpathSync(userDataDir) || databaseDir !== diagnosticUserDataDir ||
+        fs.lstatSync(databasePath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error('The diagnostic database must be inside the app-created profile.');
+    }
+  }
   dbConnection = openLibraryDatabase(databasePath);
   diagnosticsService = new DiagnosticsService({ userDataDir });
   diagnosticsService.record({
@@ -310,6 +329,8 @@ function initializeApplication(): void {
     databasePath,
     sqliteVersion: dbConnection.sqliteVersion,
     userDataDir,
+    diagnosticProfileMode: isolatedDiagnosticProfile ? 'isolated' : 'normal',
+    gpuDisabledDiagnostic,
   });
 
   mainWindow = createMainWindow();
@@ -362,7 +383,7 @@ function initializeApplication(): void {
     mainWindow = null;
   });
 
-  if (!isSmokeTest) {
+  if (!isSmokeTest && !isolatedDiagnosticProfile) {
     // Non-blocking background recovery for legacy M4A/ALAC tracks imported prior to Phase 4.5.1.
     // Touches ONLY stale `metadata_version < 2` tracks via header-only probe; skips immediately if none exist.
     setTimeout(() => {

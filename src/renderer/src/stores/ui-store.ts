@@ -304,10 +304,29 @@ function loadInitialPreferences(): PersonalizationPreferences {
     : [];
   const validFontIds = new Set(editorialFonts.map((f) => f.id));
 
+  const coercePrefBool = (val: unknown, fallback: boolean): boolean => {
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'number') return val !== 0;
+    if (typeof val === 'string') {
+      const normalized = val.trim().toLowerCase();
+      if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+      if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+    }
+    return fallback;
+  };
+
   return {
     ...DEFAULT_PREFERENCES,
     ...stored,
     themeMode: stored.themeMode === 'light' ? 'light' : 'dark',
+    dynamicAlbumColors: coercePrefBool(stored.dynamicAlbumColors, DEFAULT_PREFERENCES.dynamicAlbumColors),
+    vinylAnimation: coercePrefBool(stored.vinylAnimation, DEFAULT_PREFERENCES.vinylAnimation),
+    reducedMotion: coercePrefBool(stored.reducedMotion, DEFAULT_PREFERENCES.reducedMotion),
+    reduceMotionStaticGif: coercePrefBool(
+      stored.reduceMotionStaticGif,
+      DEFAULT_PREFERENCES.reduceMotionStaticGif,
+    ),
+    backgroundEffects: coercePrefBool(stored.backgroundEffects, DEFAULT_PREFERENCES.backgroundEffects),
     customAccentHex: normalizeHexColor(stored.customAccentHex),
     homeBackgroundMode:
       stored.homeBackgroundMode === 'custom' && stored.customBackgroundUrl
@@ -798,6 +817,36 @@ class UiStore {
       previousRoute,
       isQueueOpen: route === 'now-playing' ? false : this.state.isQueueOpen,
     });
+  }
+
+  private pendingSettingsSection: 'playback' | 'library' | 'backup' | 'diagnostics' | 'guide' | 'about' | null = null;
+  private pendingSettingsSectionSeq = 0;
+
+  openSettingsSection(
+    section: 'playback' | 'library' | 'backup' | 'diagnostics' | 'guide' | 'about',
+  ): void {
+    this.pendingSettingsSection = section;
+    this.pendingSettingsSectionSeq += 1;
+    const previousRoute =
+      this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route;
+    this.setState({
+      route: 'settings',
+      previousRoute,
+      isQueueOpen: false,
+    });
+  }
+
+  getPendingSettingsSection(): {
+    section: 'playback' | 'library' | 'backup' | 'diagnostics' | 'guide' | 'about' | null;
+    seq: number;
+  } {
+    return { section: this.pendingSettingsSection, seq: this.pendingSettingsSectionSeq };
+  }
+
+  clearPendingSettingsSection(seq: number): void {
+    if (this.pendingSettingsSectionSeq === seq) {
+      this.pendingSettingsSection = null;
+    }
   }
 
   openProfileHub(): void {

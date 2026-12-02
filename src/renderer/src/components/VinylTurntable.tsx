@@ -337,6 +337,8 @@ export const VinylTurntable = memo(function VinylTurntable({
       appHidden: Boolean(rt.isWindowHidden || appHiddenAttr),
       qualityPreset: rt.qualityPreset,
       highPerformanceMode: rt.qualityPreset === 'high',
+      hydratedVinylRotationPreference: typeof rt.vinylAnimationPref === 'boolean' ? rt.vinylAnimationPref : null,
+      effectiveVinylRotationPreference: rt.vinylAnimationEnabled,
       vinylAnimationPref: typeof rt.vinylAnimationPref === 'boolean' ? rt.vinylAnimationPref : null,
       reducedMotionPref: typeof rt.reducedMotionPref === 'boolean' ? rt.reducedMotionPref : null,
       backgroundEffectsPref: typeof rt.backgroundEffectsPref === 'boolean' ? rt.backgroundEffectsPref : null,
