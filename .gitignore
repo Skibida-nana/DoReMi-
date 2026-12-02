@@ -19,3 +19,13 @@ Thumbs.db
 av3/
 backups/
 qa/logs/
+qa/packaged/
+**/win-unpacked/
+*.exe
+*.dll
+*.asar
+*.blockmap
+*.msi
+*.nsis
+*.dmg
+*.AppImage
