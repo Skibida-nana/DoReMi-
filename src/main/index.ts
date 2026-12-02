@@ -1,6 +1,7 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, powerMonitor, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, session, Tray } from 'electron';
 import { ArtworkRepository } from './database/artwork-repository';
 import { openLibraryDatabase, type DatabaseConnection } from './database/connection';
 import { ExclusionRepository } from './database/exclusion-repository';
@@ -35,17 +36,27 @@ import {
 } from './utils/runtime-resilience';
 import { resolveSafeUserDataPath } from './utils/user-data-path';
 import { registerQuitCleanup } from './utils/quit-cleanup';
+import { DEFAULT_MINI_PLAYER_PREFERENCES } from '../shared/types/mini-player';
 import { createMainWindow } from './windows/main-window';
+import { MiniPlayerWindowManager } from './windows/mini-player-window';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
 // so renaming the packaged display/productName to "DoReMi" never creates an empty data directory.
-const isSmokeTest = process.env.DOREMI_SMOKE_TEST === '1';
+const isolatedDiagnosticProfile = process.argv.includes('--diagnostic-profile');
+const gpuDisabledDiagnostic = process.argv.includes('--diagnostic-disable-gpu');
+const diagnosticUserDataDir = isolatedDiagnosticProfile
+  ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'doremi-diag-profile-')))
+  : null;
+const isSmokeTest = !isolatedDiagnosticProfile && process.env.DOREMI_SMOKE_TEST === '1';
 const smokeUserDataOverride =
   isSmokeTest && process.env.DOREMI_SMOKE_USER_DATA
     ? path.resolve(process.env.DOREMI_SMOKE_USER_DATA)
     : null;
 
-if (smokeUserDataOverride) {
+if (diagnosticUserDataDir) {
+  app.setPath('userData', diagnosticUserDataDir);
+  app.setPath('sessionData', diagnosticUserDataDir);
+} else if (smokeUserDataOverride) {
   app.setPath('userData', smokeUserDataOverride);
 } else {
   const safeUserData = resolveSafeUserDataPath({
@@ -56,6 +67,9 @@ if (smokeUserDataOverride) {
   if (safeUserData.shouldOverride) {
     app.setPath('userData', safeUserData.targetUserDataPath);
   }
+}
+if (gpuDisabledDiagnostic) {
+  app.disableHardwareAcceleration();
 }
 
 // Must be called synchronously before app.whenReady()
@@ -68,6 +82,8 @@ let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
 const connectWork = new ConnectWorkBarrier();
 let mainWindow: BrowserWindow | null = null;
+let miniPlayerManager: MiniPlayerWindowManager | null = null;
+let appTray: Tray | null = null;
 const rendererRecoveryLimiter = createCrashRecoveryLimiter(15_000);
 
 function registerGlobalMainSafetyHandlers(): void {
@@ -167,12 +183,19 @@ function initializeApplication(): void {
   // Store library.db exclusively inside Electron's userData directory (never inside ASAR or EXE dir)
   const userDataDir = app.getPath('userData');
   const databasePath = path.join(userDataDir, 'library.db');
+  if (diagnosticUserDataDir) {
+    const databaseDir = fs.realpathSync(path.dirname(databasePath));
+    if (databaseDir !== fs.realpathSync(userDataDir) || databaseDir !== diagnosticUserDataDir ||
+        fs.lstatSync(databasePath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error('The diagnostic database must be inside the app-created profile.');
+    }
+  }
   dbConnection = openLibraryDatabase(databasePath);
   diagnosticsService = new DiagnosticsService({ userDataDir });
   diagnosticsService.record({
     level: 'info',
     scope: 'app',
-    message: `Khởi tạo DoReMi v${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch})`,
+    message: `Khởi tạo NỐT v${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch})`,
   });
   if (!dbConnection.integrity.ok) {
     diagnosticsService.record({
@@ -255,6 +278,7 @@ function initializeApplication(): void {
   });
   powerMonitor.on('resume', () => {
     activeConnectClientService?.handleSystemResume();
+    miniPlayerManager?.revalidateBounds();
   });
 
   // Enforce strict offline CSP header on all loaded renderer documents
@@ -295,6 +319,24 @@ function initializeApplication(): void {
     },
   });
 
+  miniPlayerManager = new MiniPlayerWindowManager({
+    getMainWindow: () => mainWindow,
+    getPreferences: () => ({
+      ...DEFAULT_MINI_PLAYER_PREFERENCES,
+      ...(profileService.getPreferences().miniPlayer ?? {}),
+    }),
+    savePreferences: (patch) => {
+      const current = profileService.getPreferences().miniPlayer ?? DEFAULT_MINI_PLAYER_PREFERENCES;
+      profileService.updatePreferences({
+        miniPlayer: {
+          ...DEFAULT_MINI_PLAYER_PREFERENCES,
+          ...current,
+          ...patch,
+        },
+      });
+    },
+  });
+
   registerIpcHandlers({
     libraryService,
     artworkService,
@@ -310,9 +352,79 @@ function initializeApplication(): void {
     databasePath,
     sqliteVersion: dbConnection.sqliteVersion,
     userDataDir,
+    diagnosticProfileMode: isolatedDiagnosticProfile ? 'isolated' : 'normal',
+    gpuDisabledDiagnostic,
+    miniPlayerManager,
   });
 
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.losslessplayer.desktop');
+  }
+
   mainWindow = createMainWindow();
+  mainWindow.on('minimize', () => {
+    miniPlayerManager?.handleMainWindowMinimize();
+  });
+  mainWindow.on('restore', () => {
+    miniPlayerManager?.handleMainWindowRestore();
+  });
+  mainWindow.on('closed', () => {
+    miniPlayerManager?.destroyOnQuit();
+    mainWindow = null;
+  });
+
+  if (!isSmokeTest && !isolatedDiagnosticProfile) {
+    try {
+      const trayCandidates = [
+        path.join(process.resourcesPath, 'tray', 'tray.ico'),
+        path.join(process.resourcesPath, 'tray', 'tray.png'),
+        path.resolve(process.cwd(), 'build/tray.ico'),
+        path.resolve(process.cwd(), 'build/tray.png'),
+      ];
+      const trayPath = trayCandidates.find((p) => fs.existsSync(p));
+      if (trayPath) {
+        const trayImg = nativeImage.createFromPath(trayPath);
+        if (!trayImg.isEmpty()) {
+          appTray = new Tray(trayImg);
+          appTray.setToolTip('NỐT — Chạm vào từng nốt nhạc.');
+          appTray.setContextMenu(
+            Menu.buildFromTemplate([
+              {
+                label: 'Mở NỐT',
+                click: () => {
+                  miniPlayerManager?.restoreMain();
+                },
+              },
+              {
+                label: 'Mở NỐT Mini',
+                click: () => {
+                  void miniPlayerManager?.enter({ minimizeMain: true });
+                },
+              },
+              {
+                label: 'Phát / Tạm dừng',
+                click: () => {
+                  miniPlayerManager?.forwardActionToMain({ type: 'toggle-play' });
+                },
+              },
+              { type: 'separator' },
+              {
+                label: 'Thoát NỐT',
+                click: () => {
+                  app.quit();
+                },
+              },
+            ]),
+          );
+          appTray.on('double-click', () => {
+            miniPlayerManager?.restoreMain();
+          });
+        }
+      }
+    } catch {
+      // Ignore tray creation failure in headless/restricted environments
+    }
+  }
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') {
       return;
@@ -347,7 +459,7 @@ function initializeApplication(): void {
     }
     void dialog.showMessageBox(mainWindow, {
       type: 'error',
-      title: 'DoReMi - Khôi phục giao diện',
+      title: 'NỐT - Khôi phục giao diện',
       message: 'Giao diện ứng dụng vừa gặp sự cố bất ngờ nhiều lần liên tiếp.',
       detail: `Nguyên nhân: ${details.reason} (exit=${details.exitCode}). Dữ liệu thư viện SQLite vẫn được bảo toàn an toàn.`,
       buttons: ['Thử tải lại', 'Đóng'],
@@ -362,7 +474,7 @@ function initializeApplication(): void {
     mainWindow = null;
   });
 
-  if (!isSmokeTest) {
+  if (!isSmokeTest && !isolatedDiagnosticProfile) {
     // Non-blocking background recovery for legacy M4A/ALAC tracks imported prior to Phase 4.5.1.
     // Touches ONLY stale `metadata_version < 2` tracks via header-only probe; skips immediately if none exist.
     setTimeout(() => {
@@ -437,8 +549,21 @@ function initializeApplication(): void {
             const phaseMode = process.env.DOREMI_SMOKE_PHASE || 'boot1';
             if (phaseMode === 'boot1' && sampleAudioFile && activeLibraryService) {
               await activeLibraryService.importFolder(path.dirname(sampleAudioFile));
+              if (process.env.DOREMI_SMOKE_SEARCH === '1') {
+                const loaded = new Promise<void>((resolve) => mainWindow!.webContents.once('did-finish-load', () => resolve()));
+                mainWindow.webContents.reload();
+                await loaded;
+              }
             }
-            extendedReport = (await mainWindow.webContents.executeJavaScript(`
+            const smokeTrace = phaseMode !== 'boot2_verify_persistence' && process.env.DOREMI_SMOKE_FIX2 === '1';
+            const traceDirectory = smokeTrace
+              ? await fs.promises.mkdtemp(path.join(app.getPath('userData'), 'smoke-trace-'))
+              : null;
+            const tracePath = traceDirectory ? path.join(traceDirectory, 'playback.json') : null;
+            const showSaveDialog = dialog.showSaveDialog;
+            if (tracePath) dialog.showSaveDialog = async () => ({ canceled: false, filePath: tracePath });
+            try {
+              extendedReport = (await mainWindow.webContents.executeJavaScript(`
               (async () => {
                 const api = window.losslessApi;
                 const mode = ${JSON.stringify(phaseMode)};
@@ -525,15 +650,16 @@ function initializeApplication(): void {
                 const inv = await api.connectCreateInvitation({ autoApproveSingleUse: true });
 
                 // Verify real packaged/dev sandboxed Renderer (window.Buffer === undefined) renders ServerPage pairing preview without crashing
-                const waitForSelector = async (sel, timeoutMs = 6000) => {
+                const waitFor = async (read, description, timeoutMs = 6000) => {
                   const t0 = Date.now();
                   while (Date.now() - t0 < timeoutMs) {
-                    const el = document.querySelector(sel);
-                    if (el) return el;
+                    const value = read();
+                    if (value) return value;
                     await new Promise((r) => setTimeout(r, 40));
                   }
-                  throw new Error('Timed out waiting for selector: ' + sel);
+                  throw new Error('Timed out waiting for ' + description);
                 };
+                const waitForSelector = (sel) => waitFor(() => document.querySelector(sel), sel);
                 const setTextareaReactValue = (el, val) => {
                   const setter = Object.getOwnPropertyDescriptor(
                     window.HTMLTextAreaElement.prototype,
@@ -588,6 +714,51 @@ function initializeApplication(): void {
                 const remoteAudio = await verifyAudioCanPlay(remoteUrl);
                 const hostDuringGrace = await api.connectGetHostSnapshot();
                 const breakdown = await api.connectGetHostResourceBreakdown({ includeTailscaleProcesses: false });
+                let searchContinuity = null;
+                if (${process.env.DOREMI_SMOKE_SEARCH === '1'}) {
+                  const first = tracks.find((item) => item.title.includes('SearchStart'));
+                  const second = tracks.find((item) => item.title.includes('SearchFollowup'));
+                  if (!first || !second || tracks.length !== 2) throw new Error('Expected two Search fixtures');
+                  const setQuery = (el) => {
+                    el.focus();
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, first.title);
+                    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: first.title }));
+                  };
+                  const titleIs = (title) => document.querySelector('[data-testid="mini-player-title"]')?.textContent?.trim() === title;
+                  const playAndWait = async (button, source) => {
+                    const started = performance.now();
+                    button.click();
+                    await waitFor(() => titleIs(first.title) &&
+                      document.querySelector('[data-testid="mini-player-play-pause-btn"]')?.getAttribute('aria-label') === 'Tạm dừng', source + ' Search playing');
+                    await waitFor(() => titleIs(second.title), source + ' natural continuation');
+                    const elapsedMs = Math.round(performance.now() - started);
+                    if (elapsedMs < 2500) throw new Error(source + ' did not wait for the fixture to end');
+                    return { source, elapsedMs };
+                  };
+
+                  (await waitForSelector('[aria-label="Tìm kiếm nhạc"]')).click();
+                  const local = await waitFor(() => {
+                    const input = document.querySelector('input[placeholder^="Tìm bài hát"]');
+                    if (input && input.value !== first.title) {
+                      input.focus();
+                      input.select();
+                      document.execCommand('insertText', false, first.title);
+                    }
+                    return [...document.querySelectorAll('button')].find((row) => row.textContent.includes(first.title));
+                  }, 'Local Search result');
+                  const localEnding = await playAndWait(local, 'local');
+                  navServerBtn.click();
+                  (await waitForSelector('[data-testid="server-tab-connect"]')).click();
+                  setQuery(await waitForSelector('[data-testid="remote-search-input"]'));
+                  (await waitForSelector('[data-testid="remote-search-submit-btn"]')).click();
+                  const lan = await waitFor(() => {
+                    const row = [...document.querySelectorAll('[data-testid^="remote-track-row-"]')]
+                      .find((item) => item.textContent.includes(first.title));
+                    return [...(row?.querySelectorAll('button') ?? [])]
+                      .find((button) => button.textContent.trim() === 'Phát');
+                  }, 'LAN Search result');
+                  searchContinuity = [localEnding, await playAndWait(lan, 'lan')];
+                }
 
                 // 4. Connection recovery + clean disconnect + Host stop releases blocker & streams
                 await api.connectToRememberedHost(hostId);
@@ -596,6 +767,16 @@ function initializeApplication(): void {
                 const clientDisconnected = await api.connectGetClientSnapshot();
                 const remoteBuffer = (await api.connectGetClientDiagnostics()).remoteBuffer;
                 const stoppedHost = await api.connectStopHost();
+                if (${smokeTrace}) {
+                  (await waitForSelector('[data-testid="server-tab-diagnostics"]')).click();
+                  const toggle = await waitForSelector('[data-testid="playback-trace-toggle"]');
+                  const exportButton = await waitForSelector('[data-testid="playback-trace-export"]');
+                  toggle.click();
+                  toggle.click();
+                  const initialLabel = exportButton.textContent;
+                  exportButton.click();
+                  await waitFor(() => exportButton.textContent !== initialLabel, 'native trace export');
+                }
 
                 return {
                   mode,
@@ -616,12 +797,31 @@ function initializeApplication(): void {
                   stoppedActiveStreams: stoppedHost.activeSessions.length,
                   playbackContextIpcAvailable: typeof api.connectSetPlaybackContext === 'function',
                   remoteBuffer: remoteBuffer ?? null,
+                  playbackTrace: null,
+                  searchContinuity,
                   rendererHasGlobalBuffer: typeof window.Buffer !== 'undefined',
                   pairingPreviewValid2048: validPreviewText.includes('Payload hợp lệ'),
                   pairingPreviewRejected2049: overLimitPreviewText.includes('PAYLOAD_TOO_LARGE'),
                 };
               })()
             `)) as Record<string, unknown>;
+              if (tracePath) {
+                const raw = await fs.promises.readFile(tracePath, 'utf8');
+                const trace = JSON.parse(raw);
+                extendedReport.playbackTrace = {
+                  sessionRecorded: typeof trace.session?.sessionId === 'string',
+                  build: trace.build,
+                  redacted: !raw.includes('127.0.0.1') && !raw.includes('activeHostAddress') &&
+                    !raw.includes('deviceId') && !raw.includes('rawPayload'),
+                };
+              }
+            } finally {
+              if (tracePath && traceDirectory) {
+                dialog.showSaveDialog = showSaveDialog;
+                await fs.promises.unlink(tracePath).catch(() => {});
+                await fs.promises.rmdir(traceDirectory);
+              }
+            }
           }
 
           clearTimeout(smokeTimer);
@@ -658,6 +858,12 @@ app.on('window-all-closed', () => {
 });
 
 registerQuitCleanup(app, async () => {
+  miniPlayerManager?.destroyOnQuit();
+  miniPlayerManager = null;
+  if (appTray) {
+    appTray.destroy();
+    appTray = null;
+  }
   connectWork.close();
   activeLibraryService?.cancelActiveScan();
   activeLibraryService = null;

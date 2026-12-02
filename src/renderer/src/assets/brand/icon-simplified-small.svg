@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
+  <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="#EAE4D8" />
+
+  <g fill="none" stroke="none">
+    <!-- Simplified bold O / Vinyl rim -->
+    <circle cx="512" cy="628" r="236" stroke="#252523" stroke-width="100" />
+    <!-- Center label / spindle dot -->
+    <circle cx="512" cy="628" r="62" fill="#252523" />
+    <!-- Crisp circumflex ^ -->
+    <path d="M 358 320 L 512 194 L 666 320" stroke="#252523" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- Crisp acute accent ´ -->
+    <path d="M 650 210 L 758 122" stroke="#252523" stroke-width="72" stroke-linecap="round" fill="none" />
+  </g>
+</svg>

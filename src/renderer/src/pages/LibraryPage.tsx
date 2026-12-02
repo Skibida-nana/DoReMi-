@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckSquare,
@@ -25,11 +25,16 @@ import {
   compareTracksByTrackNumber,
 } from '../../../shared/utils/folder-tree';
 import { naturalCompare } from '../../../shared/utils/natural-sort';
+import { artistIdentityKey } from '../../../shared/utils/library-album-identity';
+import type { SmartCollectionKind } from '../../../shared/utils/discovery-engine';
 import type { TrackMetadataOverrideInput } from '../../../shared/types/track';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { AlbumCoverflow } from '../components/AlbumCoverflow';
 import { LibraryBackToTopButton } from '../components/LibraryBackToTopButton';
 import { LibraryFoldersTab } from '../components/LibraryFoldersTab';
+import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
+import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
+import { RemoteLibraryBrowser } from '../components/RemoteLibraryBrowser';
 import {
   LibrarySourcesAndMissingModal,
   type SourcesModalTab,
@@ -47,6 +52,7 @@ import { usePlaybackTrackId } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { useWindowedListSlice } from '../utils/use-windowed-slice';
+import { useLibraryBrowseAnchor, useLibraryBrowseView, useLibrarySource } from '../utils/use-library-browse';
 import {
   matchesNormalizedVietnameseQuery,
   normalizeVietnameseText,
@@ -60,9 +66,20 @@ type SortMode =
   | 'folder'
   | 'filename'
   | 'track_number'
-  | 'duration';
+  | 'duration'
+  | 'year';
 
 type StatusFilter = 'all' | 'available' | 'missing' | 'source_unavailable' | 'access_error';
+
+const FACETS = {
+  artist: { label: 'Nghệ sĩ', value: (track: PrototypeTrack) => track.artist },
+  album: { label: 'Album', value: (track: PrototypeTrack) => track.albumTitle },
+  genre: { label: 'Thể loại', value: (track: PrototypeTrack) => track.genre },
+  year: { label: 'Năm phát hành', value: (track: PrototypeTrack) => track.year },
+  format: { label: 'Định dạng', value: (track: PrototypeTrack) => track.container },
+  depth: { label: 'Độ sâu bit', value: (track: PrototypeTrack) => track.bitDepth },
+  rate: { label: 'Tần số mẫu (Hz)', value: (track: PrototypeTrack) => track.sampleRateHz },
+};
 
 function availabilityChipInfo(track: PrototypeTrack): { label: string; className: string } {
   const st = track.availabilityState ?? track.status;
@@ -87,15 +104,34 @@ function availabilityChipInfo(track: PrototypeTrack): { label: string; className
 }
 
 export function LibraryPage() {
+  const { librarySourceId } = useUiState();
+  const { source, sources, snapshot } = useLibrarySource(librarySourceId);
+  const sourcePicker = <LibrarySourcePicker sources={sources} value={source.id} />;
+  if (source.id === 'local') return <LocalLibraryPage sourcePicker={sourcePicker} />;
+
+  return (
+    <div className="mx-auto w-full max-w-[1360px] space-y-5 pb-36">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-[30px] font-semibold">Thư viện nhạc</h1>
+        {sourcePicker}
+      </header>
+      <RemoteLibraryBrowser key={source.id} source={source} snapshot={snapshot} />
+    </div>
+  );
+}
+
+function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
   const ui = useUiState();
   const library = useLibraryState();
   const activeTrackId = usePlaybackTrackId() ?? '';
   const palette = uiStore.getCurrentPalette();
   const userAccent = uiStore.getUserAccentPalette();
 
-  const [query, setQuery] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const viewKey = `local/library/${ui.libraryTab}`;
+  const [browse, updateBrowse] = useLibraryBrowseView(viewKey);
+  const { query, descending, facet, facetValue } = browse;
+  const sortMode = (browse.sort || 'recent') as SortMode;
+  const statusFilter = browse.status as StatusFilter;
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [showPlaylistCreator, setShowPlaylistCreator] = useState(false);
 
@@ -113,6 +149,7 @@ export function LibraryPage() {
   // Multi-selection mode state (ID-based)
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [smartCollection, setSmartCollection] = useState<SmartCollectionKind>('all');
   const lastClickedIndexRef = useRef<number | null>(null);
 
   // Delete from Library confirmation modal state
@@ -123,6 +160,8 @@ export function LibraryPage() {
   // Sources & Missing management modal
   const [sourcesModalTab, setSourcesModalTab] = useState<SourcesModalTab | null>(null);
   const [confirmDeletePlaylistId, setConfirmDeletePlaylistId] = useState<string | null>(null);
+  const [showManageMenu, setShowManageMenu] = useState(false);
+  const [showFilterBar, setShowFilterBar] = useState(false);
 
   const pageRootRef = useRef<HTMLDivElement | null>(null);
   const trackListContainerRef = useRef<HTMLDivElement | null>(null);
@@ -148,12 +187,21 @@ export function LibraryPage() {
   }, [editTargetTrackId, library.tracks]);
 
   const filteredTracks = useMemo(() => {
-    const base =
-      ui.libraryTab === 'favorites'
-        ? allTracks.filter((t) => favoriteSet.has(t.id))
-        : allTracks;
+    if (ui.libraryTab !== 'songs' && ui.libraryTab !== 'favorites') return [];
+    let base: PrototypeTrack[];
+    if (ui.libraryTab === 'favorites') {
+      base = allTracks.filter((t) => favoriteSet.has(t.id));
+    } else if (smartCollection !== 'all') {
+      const smartIds = uiStore.getSmartCollectionTrackIds(smartCollection);
+      const byId = new Map(allTracks.map((t) => [t.id, t]));
+      base = smartIds.map((id) => byId.get(id)).filter((t): t is PrototypeTrack => Boolean(t));
+    } else {
+      base = allTracks;
+    }
 
     const normalizedQuery = normalizeVietnameseText(query);
+    const normalizedFacet = normalizeVietnameseText(facetValue);
+    const selectedFacet = Object.hasOwn(FACETS, facet) ? FACETS[facet as keyof typeof FACETS] : null;
     const searched = base.filter((t) => {
       if (statusFilter !== 'all') {
         const effState = t.availabilityState ?? t.status;
@@ -163,6 +211,11 @@ export function LibraryPage() {
           return false;
         }
       }
+      if (selectedFacet && normalizedFacet) {
+        const value = selectedFacet.value(t);
+        const values = String(value ?? 'Không rõ').split(facet === 'genre' ? ',' : '\0');
+        if (!values.some((item) => normalizeVietnameseText(item) === normalizedFacet)) return false;
+      }
       if (!normalizedQuery) {
         return true;
       }
@@ -171,11 +224,12 @@ export function LibraryPage() {
         matchesNormalizedVietnameseQuery(t.artist, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(t.albumTitle, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(t.formatBadge, normalizedQuery) ||
-        matchesNormalizedVietnameseQuery(t.fileName ?? '', normalizedQuery)
+        matchesNormalizedVietnameseQuery(t.fileName, normalizedQuery) ||
+        matchesNormalizedVietnameseQuery(t.genre, normalizedQuery)
       );
     });
 
-    return [...searched].sort((a, b) => {
+    function compare(a: PrototypeTrack, b: PrototypeTrack): number {
       if (sortMode === 'title') {
         return naturalCompare(a.title, b.title);
       }
@@ -211,9 +265,14 @@ export function LibraryPage() {
       if (sortMode === 'duration') {
         return b.durationSec - a.durationSec;
       }
+      if (sortMode === 'year') return (a.year ?? 0) - (b.year ?? 0);
       return b.addedOrder - a.addedOrder;
-    });
-  }, [allTracks, ui.libraryTab, favoriteSet, statusFilter, query, sortMode]);
+    }
+    if (smartCollection !== 'all' && sortMode === 'recent' && !descending) {
+      return searched;
+    }
+    return searched.sort((a, b) => (descending ? -1 : 1) * compare(a, b) || naturalCompare(a.id, b.id));
+  }, [allTracks, ui.libraryTab, favoriteSet, smartCollection, statusFilter, query, sortMode, descending, facet, facetValue, ui.listeningSessions]);
 
   const trackWindowSlice = useWindowedListSlice({
     containerRef: trackListContainerRef,
@@ -224,6 +283,21 @@ export function LibraryPage() {
     () => filteredTracks.slice(trackWindowSlice.startIndex, trackWindowSlice.endIndex),
     [filteredTracks, trackWindowSlice.startIndex, trackWindowSlice.endIndex],
   );
+  const orderedTrackIds = useMemo(() => filteredTracks.map((track) => track.id), [filteredTracks]);
+  useLibraryBrowseAnchor(viewKey, pageRootRef, {
+    ready: !library.isLoadingInitial && ui.libraryTab !== 'folders',
+    listRef: trackListContainerRef, rowIds: orderedTrackIds, rowHeight: 62,
+  });
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setMultiSelectMode(false);
+    lastClickedIndexRef.current = null;
+  }, [ui.libraryTab]);
+
+  useEffect(() => {
+    lastClickedIndexRef.current = null;
+  }, [query, sortMode, statusFilter, descending, facet, facetValue]);
 
   // Reconcile selectedIds if tracks were deleted outside selection action
   useEffect(() => {
@@ -268,11 +342,11 @@ export function LibraryPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [multiSelectMode, filteredTracks]);
 
-  const visibleSelectedCount = useMemo(
-    () => filteredTracks.filter((t) => selectedIds.has(t.id)).length,
+  const selectedTracks = useMemo(
+    () => selectedIds.size ? filteredTracks.filter((track) => selectedIds.has(track.id)) : [],
     [filteredTracks, selectedIds],
   );
-  const hiddenSelectedCount = Math.max(0, selectedIds.size - visibleSelectedCount);
+  const hiddenSelectedCount = Math.max(0, selectedIds.size - selectedTracks.length);
 
   const artists = useMemo(() => {
     const map = new Map<
@@ -280,24 +354,27 @@ export function LibraryPage() {
       { name: string; coverUrl: string; trackCount: number; albumSet: Set<string> }
     >();
     for (const track of allTracks) {
-      const existing = map.get(track.artist);
-      if (existing) {
-        existing.trackCount += 1;
-        existing.albumSet.add(track.albumTitle);
-        if (
-          existing.coverUrl === DEFAULT_DOREMI_ARTWORK_URL &&
-          track.coverUrl &&
-          track.coverUrl !== DEFAULT_DOREMI_ARTWORK_URL
-        ) {
-          existing.coverUrl = track.coverUrl;
+      const credits = [track.artist];
+      if (track.albumArtist && artistIdentityKey(track.albumArtist) !== artistIdentityKey(track.artist)) {
+        credits.push(track.albumArtist);
+      }
+      for (const credit of credits) {
+        const key = artistIdentityKey(credit);
+        const existing = map.get(key);
+        if (existing) {
+          existing.trackCount += 1;
+          existing.albumSet.add(track.albumId);
+          if (existing.coverUrl === DEFAULT_DOREMI_ARTWORK_URL && track.coverUrl) {
+            existing.coverUrl = track.coverUrl;
+          }
+        } else {
+          map.set(key, {
+            name: credit,
+            coverUrl: track.coverUrl || DEFAULT_DOREMI_ARTWORK_URL,
+            trackCount: 1,
+            albumSet: new Set([track.albumId]),
+          });
         }
-      } else {
-        map.set(track.artist, {
-          name: track.artist,
-          coverUrl: track.coverUrl || DEFAULT_DOREMI_ARTWORK_URL,
-          trackCount: 1,
-          albumSet: new Set([track.albumTitle]),
-        });
       }
     }
     return Array.from(map.values())
@@ -317,6 +394,7 @@ export function LibraryPage() {
     return allAlbums.filter(
       (a) =>
         matchesNormalizedVietnameseQuery(a.title, normalizedQuery) ||
+        matchesNormalizedVietnameseQuery(a.edition, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(a.artist, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(a.genre, normalizedQuery),
     );
@@ -360,8 +438,13 @@ export function LibraryPage() {
       label: ui.libraryTab === 'favorites' ? 'Bài hát yêu thích' : 'Thư viện nhạc',
       kind: 'library' as const,
       trackIds: filteredTracks.filter((t) => t.status === 'available').map((t) => t.id),
+      libraryScope: {
+        source: 'local' as const,
+        closed: ui.libraryTab === 'favorites' || Boolean(query.trim()) || statusFilter !== 'all' ||
+          Boolean(facet && facetValue.trim()),
+      },
     };
-    const realTrack = library.tracks.find((t) => t.id === track.id);
+    const realTrack = libraryStore.getTrackById(track.id);
     if (realTrack) {
       void uiStore.playLocalElectronTrack(realTrack, context);
     }
@@ -463,7 +546,7 @@ export function LibraryPage() {
     {
       id: 'favorites',
       label: 'Yêu thích',
-      count: allTracks.filter((t) => ui.favoriteIds.includes(t.id)).length,
+      count: favoriteSet.size,
     },
   ];
 
@@ -471,73 +554,157 @@ export function LibraryPage() {
 
   return (
     <div ref={pageRootRef} className="mx-auto w-full max-w-[1360px] space-y-5 pb-36">
-      {/* Header + Local Import Toolbar */}
+      {/* Header + Collection-First Primary Actions */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
-            Thư viện âm nhạc cục bộ
+            Bộ sưu tập âm nhạc
           </p>
-          <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+          <h1 data-browse-heading tabIndex={-1} className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
             Thư viện nhạc
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {sourcePicker}
+
           <button
             type="button"
-            data-testid="library-import-files-btn"
-            onClick={() => void handleElectronAction('files')}
-            disabled={library.isScanning}
-            className="flex h-10 items-center gap-2 rounded-full bg-[var(--text-primary)] px-4 text-[12.5px] font-semibold text-[var(--bg-deep)] transition hover:opacity-90 disabled:opacity-50"
+            data-testid="library-play-all-btn"
+            disabled={!filteredTracks.some((t) => t.status === 'available')}
+            onClick={() => {
+              const firstAvailable = filteredTracks.find((t) => t.status === 'available');
+              if (firstAvailable) {
+                handlePlayTrack(firstAvailable);
+              }
+            }}
+            style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+            className="flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <FilePlus2 className="h-4 w-4" />
-            Thêm file nhạc
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>Phát tất cả</span>
           </button>
+
           <button
             type="button"
-            data-testid="library-import-folder-btn"
-            onClick={() => void handleElectronAction('folder')}
-            disabled={library.isScanning}
-            className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-[var(--text-primary)] disabled:opacity-50"
+            data-testid="library-toolbar-play-random-btn"
+            title={
+              playableTrackCount > 0
+                ? 'Phát ngẫu nhiên từ toàn bộ Thư viện nhạc'
+                : 'Chưa có bài hát khả dụng để phát ngẫu nhiên'
+            }
+            disabled={playableTrackCount === 0}
+            onClick={() => uiStore.playRandomFromLibrary()}
+            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <FolderPlus className="h-4 w-4" />
-            Thêm thư mục
+            <Shuffle className="h-3.5 w-3.5" />
+            <span>Ngẫu nhiên</span>
           </button>
+
           {library.isScanning ? (
             <button
               type="button"
               data-testid="library-cancel-scan-btn"
               onClick={() => void libraryStore.cancelRescan()}
-              className="flex h-10 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/15 px-4 text-[12.5px] font-semibold text-amber-600 dark:text-amber-200"
+              className="flex h-9 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 text-[12.5px] font-semibold text-amber-600 dark:text-amber-200"
             >
               <X className="h-3.5 w-3.5" />
               Hủy quét
             </button>
           ) : (
-            <button
-              type="button"
-              data-testid="library-rescan-btn"
-              onClick={() => void handleElectronAction('rescan')}
-              className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Quét lại
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="library-manage-menu-btn"
+                onClick={() => setShowManageMenu((prev) => !prev)}
+                className="lp-btn-ghost flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-[var(--text-primary)]"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                <span>Thêm &amp; Quản lý</span>
+                {issueTracksCount > 0 && (
+                  <span className="font-mono-tabular rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                    {issueTracksCount}
+                  </span>
+                )}
+              </button>
+
+              {showManageMenu && (
+                <div
+                  data-testid="library-manage-menu"
+                  className="lp-glass-pill absolute right-0 z-40 mt-2 w-56 rounded-2xl border border-[var(--border-glass)] p-1.5 shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    data-testid="library-import-folder-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('folder');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Thêm thư mục nhạc</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-import-files-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('files');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Thêm file nhạc lẻ</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-rescan-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('rescan');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Quét lại thư viện</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-refresh-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void libraryStore.refreshSnapshot();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Làm mới danh sách</span>
+                  </button>
+                  <div className="my-1 h-px bg-[var(--border-subtle)]" />
+                  <button
+                    type="button"
+                    data-testid="library-manage-sources-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      setSourcesModalTab(issueTracksCount > 0 ? 'missing' : 'folders');
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Settings2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      <span>Nguồn &amp; File lỗi</span>
+                    </span>
+                    {issueTracksCount > 0 && (
+                      <span className="font-mono-tabular rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                        {issueTracksCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
           )}
-          <button
-            type="button"
-            data-testid="library-manage-sources-btn"
-            onClick={() => setSourcesModalTab(issueTracksCount > 0 ? 'missing' : 'folders')}
-            className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>Nguồn & File lỗi</span>
-            {issueTracksCount > 0 && (
-              <span className="font-mono-tabular rounded-full bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-semibold text-amber-600 dark:text-amber-300">
-                {issueTracksCount}
-              </span>
-            )}
-          </button>
         </div>
       </div>
 
@@ -603,140 +770,251 @@ export function LibraryPage() {
         </div>
       )}
 
-      {/* Tabs + Search / Sort / Filter Controls */}
-      <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1">
-          {tabs.map((tab) => {
-            const active = ui.libraryTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                data-testid={`library-tab-${tab.id}`}
-                onClick={() => uiStore.openLibraryTab(tab.id)}
-                className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium transition ${
-                  active
-                    ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="font-mono-tabular text-[11px] opacity-70">{tab.count}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Tabs + Contextual Adaptive Toolbar */}
+      {(() => {
+        const activeFilterCount =
+          (statusFilter !== 'all' ? 1 : 0) +
+          (smartCollection !== 'all' ? 1 : 0) +
+          (sortMode !== 'recent' || descending ? 1 : 0) +
+          (facet ? 1 : 0);
+        const filtersExpanded = showFilterBar || activeFilterCount > 0;
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Lọc nhanh (Việt, CJK, FLAC)..."
-              className="lp-surface-input h-9 w-[210px] rounded-full pr-3.5 pl-9 text-[12.5px] focus:outline-none"
-            />
-          </div>
+        return (
+          <div className="lp-glass-panel space-y-3 rounded-[22px] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1">
+                {tabs.map((tab) => {
+                  const active = ui.libraryTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`library-tab-${tab.id}`}
+                      onClick={() => uiStore.openLibraryTab(tab.id)}
+                      className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium transition ${
+                        active
+                          ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="font-mono-tabular text-[11px] opacity-70">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {isTrackTableTab && (
-            <>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                aria-label="Lọc trạng thái file"
-                className="lp-surface-input h-9 rounded-full px-3 text-[12px] focus:outline-none"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="available">Sẵn sàng phát</option>
-                <option value="missing">Tất cả bài lỗi / thiếu</option>
-                <option value="source_unavailable">Nguồn không khả dụng</option>
-                <option value="access_error">Lỗi truy cập</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={query}
+                    maxLength={120}
+                    aria-label="Lọc trong mục hiện tại"
+                    onChange={(e) => updateBrowse({ query: e.target.value })}
+                    placeholder="Lọc nhanh (Việt, CJK, FLAC)..."
+                    className="lp-surface-input h-9 w-[220px] rounded-full pr-3.5 pl-9 text-[12.5px] focus:outline-none"
+                  />
+                </div>
 
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                aria-label="Sắp xếp bài hát"
-                className="lp-surface-input h-9 rounded-full px-3 text-[12px] focus:outline-none"
-              >
-                <option value="recent">Mới thêm gần đây</option>
-                <option value="title">Tên bài A–Z</option>
-                <option value="artist">Nghệ sĩ A–Z</option>
-                <option value="album">Theo Album</option>
-                <option value="folder">Theo thư mục</option>
-                <option value="filename">Theo tên file</option>
-                <option value="track_number">Theo Track #</option>
-                <option value="duration">Thời lượng dài nhất</option>
-              </select>
+                {isTrackTableTab && (
+                  <button
+                    type="button"
+                    data-testid="library-filter-toggle-btn"
+                    onClick={() => setShowFilterBar((prev) => !prev)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition ${
+                      filtersExpanded
+                        ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                        : 'lp-btn-ghost'
+                    }`}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>Bộ lọc &amp; Sắp xếp</span>
+                    {activeFilterCount > 0 && (
+                      <span
+                        className="font-mono-tabular rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+                      >
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+                )}
 
-              {filteredTracks.length > 0 && (
+                {isTrackTableTab && filteredTracks.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="library-multiselect-toggle-btn"
+                    onClick={() => {
+                      setMultiSelectMode((prev) => {
+                        if (prev) {
+                          setSelectedIds(new Set());
+                          lastClickedIndexRef.current = null;
+                        }
+                        return !prev;
+                      });
+                    }}
+                    style={
+                      multiSelectMode
+                        ? { backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }
+                        : undefined
+                    }
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition ${
+                      multiSelectMode ? '' : 'lp-btn-ghost'
+                    }`}
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                    <span>{multiSelectMode ? 'Thoát chọn' : 'Chọn nhiều'}</span>
+                  </button>
+                )}
+
+                {ui.libraryTab === 'albums' && (
+                  <select
+                    aria-label="Cách hiển thị Album"
+                    value={browse.view}
+                    className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
+                    onChange={(event) => updateBrowse({ view: event.target.value })}
+                  >
+                    <option value="">Coverflow và lưới</option>
+                    <option value="grid">Lưới</option>
+                  </select>
+                )}
+
                 <button
                   type="button"
-                  data-testid="library-multiselect-toggle-btn"
+                  data-testid="library-toolbar-create-playlist-btn"
+                  title="Tạo danh sách phát mới"
                   onClick={() => {
-                    setMultiSelectMode((prev) => {
-                      if (prev) {
-                        setSelectedIds(new Set());
-                        lastClickedIndexRef.current = null;
-                      }
-                      return !prev;
+                    const hasSelection = multiSelectMode && selectedTracks.length > 0;
+                    setPickerState({
+                      trackIds: hasSelection ? selectedTracks.map(({ id }) => id) : [],
+                      title: hasSelection
+                        ? 'Tạo playlist mới từ các bài đã chọn'
+                        : 'Tạo playlist mới',
+                      initialMode: 'create',
+                      allowToggleSelection: hasSelection,
                     });
                   }}
-                  style={
-                    multiSelectMode
-                      ? { backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }
-                      : undefined
-                  }
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition ${
-                    multiSelectMode ? '' : 'lp-btn-ghost'
-                  }`}
+                  className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110"
                 >
-                  <CheckSquare className="h-3.5 w-3.5" />
-                  <span>{multiSelectMode ? 'Thoát chọn' : 'Chọn nhiều'}</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tạo playlist</span>
                 </button>
-              )}
-            </>
-          )}
+              </div>
+            </div>
 
-          <button
-            type="button"
-            data-testid="library-toolbar-play-random-btn"
-            title={
-              playableTrackCount > 0
-                ? 'Phát ngẫu nhiên từ toàn bộ Thư viện nhạc'
-                : 'Chưa có bài hát khả dụng để phát ngẫu nhiên'
-            }
-            disabled={playableTrackCount === 0}
-            onClick={() => uiStore.playRandomFromLibrary()}
-            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Shuffle className="h-3.5 w-3.5" />
-            <span>Phát ngẫu nhiên</span>
-          </button>
+            {isTrackTableTab && filtersExpanded && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                {ui.libraryTab === 'songs' && (
+                  <select
+                    aria-label="Bộ sưu tập thông minh"
+                    data-testid="library-smart-collection-select"
+                    value={smartCollection}
+                    className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
+                    onChange={(event) => setSmartCollection(event.target.value as SmartCollectionKind)}
+                  >
+                    <option value="all">Tất cả bài hát</option>
+                    <option value="recently-played">Nghe gần đây</option>
+                    <option value="recently-added">Mới thêm gần đây</option>
+                    <option value="frequently-played">Nghe nhiều nhất</option>
+                    <option value="rediscover">Nghe lại (Rediscover)</option>
+                    <option value="unplayed">Chưa nghe trong NỐT</option>
+                  </select>
+                )}
 
-          <button
-            type="button"
-            data-testid="library-toolbar-create-playlist-btn"
-            title="Tạo danh sách phát mới"
-            onClick={() => {
-              const hasSelection = multiSelectMode && selectedIds.size > 0;
-              setPickerState({
-                trackIds: hasSelection ? Array.from(selectedIds) : [],
-                title: hasSelection
-                  ? 'Tạo playlist mới từ các bài đã chọn'
-                  : 'Tạo playlist mới',
-                initialMode: 'create',
-                allowToggleSelection: hasSelection,
-              });
-            }}
-            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Tạo playlist</span>
-          </button>
-        </div>
-      </div>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => updateBrowse({ status: e.target.value })}
+                  aria-label="Lọc trạng thái file"
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="available">Sẵn sàng phát</option>
+                  <option value="missing">Tất cả bài lỗi / thiếu</option>
+                  <option value="source_unavailable">Nguồn không khả dụng</option>
+                  <option value="access_error">Lỗi truy cập</option>
+                </select>
+
+                <select
+                  value={sortMode}
+                  onChange={(e) => updateBrowse({ sort: e.target.value })}
+                  aria-label="Sắp xếp bài hát"
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
+                >
+                  <option value="recent">Mới thêm gần đây</option>
+                  <option value="title">Tên bài</option>
+                  <option value="artist">Nghệ sĩ</option>
+                  <option value="album">Theo Album</option>
+                  <option value="folder">Theo thư mục</option>
+                  <option value="filename">Theo tên file</option>
+                  <option value="track_number">Theo Track #</option>
+                  <option value="duration">Thời lượng dài nhất</option>
+                  <option value="year">Năm phát hành</option>
+                </select>
+
+                <button
+                  type="button"
+                  aria-label="Đảo chiều sắp xếp"
+                  aria-pressed={descending}
+                  className="lp-btn-ghost h-8 rounded-full px-3 text-[12px]"
+                  onClick={() => updateBrowse({ descending: !descending })}
+                >
+                  {descending ? 'Đảo chiều' : 'Thứ tự mặc định'}
+                </button>
+
+                <select
+                  aria-label="Lọc theo thông tin bài hát"
+                  value={facet}
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
+                  onChange={(event) => updateBrowse({ facet: event.target.value, facetValue: '' })}
+                >
+                  <option value="">Thông tin bài hát</option>
+                  {Object.entries(FACETS).map(([key, field]) => (
+                    <option key={key} value={key}>{field.label}</option>
+                  ))}
+                </select>
+
+                {facet && (
+                  <input
+                    value={facetValue}
+                    maxLength={120}
+                    aria-label={FACETS[facet as keyof typeof FACETS]?.label}
+                    placeholder="Giá trị hoặc Không rõ"
+                    className="lp-surface-input h-8 w-40 rounded-full px-3 text-[12px]"
+                    onChange={(event) => updateBrowse({ facetValue: event.target.value })}
+                  />
+                )}
+
+                {facet === 'genre' && facetValue.trim() && (
+                  <button
+                    type="button"
+                    data-testid="library-genre-mix-btn"
+                    onClick={() => void uiStore.playGenreMix(facetValue.trim())}
+                    className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Mix thể loại</span>
+                  </button>
+                )}
+
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartCollection('all');
+                      updateBrowse({ status: 'all', sort: 'recent', descending: false, facet: '', facetValue: '' });
+                    }}
+                    className="ml-auto text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    Đặt lại bộ lọc
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Multi-Select Batch Action Toolbar */}
       {isTrackTableTab && multiSelectMode && (
@@ -746,7 +1024,7 @@ export function LibraryPage() {
         >
           <div className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
             <span className="font-semibold text-[var(--text-primary)]">
-              Đã chọn {selectedIds.size} bài hát
+              Đã chọn {selectedTracks.length} bài hát trong kết quả
             </span>
             {hiddenSelectedCount > 0 && (
               <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-200">
@@ -775,11 +1053,11 @@ export function LibraryPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={selectedIds.size === 0}
+              disabled={selectedTracks.length === 0}
               data-testid="library-batch-create-playlist-btn"
               onClick={() =>
                 setPickerState({
-                  trackIds: Array.from(selectedIds),
+                  trackIds: selectedTracks.map(({ id }) => id),
                   title: 'Tạo Playlist từ các bài đã chọn',
                   initialMode: 'create',
                 })
@@ -791,11 +1069,11 @@ export function LibraryPage() {
             </button>
             <button
               type="button"
-              disabled={selectedIds.size === 0}
+              disabled={selectedTracks.length === 0}
               data-testid="library-batch-add-to-playlist-btn"
               onClick={() =>
                 setPickerState({
-                  trackIds: Array.from(selectedIds),
+                  trackIds: selectedTracks.map(({ id }) => id),
                   title: 'Thêm các bài đã chọn vào Playlist',
                   initialMode: 'pick',
                 })
@@ -807,20 +1085,30 @@ export function LibraryPage() {
             </button>
             <button
               type="button"
-              disabled={selectedIds.size === 0}
-              onClick={() => void uiStore.setFavoriteMany(Array.from(selectedIds), true)}
+              disabled={selectedTracks.length === 0}
+              onClick={() => void uiStore.favoriteTrackBatch(selectedTracks.map(({ id }) => id))}
               className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium disabled:opacity-40"
             >
               <Heart className="h-3.5 w-3.5" />
               Yêu thích
             </button>
+            <button type="button" disabled={selectedTracks.length === 0}
+              className="lp-btn-ghost h-8 rounded-full px-3 text-[12px] disabled:opacity-40"
+              onClick={() => uiStore.queueTrackBatch(selectedTracks.map(({ id }) => id), 'play-next')}>
+              Phát tiếp theo
+            </button>
+            <button type="button" disabled={selectedTracks.length === 0}
+              className="lp-btn-ghost h-8 rounded-full px-3 text-[12px] disabled:opacity-40"
+              onClick={() => uiStore.queueTrackBatch(selectedTracks.map(({ id }) => id), 'manual')}>
+              Thêm vào hàng đợi
+            </button>
             <button
               type="button"
-              disabled={selectedIds.size === 0}
+              disabled={selectedTracks.length === 0}
               data-testid="library-batch-remove-btn"
               onClick={() => {
                 setExcludeOnDelete(true);
-                setPendingDeleteTracks(allTracks.filter((t) => selectedIds.has(t.id)));
+                setPendingDeleteTracks(selectedTracks);
               }}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-rose-500/35 bg-rose-500/12 px-3.5 text-[12px] font-semibold text-rose-500 hover:bg-rose-500/20 disabled:opacity-40"
             >
@@ -847,9 +1135,11 @@ export function LibraryPage() {
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Disc3 className="h-10 w-10 text-[var(--text-muted)]/60" />
               <p className="mt-3 text-[15px] font-medium text-[var(--text-primary)]">
-                {allTracks.length === 0
+                {library.isLoadingInitial ? 'Đang tải thư viện…'
+                  : library.runtimeError && allTracks.length === 0 ? 'Không thể tải thư viện. Hãy thử làm mới.'
+                  : allTracks.length === 0
                   ? 'Thư viện nhạc đang trống'
-                  : ui.libraryTab === 'favorites'
+                  : ui.libraryTab === 'favorites' && favoriteSet.size === 0
                     ? 'Chưa có bài hát yêu thích nào'
                     : 'Không tìm thấy bài hát phù hợp'}
               </p>
@@ -876,6 +1166,7 @@ export function LibraryPage() {
                   <div
                     key={track.id}
                     data-testid={`library-track-row-${track.id}`}
+                    data-browse-id={track.id}
                     onClick={(e) => handleRowInteraction(e, track, idx)}
                     role="button"
                     tabIndex={0}
@@ -1002,12 +1293,17 @@ export function LibraryPage() {
                       {formatDurationSeconds(track.durationSec)}
                     </span>
 
-                    {/* Strictly 4 Library actions: Edit Metadata, Favorite, Add to Playlist, Remove from Library (ZERO Queue buttons!) */}
                     <div
                       className="flex items-center justify-end gap-0.5"
                       data-testid={`library-row-actions-${track.id}`}
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <LibraryTrackMenu trackId={track.id} unavailable={isMissing} play={() => handlePlayTrack(track)}
+                        actions={[
+                          { label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) },
+                          { label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) },
+                        ]}
+                        info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
                       <button
                         type="button"
                         onClick={() => openMetadataEditor(track)}
@@ -1077,13 +1373,14 @@ export function LibraryPage() {
 
       {ui.libraryTab === 'albums' && (
         <div className="space-y-8">
-          <AlbumCoverflow albums={filteredAlbums} />
+          {browse.view !== 'grid' && <AlbumCoverflow albums={filteredAlbums} />}
 
           {filteredAlbums.length > 0 && (
             <div className="grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
               {filteredAlbums.map((album) => (
                 <div
                   key={album.id}
+                  data-browse-id={album.id}
                   onClick={() => uiStore.openAlbumDetail(album.id)}
                   role="button"
                   tabIndex={0}
@@ -1099,6 +1396,8 @@ export function LibraryPage() {
                     <img
                       src={album.coverUrl}
                       alt={album.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     />
                     <button
@@ -1130,6 +1429,7 @@ export function LibraryPage() {
                     className="mt-1.5 truncate text-[11px] text-[var(--text-muted)]"
                   >
                     {album.year ? `${album.year} · ` : ''}
+                    {album.edition ? `${album.edition} · ` : ''}
                     {album.trackCount ?? 0} bài · {album.formatLabel}
                   </p>
                 </div>
@@ -1149,6 +1449,7 @@ export function LibraryPage() {
             {artists.map((artist) => (
               <button
                 key={artist.name}
+                data-browse-id={artist.name}
                 type="button"
                 onClick={() => uiStore.openArtistDetail(artist.name)}
                 className="lp-glass-panel group flex flex-col items-center rounded-[24px] p-6 text-center transition hover:-translate-y-0.5"
@@ -1157,6 +1458,8 @@ export function LibraryPage() {
                   <img
                     src={artist.coverUrl}
                     alt={artist.name}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                   />
                 </div>
@@ -1411,7 +1714,7 @@ export function LibraryPage() {
               Xóa {pendingDeleteTracks.length} bài hát khỏi Thư viện?
             </h2>
             <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              File nhạc gốc trên máy tính vẫn được giữ nguyên. Bài hát sẽ được gỡ khỏi Thư viện và các Playlist liên quan trong DoReMi (thống kê lịch sử nghe vẫn được giữ).
+              File nhạc gốc trên máy tính vẫn được giữ nguyên. Bài hát sẽ được gỡ khỏi Thư viện và các Playlist liên quan trong NỐT (thống kê lịch sử nghe vẫn được giữ).
             </p>
 
             <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3 text-[12px] text-[var(--text-secondary)]">

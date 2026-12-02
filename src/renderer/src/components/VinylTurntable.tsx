@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { playbackTrace } from '../player/playback-trace';
 import type { VinylSwapPhase } from '../stores/ui-store';
 import {
   beginCircularDrag,
@@ -23,6 +24,7 @@ import { formatDurationSeconds } from '../utils/formatters';
 import {
   TONEARM_PIVOT_X,
   TONEARM_PIVOT_Y,
+  TONEARM_SWAP_LIFT_SCALE,
   VINYL_CENTER_X,
   VINYL_DECK_RADIUS,
   VINYL_DISC_RADIUS,
@@ -35,6 +37,7 @@ import {
 } from '../utils/vinyl-geometry';
 import type { PhysicalVinylPhase } from '../utils/vinyl-swap-controller';
 
+import type { PlaybackActivity } from '../../../shared/types/player';
 import type { UiQualityPreset } from '../../../shared/types/stage5';
 
 export type StoryboardFrameNumber = 1 | 2 | 3 | 4 | 5 | 6;
@@ -45,6 +48,10 @@ interface VinylTurntableProps {
   accentColor: string;
   glowRgb: string;
   isPlaying: boolean;
+  /** Authoritative Stage D playback activity for diagnostic & state integration */
+  playbackActivity?: PlaybackActivity;
+  /** Keeps tonearm seated on playable grooves during active playback intent with transient buffering/seeking/recovery */
+  keepTonearmOnGroove?: boolean;
   /** Square diameter of the circular progress ring canvas in px */
   sizePx?: number;
   themeMode?: 'dark' | 'light';
@@ -53,6 +60,12 @@ interface VinylTurntableProps {
   storyboardFrame?: StoryboardFrameNumber;
   vinylAnimationEnabled?: boolean;
   reducedMotion?: boolean;
+  /** Optional raw preference/visibility breakdown for Section 9.C runtime diagnostics */
+  vinylAnimationPref?: boolean;
+  reducedMotionPref?: boolean;
+  backgroundEffectsPref?: boolean;
+  dynamicAlbumColorsPref?: boolean;
+  isWindowHidden?: boolean;
   /** Concentric interactive progress presentation ('circle' in Now Playing, 'arc' in Focus Vinyl) */
   showProgressRing?: boolean;
   progressPresentation?: 'circle' | 'arc';
@@ -106,6 +119,10 @@ function normalizePhase(
   }
 }
 
+let globalVinylNextIdentity = 0;
+let globalVinylMountCount = 0;
+let globalVinylUnmountCount = 0;
+
 /**
  * Hi-Fi Audiophile Vinyl Turntable with Delicate Thin Circular Progress Ring
  * and Mathematically Anchored Right-Side Tonearm:
@@ -120,6 +137,8 @@ export const VinylTurntable = memo(function VinylTurntable({
   accentColor,
   glowRgb,
   isPlaying,
+  playbackActivity,
+  keepTonearmOnGroove = false,
   sizePx = 560,
   themeMode = 'dark',
   qualityPreset = 'balanced',
@@ -127,6 +146,11 @@ export const VinylTurntable = memo(function VinylTurntable({
   storyboardFrame,
   vinylAnimationEnabled = true,
   reducedMotion = false,
+  vinylAnimationPref,
+  reducedMotionPref,
+  backgroundEffectsPref,
+  dynamicAlbumColorsPref,
+  isWindowHidden,
   showProgressRing = false,
   progressPresentation = 'circle',
   progressPct = 0,
@@ -142,6 +166,15 @@ export const VinylTurntable = memo(function VinylTurntable({
   onSeek,
 }: VinylTurntableProps) {
   const effectivePhase = normalizePhase(swapPhase, storyboardFrame);
+  const rotorRef = useRef<HTMLDivElement | null>(null);
+  const instanceIdRef = useRef<number>(0);
+  if (instanceIdRef.current === 0) {
+    globalVinylNextIdentity += 1;
+    instanceIdRef.current = globalVinylNextIdentity;
+  }
+  const renderCountRef = useRef<number>(0);
+  renderCountRef.current += 1;
+  const mountedRef = useRef<boolean>(false);
   const ringSvgRef = useRef<SVGSVGElement | null>(null);
   const arcSvgRef = useRef<SVGSVGElement | null>(null);
   const dragStateRef = useRef<CircularDragState | null>(null);
@@ -173,6 +206,188 @@ export const VinylTurntable = memo(function VinylTurntable({
     effectivePhase === 'idle' &&
     vinylAnimationEnabled &&
     !reducedMotion;
+  const suppression = shouldSpin ? null
+    : reducedMotion ? 'reduced-motion'
+    : !vinylAnimationEnabled ? 'disabled-or-hidden'
+    : effectivePhase !== 'idle' ? 'disc-swap'
+    : storyboardFrame ? 'storyboard'
+    : playbackActivity && playbackActivity !== 'playing' ? `activity-${playbackActivity}`
+    : 'media-not-playing';
+
+  const latestRuntimeRef = useRef({
+    isPlaying,
+    shouldSpin,
+    suppression,
+    effectivePhase,
+    storyboardFrame,
+    playbackActivity,
+    keepTonearmOnGroove,
+    vinylAnimationEnabled,
+    reducedMotion,
+    qualityPreset,
+    progressPresentation,
+    stageScale,
+    sizePx,
+    vinylAnimationPref,
+    reducedMotionPref,
+    backgroundEffectsPref,
+    dynamicAlbumColorsPref,
+    isWindowHidden,
+  });
+  latestRuntimeRef.current = {
+    isPlaying,
+    shouldSpin,
+    suppression,
+    effectivePhase,
+    storyboardFrame,
+    playbackActivity,
+    keepTonearmOnGroove,
+    vinylAnimationEnabled,
+    reducedMotion,
+    qualityPreset,
+    progressPresentation,
+    stageScale,
+    sizePx,
+    vinylAnimationPref,
+    reducedMotionPref,
+    backgroundEffectsPref,
+    dynamicAlbumColorsPref,
+    isWindowHidden,
+  };
+
+  const readVinylRuntimeSnapshot = useCallback(() => {
+    const rt = latestRuntimeRef.current;
+    const rotorEl = rotorRef.current;
+    const computed = rotorEl ? getComputedStyle(rotorEl) : null;
+    const anim =
+      rotorEl && typeof rotorEl.getAnimations === 'function'
+        ? rotorEl.getAnimations()[0] ?? null
+        : null;
+    const osReducedMotion =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
+    const docVis = typeof document !== 'undefined' ? document.visibilityState : 'visible';
+    const appHiddenAttr =
+      typeof document !== 'undefined'
+        ? document.documentElement?.dataset?.appHidden === 'true'
+        : false;
+    const reasons: string[] = [];
+    if (!rt.shouldSpin) {
+      if (osReducedMotion) reasons.push('os-prefers-reduced-motion');
+      if (rt.reducedMotionPref === true) reasons.push('pref-reduced-motion');
+      else if (rt.reducedMotion && !osReducedMotion) reasons.push('reduced-motion');
+      if (rt.vinylAnimationPref === false) reasons.push('pref-vinyl-animation-off');
+      if (rt.isWindowHidden === true || appHiddenAttr) reasons.push('window-app-hidden');
+      if (!rt.vinylAnimationEnabled && rt.vinylAnimationPref !== false && !rt.isWindowHidden && !appHiddenAttr && !rt.reducedMotion) {
+        reasons.push('disabled-or-hidden');
+      }
+      if (rt.effectivePhase !== 'idle') reasons.push('disc-swap-phase');
+      if (rt.storyboardFrame) reasons.push('storyboard');
+      if (!rt.isPlaying) {
+        reasons.push(
+          rt.playbackActivity && rt.playbackActivity !== 'playing'
+            ? `activity-${rt.playbackActivity}`
+            : 'media-not-playing',
+        );
+      }
+    }
+    const rawCurrentTime = anim?.currentTime;
+    const animCurrentTimeMs =
+      typeof rawCurrentTime === 'number' && Number.isFinite(rawCurrentTime)
+        ? Math.round(rawCurrentTime * 100) / 100
+        : null;
+    const discDiamPx = Math.round(((rt.sizePx * (VINYL_DISC_RADIUS * 2)) / VINYL_VIEWBOX_HEIGHT) * rt.stageScale);
+    return {
+      vinylMounted: Boolean(mountedRef.current && rotorEl),
+      rotorPresent: Boolean(rotorEl),
+      vinylComponentIdentity: instanceIdRef.current,
+      vinylMountCount: globalVinylMountCount,
+      vinylUnmountCount: globalVinylUnmountCount,
+      vinylRenderCount: renderCountRef.current,
+      mode: rt.progressPresentation === 'arc' ? 'focus-vinyl' : 'standard',
+      rotationRequested: rt.isPlaying,
+      rotationAllowed: rt.shouldSpin,
+      shouldSpin: rt.shouldSpin,
+      playing: rt.isPlaying,
+      enabled: rt.vinylAnimationEnabled,
+      vinylAnimationEnabled: rt.vinylAnimationEnabled,
+      activity: rt.playbackActivity ?? null,
+      tonearmOnGroove: Boolean(rt.isPlaying || rt.keepTonearmOnGroove),
+      phase: rt.effectivePhase,
+      suppression: rt.suppression,
+      rotationSuppressionReasons: reasons,
+      animation: computed?.animationName ?? null,
+      animationName: computed?.animationName ?? null,
+      duration: computed?.animationDuration ?? null,
+      animationDuration: computed?.animationDuration ?? null,
+      animationDelay: computed?.animationDelay ?? null,
+      playState: computed?.animationPlayState ?? null,
+      animationPlayState: computed?.animationPlayState ?? null,
+      animationIterationCount: computed?.animationIterationCount ?? null,
+      animationCurrentTime: animCurrentTimeMs,
+      animationPlaybackRate: typeof anim?.playbackRate === 'number' ? anim.playbackRate : null,
+      animationPending: typeof anim?.pending === 'boolean' ? anim.pending : null,
+      transform: computed?.transform ?? null,
+      computedTransform: computed?.transform ?? null,
+      reducedMotion: rt.reducedMotion,
+      reducedMotionMediaQuery: osReducedMotion,
+      prefersReducedMotionMedia: osReducedMotion,
+      documentVisibilityState: docVis,
+      appHidden: Boolean(rt.isWindowHidden || appHiddenAttr),
+      qualityPreset: rt.qualityPreset,
+      highPerformanceMode: rt.qualityPreset === 'high',
+      hydratedVinylRotationPreference: typeof rt.vinylAnimationPref === 'boolean' ? rt.vinylAnimationPref : null,
+      effectiveVinylRotationPreference: rt.vinylAnimationEnabled,
+      vinylAnimationPref: typeof rt.vinylAnimationPref === 'boolean' ? rt.vinylAnimationPref : null,
+      reducedMotionPref: typeof rt.reducedMotionPref === 'boolean' ? rt.reducedMotionPref : null,
+      backgroundEffectsPref: typeof rt.backgroundEffectsPref === 'boolean' ? rt.backgroundEffectsPref : null,
+      dynamicAlbumColorsPref: typeof rt.dynamicAlbumColorsPref === 'boolean' ? rt.dynamicAlbumColorsPref : null,
+      stageScale: Math.round(rt.stageScale * 1000) / 1000,
+      discDiameterPx: discDiamPx,
+    };
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    globalVinylMountCount += 1;
+    if (playbackTrace.isRecording()) {
+      playbackTrace.recordVinylLifecycle('vinyl-mount', readVinylRuntimeSnapshot());
+    }
+    const unregisterSampler = !storyboardFrame
+      ? playbackTrace.registerVinylRuntimeSampler(() => readVinylRuntimeSnapshot())
+      : () => {};
+    return () => {
+      unregisterSampler();
+      mountedRef.current = false;
+      globalVinylUnmountCount += 1;
+      if (playbackTrace.isRecording()) {
+        playbackTrace.recordVinylLifecycle('vinyl-unmount', {
+          vinylMounted: false,
+          vinylComponentIdentity: instanceIdRef.current,
+          vinylMountCount: globalVinylMountCount,
+          vinylUnmountCount: globalVinylUnmountCount,
+          vinylRenderCount: renderCountRef.current,
+        });
+      }
+    };
+  }, [readVinylRuntimeSnapshot, storyboardFrame]);
+
+  useEffect(() => {
+    if (!playbackTrace.isRecording() || !rotorRef.current) return;
+    playbackTrace.recordVinylLifecycle('vinyl-state', readVinylRuntimeSnapshot());
+  }, [
+    effectivePhase,
+    isPlaying,
+    keepTonearmOnGroove,
+    playbackActivity,
+    progressPresentation,
+    qualityPreset,
+    readVinylRuntimeSnapshot,
+    reducedMotion,
+    suppression,
+    vinylAnimationEnabled,
+  ]);
 
   // Physical elevation & departure transforms for the 8-step swap sequence
   let discTransform = 'translate3d(0, 0, 0) scale(1)';
@@ -231,14 +446,15 @@ export const VinylTurntable = memo(function VinylTurntable({
     dragPreviewRatio !== null ? dragPreviewRatio : clampUnit(progressPct / 100);
   const arc = computeCircularProgressArc(effectiveRatio, ringRadius, ringCenter);
 
-  // Mathematically locked right-side tonearm geometry (stylus guaranteed on grooves when playing)
+  // Mathematically locked right-side tonearm geometry (stylus guaranteed on grooves when playing or transient buffering under play intent)
+  const tonearmSeated = isPlaying || keepTonearmOnGroove;
   const tonearm = computeVinylTonearmGeometry({
-    isPlaying,
+    isPlaying: tonearmSeated,
     isSwappingOff: isTonearmSwappingOff,
     progressRatio: effectiveRatio,
     forceOnGroove: Boolean(storyboardFrame),
   });
-  const tonearmLiftScale = isTonearmSwappingOff ? 1.028 : isPlaying || storyboardFrame ? 1 : 1.012;
+  const tonearmLiftScale = isTonearmSwappingOff ? TONEARM_SWAP_LIFT_SCALE : tonearmSeated || storyboardFrame ? 1 : 1.012;
 
   const safeStageScale = Number.isFinite(stageScale) && stageScale > 0.25 ? stageScale : 1;
   const isArcPresentation = progressPresentation === 'arc';
@@ -746,7 +962,9 @@ export const VinylTurntable = memo(function VinylTurntable({
           >
             {/* Single Permanent GPU Rotor Element: NEVER swapped on Pause/Resume */}
             <div
+              ref={rotorRef}
               data-testid="vinyl-rotor"
+              data-vinyl-suppression={suppression ?? undefined}
               className="lp-vinyl-rotor relative flex h-full w-full items-center justify-center rounded-full"
               style={{
                 animationPlayState: shouldSpin ? 'running' : 'paused',

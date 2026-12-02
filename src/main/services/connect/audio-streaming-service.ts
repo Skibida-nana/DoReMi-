@@ -8,7 +8,7 @@ import { parseByteRangeHeader } from '../audio-stream-handler';
 import { extractFileExtension } from '../path-utils';
 import type { ConnectTransportMode, HostStreamTraceEntry } from '../../../shared/types/connect';
 import type { SharedFilesystemGuard } from './filesystem-guard';
-import type { ResourceBudgetManager } from './resource-budget';
+import type { ResourceBudgetManager, StreamIntent } from './resource-budget';
 
 const MAX_HOST_STREAM_TRACES = 64;
 
@@ -55,9 +55,11 @@ export class ConnectAudioStreamingService {
     deviceId: string;
     deviceName: string;
     transport?: ConnectTransportMode;
+    isStillAuthorized?: () => boolean;
   }): Promise<void> {
     const { req, res, trackId, deviceId, deviceName, transport } = params;
     const startedAtMs = Date.now();
+    const started = performance.now();
     const method = (req.method || 'GET').toUpperCase();
     const rawRangeHeader = typeof req.headers.range === 'string' ? req.headers.range : null;
     const rawCorrelation = req.headers['x-doremi-correlation'];
@@ -84,6 +86,25 @@ export class ConnectAudioStreamingService {
         bytesSent: 0,
         durationMs: Date.now() - startedAtMs,
       });
+      return;
+    }
+
+    const hint = req.headers['x-doremi-stream-intent'];
+    let intent: StreamIntent = 'playback';
+    switch (hint) {
+      case undefined: break;
+      case 'playback': case 'seek': case 'recovery': case 'read-ahead': case 'warmup':
+        intent = hint;
+        break;
+      default:
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 'INVALID_STREAM_INTENT' }));
+        return;
+    }
+    if ((intent === 'read-ahead' || intent === 'warmup') &&
+        (method !== 'GET' || !/^bytes=\d+-\d+$/.test(rawRangeHeader ?? ''))) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 'INVALID_STREAM_INTENT' }));
       return;
     }
 
@@ -129,6 +150,12 @@ export class ConnectAudioStreamingService {
     }
 
     const { size: fileSize, handle, rootId, realPath } = resolved;
+    if (params.isStillAuthorized && !params.isStillAuthorized()) {
+      await handle.close().catch(() => {});
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 'ACCESS_REVOKED' }));
+      return;
+    }
     const ext = extractFileExtension(realPath);
     const contentType = getMimeTypeForExtension(ext);
     const rangeHeader = rawRangeHeader;
@@ -177,6 +204,12 @@ export class ConnectAudioStreamingService {
 
     const { start, end, isPartial } = rangeResult;
     const contentLength = end - start + 1;
+    if ((intent === 'read-ahead' || intent === 'warmup') && contentLength > 256 * 1024) {
+      await handle.close().catch(() => {});
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 'INVALID_STREAM_INTENT' }));
+      return;
+    }
 
     const roundedMtimeMs = Math.round(resolved.mtimeMs);
     const sourceRev = `${fileSize}:${roundedMtimeMs}`;
@@ -188,6 +221,7 @@ export class ConnectAudioStreamingService {
       'ETag': `"doremi-${resolved.track.id}-${fileSize}-${roundedMtimeMs}"`,
       'X-DoReMi-Source-Revision': sourceRev,
       'X-DoReMi-Transfer-Mode': 'direct-original',
+      'X-DoReMi-Stream-Admission': 'v1',
     };
     if (correlationId) {
       responseHeaders['X-DoReMi-Correlation'] = correlationId;
@@ -217,7 +251,18 @@ export class ConnectAudioStreamingService {
       rootId,
       isPartial,
       transport: transport ?? 'lan-direct',
+      intent,
     });
+    if (!session.accepted) {
+      await handle.close().catch(() => {});
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: session.code }));
+      this.recordTrace({
+        ...traceBase, statusCode: 429, errorCode: session.code, bytesSent: 0,
+        durationMs: performance.now() - started, intent, admission: 'denied', transport,
+      });
+      return;
+    }
 
     const readStream = fs.createReadStream(realPath, {
       fd: handle.fd,
@@ -228,8 +273,10 @@ export class ConnectAudioStreamingService {
     });
 
     let bytesSentInStream = 0;
+    let firstByteMs: number | null = null;
     const meter = new Transform({
       transform(chunk: Buffer, _enc, callback) {
+        firstByteMs ??= performance.now() - started;
         session.recordBytesRead(chunk.length);
         session.recordBytesSent(chunk.length);
         bytesSentInStream += chunk.length;
@@ -237,42 +284,29 @@ export class ConnectAudioStreamingService {
       },
     });
 
-    const cleanup = () => {
-      readStream.destroy();
-      meter.destroy();
-      void handle.close().catch(() => {});
-      session.finish();
-    };
-
-    const onAbort = () => {
-      cleanup();
-      if (!res.destroyed) {
-        res.destroy();
-      }
-    };
-
-    session.signal.addEventListener('abort', onAbort, { once: true });
-    res.once('close', cleanup);
-
     const statusCode = isPartial ? 206 : 200;
-    res.writeHead(statusCode, responseHeaders);
-
     let streamErrorCode: string | null = null;
     try {
-      await pipeline(readStream, meter, res);
+      res.writeHead(statusCode, responseHeaders);
+      await pipeline(readStream, meter, res, { signal: session.signal });
     } catch (err) {
       streamErrorCode = session.signal.aborted ? 'SESSION_ABORTED' : 'CLIENT_DISCONNECTED';
       void err;
     } finally {
-      session.signal.removeEventListener('abort', onAbort);
-      res.removeListener('close', cleanup);
-      cleanup();
+      readStream.destroy();
+      meter.destroy();
+      await handle.close().catch(() => {});
+      session.finish();
       this.recordTrace({
         ...traceBase,
         statusCode,
         errorCode: streamErrorCode,
         bytesSent: bytesSentInStream,
-        durationMs: Date.now() - startedAtMs,
+        durationMs: performance.now() - started,
+        intent,
+        admission: 'accepted',
+        transport,
+        firstByteMs,
       });
     }
   }

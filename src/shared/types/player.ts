@@ -1,4 +1,5 @@
 import type { TrackRecord } from './track';
+import type { LibrarySourceId } from '../contracts/library-source';
 
 export type PlaybackStatus =
   | 'idle'
@@ -7,6 +8,10 @@ export type PlaybackStatus =
   | 'paused'
   | 'ended'
   | 'error';
+
+export type PlaybackActivity =
+  | 'idle' | 'starting' | 'playing' | 'buffering' | 'paused'
+  | 'ended' | 'stopped' | 'seeking' | 'recovering' | 'error';
 
 export type RepeatMode = 'off' | 'once' | 'twice' | 'one' | 'all';
 
@@ -51,6 +56,9 @@ export interface PlaybackContextDescriptor {
   label: string;
   kind: PlaybackContextKind;
   trackIds: string[];
+  /** The captured track IDs carry the exact scoped order. Closed scopes end on exhaustion. */
+  libraryScope?: { source: LibrarySourceId; closed: boolean };
+  autoContinueSuppressed?: boolean;
 }
 
 export interface PlaybackQueueState {
@@ -115,6 +123,8 @@ export interface PlaybackErrorDetails {
 
 export interface PlaybackState {
   status: PlaybackStatus;
+  activity: PlaybackActivity;
+  intendsToPlay: boolean;
   currentTrackId: string | null;
   currentQueueEntryId: string | null;
   currentTrack: TrackRecord | null;

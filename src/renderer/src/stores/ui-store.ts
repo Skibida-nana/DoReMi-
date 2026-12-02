@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import { albumGrouping } from '../../../shared/utils/library-album-identity';
+import type { LibrarySourceId } from '../../../shared/contracts/library-source';
+import { LibraryBrowseMemory } from './library-browse-memory';
 import type {
   AudioEqPreset,
   AudioLabSettings,
@@ -100,6 +103,15 @@ import {
   smartShuffleItems,
   type SmartShuffleTrackMeta,
 } from '../../../shared/utils/smart-shuffle';
+import {
+  buildArtistMix,
+  buildGenreMix,
+  buildListeningSignalMap,
+  buildSmartCollection,
+  rankDiscoveryCandidates,
+  type DiscoveryTrackCandidate,
+  type SmartCollectionKind,
+} from '../../../shared/utils/discovery-engine';
 import type { AutoContinueRequest, AutoContinueResolution } from '../player/audio-engine';
 import { resolveNextNowPlayingModePatch } from '../utils/animation-policy';
 import {
@@ -110,6 +122,7 @@ import { isRemoteTrackId } from '../../../shared/contracts/connect-api';
 import { connectStore } from './connect-store';
 import { libraryStore } from './library-store';
 import {
+  initializeDurableSessionRestore,
   playbackQueueController,
   playerActions,
   setExternalQueueEntryListener,
@@ -279,6 +292,7 @@ const DEFAULT_PREFERENCES: PersonalizationPreferences = {
   audioLab: createDefaultAudioLabSettings(),
   playbackControls: { ...DEFAULT_PLAYBACK_CONTROLS },
   autoContinueEnabled: true,
+  historyPersonalizationEnabled: true,
   editorialTypography: { ...DEFAULT_EDITORIAL_TYPOGRAPHY },
   editorialFonts: [],
 };
@@ -304,10 +318,29 @@ function loadInitialPreferences(): PersonalizationPreferences {
     : [];
   const validFontIds = new Set(editorialFonts.map((f) => f.id));
 
+  const coercePrefBool = (val: unknown, fallback: boolean): boolean => {
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'number') return val !== 0;
+    if (typeof val === 'string') {
+      const normalized = val.trim().toLowerCase();
+      if (normalized === 'false' || normalized === '0' || normalized === 'off') return false;
+      if (normalized === 'true' || normalized === '1' || normalized === 'on') return true;
+    }
+    return fallback;
+  };
+
   return {
     ...DEFAULT_PREFERENCES,
     ...stored,
     themeMode: stored.themeMode === 'light' ? 'light' : 'dark',
+    dynamicAlbumColors: coercePrefBool(stored.dynamicAlbumColors, DEFAULT_PREFERENCES.dynamicAlbumColors),
+    vinylAnimation: coercePrefBool(stored.vinylAnimation, DEFAULT_PREFERENCES.vinylAnimation),
+    reducedMotion: coercePrefBool(stored.reducedMotion, DEFAULT_PREFERENCES.reducedMotion),
+    reduceMotionStaticGif: coercePrefBool(
+      stored.reduceMotionStaticGif,
+      DEFAULT_PREFERENCES.reduceMotionStaticGif,
+    ),
+    backgroundEffects: coercePrefBool(stored.backgroundEffects, DEFAULT_PREFERENCES.backgroundEffects),
     customAccentHex: normalizeHexColor(stored.customAccentHex),
     homeBackgroundMode:
       stored.homeBackgroundMode === 'custom' && stored.customBackgroundUrl
@@ -330,6 +363,10 @@ function loadInitialPreferences(): PersonalizationPreferences {
     playbackControls: normalizePlaybackControls(stored.playbackControls),
     autoContinueEnabled:
       typeof stored.autoContinueEnabled === 'boolean' ? stored.autoContinueEnabled : true,
+    historyPersonalizationEnabled:
+      typeof stored.historyPersonalizationEnabled === 'boolean'
+        ? stored.historyPersonalizationEnabled
+        : true,
     editorialTypography: normalizeEditorialTypographySettings(
       stored.editorialTypography,
       validFontIds,
@@ -435,6 +472,7 @@ export interface UiStoreState {
   selectedPlaylistId: string | null;
   selectedArtistName: string;
   libraryTab: 'songs' | 'albums' | 'artists' | 'folders' | 'playlists' | 'favorites';
+  librarySourceId: LibrarySourceId;
   searchQuery: string;
   isQueueOpen: boolean;
 
@@ -474,6 +512,7 @@ export interface UiStoreState {
   playlists: PrototypePlaylist[];
   recentlyPlayedIds: string[];
   toastMessage: string | null;
+  toastAction: { label: string; run: () => void } | null;
 
   // Stage 5: Real persisted listening history sessions (100% real data, zero fake stats)
   listeningSessions: StoredListeningSession[];
@@ -484,6 +523,10 @@ export interface UiStoreState {
 }
 
 class UiStore {
+  readonly libraryBrowse = new LibraryBrowseMemory({
+    getItem: (key) => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  });
   private state: UiStoreState;
   private readonly listeners = new Set<() => void>();
   private cachedTracksSourceRef: TrackRecord[] | null = null;
@@ -519,6 +562,7 @@ class UiStore {
       selectedPlaylistId: null,
       selectedArtistName: '',
       libraryTab: 'songs',
+      librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'local'),
       searchQuery: '',
       isQueueOpen: false,
 
@@ -554,6 +598,7 @@ class UiStore {
       playlists: typeof window !== 'undefined' && window.losslessApi ? [] : initialPlaylists,
       recentlyPlayedIds: [],
       toastMessage: null,
+      toastAction: null,
 
       listeningSessions: loadInitialSessions(),
       statsVersion: 0,
@@ -718,6 +763,10 @@ class UiStore {
           typeof preferences.autoContinueEnabled === 'boolean'
             ? preferences.autoContinueEnabled
             : true,
+        historyPersonalizationEnabled:
+          typeof preferences.historyPersonalizationEnabled === 'boolean'
+            ? preferences.historyPersonalizationEnabled
+            : true,
       };
       playerActions.setTransitionConfig(normalizedPreferences.transition);
       playerActions.setAudioLabSettings(normalizedPreferences.audioLab!);
@@ -746,6 +795,16 @@ class UiStore {
           backgroundEffects: normalizedPreferences.backgroundEffects,
         },
       });
+
+      if (window.losslessApi.sessionRestoreLoad && window.losslessApi.sessionRestoreSave) {
+        await initializeDurableSessionRestore({
+          loadSnapshot: () => window.losslessApi!.sessionRestoreLoad!(),
+          saveSnapshot: (snap) => window.losslessApi!.sessionRestoreSave!(snap),
+          getLocalTrack: (trackId) =>
+            libraryStore.getSnapshot().tracks.find((t) => t.id === trackId) ?? null,
+          getConnectSnapshot: () => connectStore.getSnapshot().clientSnapshot,
+        });
+      }
     } catch {
       // Fallback safely to persisted localStorage values
     }
@@ -773,24 +832,141 @@ class UiStore {
     }
   }
 
-  showToast(message: string): void {
+  showToast(message: string, action?: { label: string; run: () => void }): void {
     if (this.toastTimer) {
       clearTimeout(this.toastTimer);
     }
-    this.setState({ toastMessage: message });
+    this.setState({ toastMessage: message, toastAction: action ?? null });
     this.toastTimer = setTimeout(() => {
-      this.setState({ toastMessage: null });
-    }, 3400);
+      this.setState({ toastMessage: null, toastAction: null });
+    }, action ? 5000 : 3400);
+  }
+
+  dismissToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.setState({ toastMessage: null, toastAction: null });
+  }
+
+  goBack(): void {
+    if (this.detailReturns.length > 0) {
+      this.pushForwardSnapshot();
+      this.returnFromDetail('albums');
+      return;
+    }
+    const prevSnapshot = this.routeBackStack.pop();
+    if (prevSnapshot) {
+      this.pushForwardSnapshot();
+      this.setState(prevSnapshot);
+      return;
+    }
+    if (this.state.previousRoute && this.state.previousRoute !== this.state.route) {
+      this.pushForwardSnapshot();
+      this.navigateInternal(this.state.previousRoute, false);
+    }
+  }
+
+  goForward(): void {
+    const nextSnapshot = this.routeForwardStack.pop();
+    if (!nextSnapshot) return;
+    this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+    this.setState(nextSnapshot);
+  }
+
+  canGoBack(): boolean {
+    return (
+      this.detailReturns.length > 0 ||
+      this.routeBackStack.length > 0 ||
+      (Boolean(this.state.previousRoute) && this.state.previousRoute !== this.state.route)
+    );
+  }
+
+  canGoForward(): boolean {
+    return this.routeForwardStack.length > 0;
+  }
+
+  removeQueueEntryWithUndo(queueEntryId: string): boolean {
+    const before = playbackQueueController.getState();
+    const removed = before.upcoming.find((e) => e.queueEntryId === queueEntryId);
+    if (!removed) return false;
+    const contextId = before.context?.contextId ?? null;
+    const ok = playbackQueueController.removeUpcomingEntry(queueEntryId);
+    if (!ok) return false;
+
+    this.showToast('Đã xóa bài khỏi hàng đợi', {
+      label: 'Hoàn tác',
+      run: () => {
+        const current = playbackQueueController.getState();
+        if ((current.context?.contextId ?? null) !== contextId) return;
+        if (!this.isTrackIdPlayable(removed.trackId)) {
+          this.showToast('Không thể hoàn tác vì nguồn phát không còn khả dụng.');
+          return;
+        }
+        playbackQueueController.enqueueBatch([removed.trackId], removed.origin === 'play-next' ? 'play-next' : 'manual');
+      },
+    });
+    return true;
   }
 
   // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
 
+  private detailReturns: Array<Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  >> = [];
+  private routeBackStack: Array<Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  >> = [];
+  private routeForwardStack: Array<Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  >> = [];
+
+  private captureNavSnapshot(): Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  > {
+    const { route, previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, libraryTab, librarySourceId } = this.state;
+    return {
+      route: route === 'now-playing' ? previousRoute : route,
+      previousRoute,
+      selectedAlbumId,
+      selectedArtistName,
+      selectedPlaylistId,
+      libraryTab,
+      librarySourceId,
+    };
+  }
+
+  private pushForwardSnapshot(): void {
+    this.routeForwardStack = [...this.routeForwardStack.slice(-24), this.captureNavSnapshot()];
+  }
+
+  private rememberDetailReturn(): void {
+    this.routeForwardStack = [];
+    this.detailReturns = [...this.detailReturns.slice(-15), this.captureNavSnapshot()];
+  }
+
+  returnFromDetail(fallback: 'albums' | 'artists' | 'playlists'): void {
+    const target = this.detailReturns.pop();
+    if (target) this.setState(target);
+    else this.openLibraryTab(fallback);
+  }
+
   navigate(route: AppRoute): void {
+    this.navigateInternal(route, true);
+  }
+
+  private navigateInternal(route: AppRoute, recordHistory: boolean): void {
     if (route === this.state.route) {
       return;
     }
+    if (recordHistory && this.state.route !== 'now-playing') {
+      this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+      this.routeForwardStack = [];
+    }
+    if (route !== 'now-playing') this.detailReturns = [];
     const previousRoute =
       this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route;
     this.setState({
@@ -800,20 +976,101 @@ class UiStore {
     });
   }
 
+  private pendingSettingsSection:
+    | 'appearance'
+    | 'playback'
+    | 'audio'
+    | 'library'
+    | 'connect'
+    | 'privacy'
+    | 'about'
+    | 'diagnostics'
+    | 'guide'
+    | null = null;
+  private pendingSettingsSectionSeq = 0;
+
+  openSettingsSection(
+    section:
+      | 'appearance'
+      | 'playback'
+      | 'audio'
+      | 'library'
+      | 'connect'
+      | 'privacy'
+      | 'backup'
+      | 'diagnostics'
+      | 'guide'
+      | 'about',
+  ): void {
+    this.pendingSettingsSection = section === 'backup' ? 'privacy' : section;
+    this.pendingSettingsSectionSeq += 1;
+    const previousRoute =
+      this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route;
+    this.setState({
+      route: 'settings',
+      previousRoute,
+      isQueueOpen: false,
+    });
+  }
+
+  getPendingSettingsSection(): {
+    section:
+      | 'appearance'
+      | 'playback'
+      | 'audio'
+      | 'library'
+      | 'connect'
+      | 'privacy'
+      | 'diagnostics'
+      | 'guide'
+      | 'about'
+      | null;
+    seq: number;
+  } {
+    return { section: this.pendingSettingsSection, seq: this.pendingSettingsSectionSeq };
+  }
+
+  clearPendingSettingsSection(seq: number): void {
+    if (this.pendingSettingsSectionSeq === seq) {
+      this.pendingSettingsSection = null;
+    }
+  }
+
   openProfileHub(): void {
     this.navigate('profile');
   }
 
   openLibraryTab(tab: UiStoreState['libraryTab']): void {
+    const changed = this.state.route !== 'library' || this.state.libraryTab !== tab || this.state.librarySourceId !== 'local';
+    if (changed && this.state.route !== 'now-playing') {
+      this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+      this.routeForwardStack = [];
+    }
+    if (this.state.route !== 'library') this.detailReturns = [];
+    if (this.state.librarySourceId !== 'local') safeWriteJson('doremi_library_source_v1', 'local');
     this.setState({
       route: 'library',
       previousRoute:
         this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route,
       libraryTab: tab,
+      librarySourceId: 'local',
     });
   }
 
+  setLibrarySource(source: LibrarySourceId): void {
+    this.setState({ librarySourceId: source });
+    safeWriteJson('doremi_library_source_v1', source);
+  }
+
+  openLibrarySource(source: LibrarySourceId): void {
+    this.setLibrarySource(source);
+    this.navigate('library');
+  }
+
   openAlbumDetail(albumId: string): void {
+    if (this.state.route !== 'album-detail' || this.state.selectedAlbumId !== albumId) {
+      this.rememberDetailReturn();
+    }
     const albums = this.getDerivedAlbums();
     const albumIndex = albums.findIndex((a) => a.id === albumId);
     this.setState({
@@ -827,6 +1084,9 @@ class UiStore {
   }
 
   openPlaylistDetail(playlistId: string): void {
+    if (this.state.route !== 'playlist-detail' || this.state.selectedPlaylistId !== playlistId) {
+      this.rememberDetailReturn();
+    }
     const idx = this.state.playlists.findIndex((p) => p.id === playlistId);
     this.setState({
       route: 'playlist-detail',
@@ -838,6 +1098,9 @@ class UiStore {
   }
 
   openArtistDetail(artistName: string): void {
+    if (this.state.route !== 'artist-detail' || this.state.selectedArtistName !== artistName) {
+      this.rememberDetailReturn();
+    }
     this.setState({
       route: 'artist-detail',
       previousRoute:
@@ -1175,7 +1438,7 @@ class UiStore {
         const loaded = await ensureEditorialFontLoaded(result.font);
         if (loaded.failed) {
           this.showToast(
-            `Không thể tải font "${result.font.name}". Đã chuyển về font mặc định DoReMi.`,
+            `Không thể tải font "${result.font.name}". Đã chuyển về font mặc định NỐT.`,
           );
           this.selectEditorialFont(null);
           return;
@@ -1984,10 +2247,19 @@ class UiStore {
       this.showToast('Nhạc phát từ Host LAN chỉ hỗ trợ nghe đọc (chưa lưu vào Yêu thích cục bộ).');
       return;
     }
+    const wasFavorite = this.state.favoriteIds.includes(id);
     if (typeof window !== 'undefined' && window.losslessApi?.toggleFavoriteTrack) {
       try {
         const res = await window.losslessApi.toggleFavoriteTrack(id);
         this.setState({ favoriteIds: res.favoriteTrackIds });
+        if (wasFavorite) {
+          this.showToast('Đã bỏ khỏi Yêu thích', {
+            label: 'Hoàn tác',
+            run: () => void this.setFavoriteMany([id], true),
+          });
+        } else {
+          this.showToast('Đã thêm vào Yêu thích');
+        }
         return;
       } catch (err) {
         this.showToast(
@@ -1996,11 +2268,19 @@ class UiStore {
         return;
       }
     }
-    const exists = this.state.favoriteIds.includes(id);
+    const exists = wasFavorite;
     const favoriteIds = exists
       ? this.state.favoriteIds.filter((item) => item !== id)
       : [id, ...this.state.favoriteIds];
     this.setState({ favoriteIds });
+    if (exists) {
+      this.showToast('Đã bỏ khỏi Yêu thích', {
+        label: 'Hoàn tác',
+        run: () => void this.setFavoriteMany([id], true),
+      });
+    } else {
+      this.showToast('Đã thêm vào Yêu thích');
+    }
   }
 
   async setFavoriteMany(trackIds: readonly string[], favorite: boolean): Promise<void> {
@@ -2016,6 +2296,19 @@ class UiStore {
       else set.delete(id);
     }
     this.setState({ favoriteIds: Array.from(set) });
+  }
+
+  async favoriteTrackBatch(trackIds: readonly string[]): Promise<void> {
+    const previous = this.getFavoriteIdSet();
+    const eligible = trackIds.filter((id) => !previous.has(id) && libraryStore.getTrackById(id));
+    try {
+      await this.setFavoriteMany(eligible, true);
+      const updated = this.getFavoriteIdSet();
+      const added = eligible.filter((id) => updated.has(id)).length;
+      this.showToast(`Đã thêm ${added} bài vào Yêu thích · Bỏ qua ${trackIds.length - added} bài`);
+    } catch {
+      this.showToast('Không thể cập nhật Yêu thích. Hãy thử lại.');
+    }
   }
 
   /**
@@ -2158,7 +2451,10 @@ class UiStore {
       this.savePlaylists(
         this.state.playlists.map((pl) => (pl.id === playlistId ? mapped : pl)),
       );
-      if (res.addedCount > 0 && res.skippedDuplicateCount > 0) {
+      const skipped = cleanIds.length - res.addedCount;
+      if (skipped > res.skippedDuplicateCount) {
+        this.showToast(`Đã thêm ${res.addedCount} bài vào "${mapped.name}" · Bỏ qua ${skipped} bài`);
+      } else if (res.addedCount > 0 && res.skippedDuplicateCount > 0) {
         this.showToast(
           `Đã thêm ${res.addedCount} bài vào "${mapped.name}" (bỏ qua ${res.skippedDuplicateCount} bài trùng)`,
         );
@@ -2390,6 +2686,12 @@ class UiStore {
     this.showToast('Đã thêm vào cuối hàng đợi');
   }
 
+  queueTrackBatch(trackIds: readonly string[], origin: 'manual' | 'play-next'): void {
+    const { added, skipped } = playbackQueueController.enqueueBatch(trackIds, origin);
+    const action = origin === 'play-next' ? 'để phát tiếp theo' : 'vào hàng đợi';
+    this.showToast(`Đã thêm ${added} bài ${action}${skipped ? ` · Bỏ qua ${skipped} bài` : ''}`);
+  }
+
   promoteQueueEntryToPlayNext(queueEntryId: string): void {
     if (playbackQueueController.promoteUpcomingEntryToPlayNext(queueEntryId)) {
       this.showToast('Đã đưa lên phát tiếp theo');
@@ -2519,6 +2821,136 @@ class UiStore {
     };
   }
 
+  private toDiscoveryCandidates(tracks: readonly PrototypeTrack[]): DiscoveryTrackCandidate[] {
+    return tracks.map((t) => ({
+      id: t.id,
+      source: 'local',
+      title: t.title,
+      artist: t.artist,
+      album: t.albumTitle,
+      albumArtist: t.albumArtist ?? null,
+      genre: t.genre ?? null,
+      year: t.year ?? null,
+      codec: t.formatBadge ?? null,
+      bitDepth: t.bitDepth ?? null,
+      sampleRateHz: t.sampleRateHz ?? null,
+      folderPath: t.filePathDisplay ?? null,
+      addedAtMs: t.addedOrder ?? 0,
+      available: t.source === 'local' && t.status === 'available',
+    }));
+  }
+
+  private getDiscoverySignals() {
+    return buildListeningSignalMap(this.state.listeningSessions, this.state.favoriteIds);
+  }
+
+  isHistoryPersonalizationEnabled(): boolean {
+    return this.state.preferences.historyPersonalizationEnabled !== false;
+  }
+
+  async setHistoryPersonalizationEnabled(enabled: boolean): Promise<void> {
+    await this.updatePreferences({ historyPersonalizationEnabled: Boolean(enabled) });
+  }
+
+  getSmartCollectionTrackIds(kind: SmartCollectionKind): string[] {
+    const candidates = this.toDiscoveryCandidates(this.getUnifiedTracks());
+    const signals = this.getDiscoverySignals();
+    return buildSmartCollection(candidates, signals, kind, { source: 'local' });
+  }
+
+  async playSimilarMusic(seedTrackId: string): Promise<boolean> {
+    const tracks = this.getUnifiedTracks();
+    const seed = tracks.find((t) => t.id === seedTrackId && t.source === 'local');
+    if (!seed) {
+      this.showToast('Không tìm thấy bài hát nguồn để gợi ý nhạc tương tự.');
+      return false;
+    }
+    const result = rankDiscoveryCandidates(
+      this.toDiscoveryCandidates(tracks),
+      this.getDiscoverySignals(),
+      {
+        seedTrackId,
+        source: 'local',
+        intent: 'similar-music',
+        personalizationEnabled: this.isHistoryPersonalizationEnabled(),
+        limit: 40,
+      },
+    );
+    if (result.trackIds.length === 0) {
+      this.showToast('Chưa có đủ bài hát phù hợp để tạo danh sách nhạc tương tự.');
+      return false;
+    }
+    await playerActions.playFromContext(
+      {
+        contextId: `similar-${seedTrackId}-${Date.now().toString(36)}`,
+        label: `Nhạc tương tự · ${seed.title}`,
+        kind: 'library',
+        trackIds: result.trackIds,
+        libraryScope: { source: 'local', closed: false },
+      },
+      result.trackIds[0],
+    );
+    return true;
+  }
+
+  async playArtistMix(artistName: string): Promise<boolean> {
+    const tracks = this.getUnifiedTracks();
+    const result = buildArtistMix(
+      this.toDiscoveryCandidates(tracks),
+      this.getDiscoverySignals(),
+      artistName,
+      {
+        source: 'local',
+        personalizationEnabled: this.isHistoryPersonalizationEnabled(),
+        limit: 40,
+      },
+    );
+    if (result.trackIds.length === 0) {
+      this.showToast(`Chưa có bài hát khả dụng cho Mix nghệ sĩ ${artistName}.`);
+      return false;
+    }
+    await playerActions.playFromContext(
+      {
+        contextId: `artist-mix-${Date.now().toString(36)}`,
+        label: `Mix nghệ sĩ · ${artistName}`,
+        kind: 'artist',
+        trackIds: result.trackIds,
+        libraryScope: { source: 'local', closed: true },
+      },
+      result.trackIds[0],
+    );
+    return true;
+  }
+
+  async playGenreMix(genreName: string): Promise<boolean> {
+    const tracks = this.getUnifiedTracks();
+    const result = buildGenreMix(
+      this.toDiscoveryCandidates(tracks),
+      this.getDiscoverySignals(),
+      genreName,
+      {
+        source: 'local',
+        personalizationEnabled: this.isHistoryPersonalizationEnabled(),
+        limit: 40,
+      },
+    );
+    if (result.trackIds.length === 0) {
+      this.showToast(`Chưa có bài hát khả dụng cho Mix thể loại ${genreName}.`);
+      return false;
+    }
+    await playerActions.playFromContext(
+      {
+        contextId: `genre-mix-${Date.now().toString(36)}`,
+        label: `Mix thể loại · ${genreName}`,
+        kind: 'library',
+        trackIds: result.trackIds,
+        libraryScope: { source: 'local', closed: true },
+      },
+      result.trackIds[0],
+    );
+    return true;
+  }
+
   private resolveAutoContinuePlan(
     request: AutoContinueRequest,
   ): AutoContinueResolution | null {
@@ -2539,88 +2971,32 @@ class UiStore {
     }
 
     const MAX_CONTINUATION_WAVE = 64;
-
-    if (request.lastContext?.kind === 'search' ||
-        request.lastContext?.contextId.startsWith('auto-continue-search-')) {
-      const anchor = localAvailable.find((track) => track.id === request.lastTrackId);
-      const recent = new Set(request.recentTrackIds);
-      const score = (track: PrototypeTrack) =>
-        (anchor && track.artist === anchor.artist ? 4 : 0) +
-        (anchor && track.albumId === anchor.albumId ? 2 : 0) +
-        (anchor?.genre && track.genre === anchor.genre ? 1 : 0);
-      const trackIds = localAvailable
-        .filter((track) => track.id !== request.lastTrackId && !recent.has(track.id))
-        .sort((a, b) => score(b) - score(a))
-        .slice(0, MAX_CONTINUATION_WAVE)
-        .map((track) => track.id);
-      return trackIds.length === 0 ? null : {
-        context: {
-          contextId: `auto-continue-search-${Date.now().toString(36)}`,
-          label: 'Phát tiếp từ Thư viện',
-          kind: 'library',
-          trackIds,
-        },
-      };
-    }
-
-    if (request.shuffleEnabled) {
-      const withoutLast = localAvailable.filter((t) => t.id !== request.lastTrackId);
-      const recentSet = new Set(request.recentTrackIds);
-      const nonRecent = withoutLast.filter((t) => !recentSet.has(t.id));
-      const candidatePool = nonRecent.length > 0 ? nonRecent : withoutLast;
-      if (candidatePool.length === 0) {
-        return null;
-      }
-
-      const shuffled = smartShuffleItems({
-        items: candidatePool,
-        getTrackMeta: (t) => ({
-          trackId: t.id,
-          albumKey: t.albumId,
-          albumTitle: t.albumTitle,
-          albumArtist: t.albumArtist ?? null,
-          artist: t.artist,
-        }),
-        anchorTrack: this.resolveTrackMetaForShuffle(request.lastTrackId),
+    const result = rankDiscoveryCandidates(
+      this.toDiscoveryCandidates(localAvailable),
+      this.getDiscoverySignals(),
+      {
+        seedTrackId: request.lastTrackId,
+        source: 'local',
+        intent: 'auto-continue',
         recentTrackIds: request.recentTrackIds,
-      });
-      const wave = shuffled.slice(0, MAX_CONTINUATION_WAVE);
-      return {
-        context: {
-          contextId: `auto-continue-shuffle-${Date.now().toString(36)}`,
-          label: 'Phát tiếp từ Thư viện',
-          kind: 'library',
-          trackIds: wave.map((t) => t.id),
-        },
-        startTrackId: wave[0].id,
-      };
-    }
-
-    const anchorIdx = localAvailable.findIndex((t) => t.id === request.lastTrackId);
-    const startIdx = anchorIdx >= 0 ? (anchorIdx + 1) % localAvailable.length : 0;
-    const maxCount = Math.min(
-      MAX_CONTINUATION_WAVE,
-      anchorIdx >= 0 ? localAvailable.length - 1 : localAvailable.length,
+        personalizationEnabled: this.isHistoryPersonalizationEnabled(),
+        limit: MAX_CONTINUATION_WAVE,
+        allowRecentFallback:
+          request.lastContext?.kind !== 'search' &&
+          !request.lastContext?.contextId.startsWith('auto-continue-search-'),
+      },
     );
-    const waveIds: string[] = [];
-    for (let offset = 0; offset < maxCount; offset += 1) {
-      const idx = (startIdx + offset) % localAvailable.length;
-      const track = localAvailable[idx];
-      if (track && track.id !== request.lastTrackId) {
-        waveIds.push(track.id);
-      }
-    }
-    if (waveIds.length === 0) {
+    if (result.trackIds.length === 0) {
       return null;
     }
     return {
       context: {
-        contextId: `auto-continue-seq-${Date.now().toString(36)}`,
+        contextId: `auto-continue-${Date.now().toString(36)}`,
         label: 'Phát tiếp từ Thư viện',
         kind: 'library',
-        trackIds: waveIds,
+        trackIds: result.trackIds,
       },
-      startTrackId: waveIds[0],
+      startTrackId: result.trackIds[0],
     };
   }
 
@@ -2796,6 +3172,7 @@ class UiStore {
         contextId: `album-${albumId}`,
         label: album?.title ?? tracks[0].albumTitle,
         kind: 'album',
+        libraryScope: { source: 'local', closed: true },
         trackIds: tracks.map((t) => t.id),
       },
       undefined,
@@ -2886,9 +3263,8 @@ class UiStore {
 
     for (let index = 0; index < lib.tracks.length; index += 1) {
       const t = lib.tracks[index];
-      const albumTitle = t.album ?? 'Không rõ Album';
-      const albumArtist = t.album_artist ?? t.artist ?? 'Unknown Artist';
-      const albumId = buildAlbumIdSlug(albumTitle, albumArtist);
+      const { title: albumTitle, artist: albumArtist, variant, edition } = albumGrouping(t);
+      const albumId = buildAlbumIdSlug(albumTitle, variant ? `${albumArtist}\0${variant}` : albumArtist);
       const formatBadge = formatTrackAudioSpecs(t);
       const container = (t.container ?? t.codec ?? 'AUDIO').toUpperCase();
       const durationSec = t.duration_ms ? Math.round(t.duration_ms / 1000) : 0;
@@ -2941,6 +3317,7 @@ class UiStore {
           id: albumId,
           title: albumTitle,
           artist: albumArtist,
+          edition,
           year: t.year ?? null,
           genre: t.genre ?? '',
           coverUrl: coverUrl !== DEFAULT_DOREMI_ARTWORK_URL ? coverUrl : DEFAULT_DOREMI_ARTWORK_URL,

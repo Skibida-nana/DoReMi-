@@ -312,6 +312,25 @@ test('Phase 6.6.7 a filtered Host track continues from an authorized page withou
   assert.equal(await h.store.resolveAutoContinue(request), null);
 });
 
+test('FIX2 remote continuation scans past an ineligible first Host page', async () => {
+  const h = createHarness();
+  await h.store.initialize();
+  const [first, related] = h.hostATracks;
+  await h.store.playRemoteTrack(first);
+  const calls: number[] = [];
+  h.setCustomListTracks(async (options) => {
+    const offset = options.offset ?? 0;
+    calls.push(offset);
+    return { items: [offset === 0 ? first : related], total: 2, offset, limit: 100, hasMore: offset === 0 };
+  });
+  const id = buildRemoteTrackId(HOST_A_ID, first.trackId);
+  const plan = await h.store.resolveAutoContinue({
+    lastTrackId: id, lastContext: null, shuffleEnabled: false, recentTrackIds: [id],
+  });
+  assert.deepEqual(calls, [0, 1]);
+  assert.deepEqual(plan?.context.trackIds, [buildRemoteTrackId(HOST_A_ID, related.trackId)]);
+});
+
 test('Phase 6.1.3 Cases 1-7, 12-15: Initial load, search, clear, play, unmount/return persistence, rapid changes, playback & queue continuity, zero redundant full-library fetches', async () => {
   const h = createHarness();
   await h.store.initialize();
@@ -690,6 +709,21 @@ test('Phase 6.1.3 Real Host + Client Loopback: ConnectStore search -> play -> cl
     await store.clearRemoteSearch();
     assert.equal(store.getSnapshot().remoteTracks.length, 2);
     assert.equal(store.getSnapshot().remoteSearchQuery, '');
+    assert.ok(playbackRef.trackId?.startsWith('remote::'));
+
+    const hostId = client.getSnapshot().activeHost!.hostId;
+    const vietnamese = await store.browseLibraryPage(hostId, 'tracks', { query: '  CO   THE ', limit: 1 });
+    const match = vietnamese.items[0];
+    assert.ok(match && 'title' in match);
+    assert.equal(match.title, 'Có Thể (102112 Version)');
+    assert.ok(vietnamese.catalogRevision);
+    const first = await store.browseLibraryPage(hostId, 'tracks', { sort: 'title', limit: 1 });
+    const second = await store.browseLibraryPage(hostId, 'tracks', { sort: 'title', limit: 1, offset: 1 });
+    assert.equal(first.hasMore, true);
+    assert.equal(second.hasMore, false);
+    assert.equal(first.catalogRevision, second.catalogRevision);
+    assert.notDeepEqual(first.items, second.items);
+    await assert.rejects(client.listRemoteTracks({ expectedHostId: 'ea111111-1111-4111-8111-111111111111' }));
     assert.ok(playbackRef.trackId?.startsWith('remote::'));
 
     store.dispose();

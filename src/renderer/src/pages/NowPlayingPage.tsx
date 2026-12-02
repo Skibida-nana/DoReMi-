@@ -108,7 +108,7 @@ function formatArtworkSourceLabel(source: 'custom' | 'embedded' | 'folder' | 'de
     case 'folder':
       return 'Ảnh thư mục';
     default:
-      return 'Ảnh mặc định DoReMi';
+      return 'Ảnh mặc định NỐT';
   }
 }
 
@@ -305,7 +305,24 @@ export function NowPlayingPage() {
     ? playback.durationSeconds || (localTrack.duration_ms ? localTrack.duration_ms / 1000 : 0)
     : 0;
 
-  const isActuallyPlaying = Boolean(localTrack && playback.status === 'playing');
+  const isActuallyPlaying = Boolean(
+    localTrack && (playback.activity ? playback.activity === 'playing' : playback.status === 'playing'),
+  );
+  const hasPlayIntent = Boolean(
+    localTrack &&
+      (typeof playback.intendsToPlay === 'boolean'
+        ? playback.intendsToPlay
+        : playback.status === 'playing' || playback.status === 'loading'),
+  );
+  const isTonearmEngaged = Boolean(
+    localTrack &&
+      (isActuallyPlaying ||
+        (hasPlayIntent &&
+          (playback.activity === 'starting' ||
+            playback.activity === 'buffering' ||
+            playback.activity === 'seeking' ||
+            playback.activity === 'recovering'))),
+  );
   const playbackError =
     localTrack && playback.status === 'error' ? playback.errorMessage : null;
 
@@ -1348,6 +1365,8 @@ export function NowPlayingPage() {
             accentColor={activeSurfaceAccentHex}
             glowRgb={palette.glowRgb}
             isPlaying={isActuallyPlaying}
+            playbackActivity={playback.activity}
+            keepTonearmOnGroove={isTonearmEngaged}
             sizePx={placement.baseSizePx}
             stageScale={placement.scale}
             focusArcRadiusPx={placement.focusArcRadiusPx}
@@ -1362,6 +1381,11 @@ export function NowPlayingPage() {
             swapPhase={swapSnapshot.phase}
             vinylAnimationEnabled={policy.vinylSpinAllowed}
             reducedMotion={policy.reducedMotionEffective}
+            vinylAnimationPref={ui.preferences.vinylAnimation}
+            reducedMotionPref={ui.preferences.reducedMotion}
+            backgroundEffectsPref={ui.preferences.backgroundEffects}
+            dynamicAlbumColorsPref={ui.preferences.dynamicAlbumColors}
+            isWindowHidden={foregroundResume.isHidden}
             showProgressRing
             durationSec={activeDurationSec}
             onSeek={handleVinylSeek}
@@ -2117,15 +2141,15 @@ export function NowPlayingPage() {
               data-testid="focus-play-pause-btn"
               tabIndex={isFocusMode ? 0 : -1}
               onClick={() => uiStore.togglePlayPause()}
-              title={isActuallyPlaying ? 'Tạm dừng' : 'Phát nhạc'}
-              aria-label={isActuallyPlaying ? 'Tạm dừng' : 'Phát nhạc'}
+              title={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
+              aria-label={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
               style={{
                 backgroundColor: adaptiveTheme.focusPrimaryBtnBg,
                 color: adaptiveTheme.focusPrimaryBtnFg,
               }}
               className="mx-0.5 flex h-9 w-9 items-center justify-center rounded-full shadow-sm transition hover:scale-105 active:scale-95"
             >
-              {isActuallyPlaying ? (
+              {hasPlayIntent ? (
                 <Pause className="h-4 w-4 fill-current" />
               ) : (
                 <Play className="ml-0.5 h-4 w-4 fill-current" />
@@ -2321,12 +2345,12 @@ export function NowPlayingPage() {
               <button
                 type="button"
                 onClick={() => uiStore.togglePlayPause()}
-                title={isActuallyPlaying ? 'Tạm dừng' : 'Phát nhạc'}
-                aria-label={isActuallyPlaying ? 'Tạm dừng' : 'Phát nhạc'}
+                title={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
+                aria-label={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
                 data-testid="now-playing-play-pause-btn"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--np-text-primary)] text-[var(--np-bg)] shadow-sm transition hover:scale-105 active:scale-95"
               >
-                {isActuallyPlaying ? (
+                {hasPlayIntent ? (
                   <Pause className="h-4 w-4 fill-current" />
                 ) : (
                   <Play className="ml-0.5 h-4 w-4 fill-current" />

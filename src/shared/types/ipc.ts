@@ -1,4 +1,9 @@
 import type {
+  ExportPlaybackDiagnosticsInput,
+  ExportPlaybackDiagnosticsResult,
+  RuntimeDiagnosticsIdentity,
+} from './diagnostics';
+import type {
   AppRuntimeInfo,
   ClearLibraryResult,
   ImportSummary,
@@ -65,6 +70,8 @@ export interface ProfileMediaActionResult {
 
 export interface LosslessDesktopApi {
   getAppInfo(): Promise<AppRuntimeInfo>;
+  getRuntimeDiagnosticsIdentity?(): Promise<RuntimeDiagnosticsIdentity>;
+  exportPlaybackDiagnosticsJson?(input: ExportPlaybackDiagnosticsInput): Promise<ExportPlaybackDiagnosticsResult>;
   probeOptionalCodecs?(forceRefresh?: boolean): Promise<OptionalCodecStatusReport>;
   getLibrarySnapshot(): Promise<LibrarySnapshot>;
   importFiles(): Promise<ImportSummary>;
@@ -326,27 +333,43 @@ export interface LosslessDesktopApi {
   connectRotateHostToken?(): Promise<import('./connect').ConnectClientSnapshot>;
   connectDisconnectClient?(): Promise<import('./connect').ConnectClientSnapshot>;
   connectRemoveRememberedHost?(hostId: string): Promise<import('./connect').ConnectClientSnapshot>;
-  connectListRemoteTracks?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-    albumKey?: string;
-    artist?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteTrackDto>>;
-  connectListRemoteAlbums?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteAlbumDto>>;
-  connectListRemoteArtists?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
+  connectListRemoteTracks?(options?: import('./connect').RemoteBrowseTrackOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteTrackDto>>;
+  connectListRemoteAlbums?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteAlbumDto>>;
+  connectListRemoteArtists?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
   connectGetRemoteLyrics?(hostId: string, trackId: string): Promise<ResolvedTrackLyrics>;
   connectGetClientDiagnostics?(): Promise<import('./connect').ClientDiagnosticsSnapshot>;
   connectSetPlaybackContext?(context: import('./connect').ConnectPlaybackContext): Promise<void>;
   onConnectClientStateChanged?(
     callback: (snapshot: import('./connect').ConnectClientSnapshot) => void,
   ): () => void;
+
+  // Phase 7.5: Durable Session Restore
+  sessionRestoreLoad?(): Promise<import('./session-restore').SessionRestoreLoadResult>;
+  sessionRestoreSave?(snapshot: unknown): Promise<{ ok: boolean; reason?: string }>;
+  sessionRestoreClear?(): Promise<void>;
+
+  // Phase 7.10: NỐT Mini (Independent Desktop Floating Mini Player)
+  miniPlayerGetState?(): Promise<import('./mini-player').MiniPlayerSnapshot>;
+  miniPlayerPublishState?(snapshot: import('./mini-player').MiniPlayerSnapshot): Promise<void>;
+  onMiniPlayerState?(
+    callback: (snapshot: import('./mini-player').MiniPlayerSnapshot) => void,
+  ): () => void;
+  miniPlayerDispatchAction?(
+    action: import('./mini-player').MiniPlayerActionPayload,
+  ): Promise<{ ok: boolean }>;
+  onMiniPlayerAction?(
+    callback: (action: import('./mini-player').MiniPlayerActionPayload) => void,
+  ): () => void;
+  miniPlayerEnter?(options?: {
+    mode?: import('./mini-player').MiniPlayerDisplayMode;
+    minimizeMain?: boolean;
+  }): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerRestore?(): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerHide?(): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerSetMode?(
+    mode: import('./mini-player').MiniPlayerDisplayMode,
+  ): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerSetPin?(
+    alwaysOnTop: boolean,
+  ): Promise<import('./mini-player').MiniPlayerWindowState>;
 }

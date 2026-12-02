@@ -20,12 +20,23 @@ interface ParsedFlacBlock {
   type: number;
   length: number;
   bodyDiskOffset: number;
-  omitFromPlaybackStream: boolean;
 }
+
+type FlacPlanHint =
+  | { normalized: false; verified: boolean }
+  | {
+      normalized: true;
+      verified: true;
+      diskAudioOffset: number;
+      virtualFileSize: number;
+      strippedId3Header: boolean;
+      strippedPictureBlocks: number;
+    };
 
 export type FlacStreamPlan =
   | {
       normalized: false;
+      verified?: true;
       virtualFileSize: number;
     }
   | {
@@ -37,6 +48,41 @@ export type FlacStreamPlan =
       strippedPictureBlocks: number;
     };
 
+// Share an upstream operation while each consumer retains its own cancellation.
+export class SharedMediaWork<T> {
+  readonly controller = new AbortController();
+  readonly promise: Promise<T>;
+  private waiters = 0;
+  private settled = false;
+
+  constructor(run: (signal: AbortSignal) => Promise<T>) {
+    this.promise = Promise.resolve().then(() => {
+      this.controller.signal.throwIfAborted();
+      return run(this.controller.signal);
+    }).finally(() => { this.settled = true; });
+    void this.promise.catch(() => {});
+  }
+
+  async wait(signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    const combined = signal ? AbortSignal.any([signal, this.controller.signal]) : this.controller.signal;
+    combined.throwIfAborted();
+    this.waiters++;
+    let onAbort: () => void = () => {};
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        onAbort = () => reject(combined.reason);
+        combined.addEventListener('abort', onAbort, { once: true });
+        this.promise.then(resolve, reject);
+      });
+    } finally {
+      combined.removeEventListener('abort', onAbort);
+      if (--this.waiters === 0 && !this.settled) this.controller.abort();
+    }
+  }
+}
+
+const inflightPlans = new Map<string, SharedMediaWork<FlacStreamPlan>>();
 const headerPlanCache = new Map<string, FlacStreamPlan>();
 let cachedHeaderTotalBytes = 0;
 
@@ -89,11 +135,19 @@ function setCachedPlan(key: string, plan: FlacStreamPlan): void {
 }
 
 export function clearFlacSanitizerCache(): void {
+  for (const work of inflightPlans.values()) work.controller.abort();
+  inflightPlans.clear();
   headerPlanCache.clear();
   cachedHeaderTotalBytes = 0;
 }
 
 export function invalidateFlacPlansByPrefix(prefix: string): number {
+  for (const [key, work] of inflightPlans) {
+    if (key.startsWith(prefix)) {
+      inflightPlans.delete(key);
+      work.controller.abort();
+    }
+  }
   let removed = 0;
   for (const [key, plan] of headerPlanCache.entries()) {
     if (key.startsWith(prefix)) {
@@ -105,6 +159,10 @@ export function invalidateFlacPlansByPrefix(prefix: string): number {
   return removed;
 }
 
+export function hasCachedFlacStreamPlan(cacheKey: string): boolean {
+  return headerPlanCache.has(cacheKey);
+}
+
 export function getFlacSanitizerCacheStats(): { entries: number; headerBytes: number } {
   return {
     entries: headerPlanCache.size,
@@ -114,7 +172,9 @@ export function getFlacSanitizerCacheStats(): { entries: number; headerBytes: nu
 
 export interface FlacByteSource {
   readonly fileSize: number;
-  readAt(offset: number, length: number): Promise<Buffer>;
+  readAt(offset: number, length: number, signal?: AbortSignal): Promise<Buffer>;
+  release?(): void;
+  cacheIfRoom?: boolean;
 }
 
 async function readExactFromHandle(
@@ -258,6 +318,67 @@ async function isPictureBlockDemuxerSafe(
   return true;
 }
 
+async function scanFlacMetadata(source: FlacByteSource): Promise<
+  | { normalized: false; verified: true }
+  | (Extract<FlacPlanHint, { normalized: true }> & { keptBlocks: ParsedFlacBlock[] })
+  | null
+> {
+  const located = await findFlacStreamOffset(source);
+  if (!located) return null;
+
+  const { flacOffset, hasPrependedId3 } = located;
+  let pos = flacOffset + 4;
+  let isLast = false;
+  const keptBlocks: ParsedFlacBlock[] = [];
+  let strippedPictureBlocks = 0;
+  let normalizedHeaderBytes = FLAC_MAGIC.length;
+
+  for (let index = 0; !isLast && index < MAX_FLAC_METADATA_BLOCKS; index += 1) {
+    if (pos + 4 > source.fileSize) return null;
+    const hdr = await source.readAt(pos, 4);
+    if (hdr.length < 4) return null;
+
+    isLast = (hdr[0] & 0x80) !== 0;
+    const type = hdr[0] & 0x7f;
+    const length = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3];
+    const bodyDiskOffset = pos + 4;
+    pos = bodyDiskOffset + length;
+    if (pos > source.fileSize) return null;
+
+    // STREAMINFO must be the first metadata block.
+    if (index === 0 && (type !== 0 || length !== 34)) return null;
+    if (type === 6 && !(await isPictureBlockDemuxerSafe(source, bodyDiskOffset, length))) {
+      strippedPictureBlocks += 1;
+    } else {
+      keptBlocks.push({ type, length, bodyDiskOffset });
+      normalizedHeaderBytes += 4 + length;
+    }
+  }
+
+  if (!isLast) return null;
+  if (!hasPrependedId3 && strippedPictureBlocks === 0) return { normalized: false, verified: true };
+  if (normalizedHeaderBytes > MAX_NORMALIZED_HEADER_BYTES) return null;
+
+  return {
+    normalized: true,
+    verified: true,
+    keptBlocks,
+    diskAudioOffset: pos,
+    virtualFileSize: normalizedHeaderBytes + (source.fileSize - pos),
+    strippedId3Header: hasPrependedId3,
+    strippedPictureBlocks,
+  };
+}
+
+/** Inspect metadata headers and compatibility fields without building or caching a playback plan. */
+export async function inspectFlacPlanHintFromSource(source: FlacByteSource): Promise<FlacPlanHint> {
+  const scan = await scanFlacMetadata(source);
+  if (!scan) return { normalized: false, verified: false };
+  if (!scan.normalized) return scan;
+  const { keptBlocks, ...hint } = scan;
+  return hint;
+}
+
 /**
  * Inspects a FLAC byte source (read-only, local file handle or remote Range source)
  * and builds a cached virtual sanitized header plan ONLY when container metadata contains
@@ -266,104 +387,50 @@ async function isPictureBlockDemuxerSafe(
 export async function resolveFlacStreamPlanFromSource(
   cacheKey: string,
   source: FlacByteSource,
+  signal?: AbortSignal,
 ): Promise<FlacStreamPlan> {
+  signal?.throwIfAborted();
   const cached = getCachedPlan(cacheKey);
-  if (cached) {
-    return cached;
-  }
+  if (cached) return cached;
+  const pending = inflightPlans.get(cacheKey);
+  if (pending && !pending.controller.signal.aborted) return pending.wait(signal);
+  const work = new SharedMediaWork(async (sharedSignal) => {
+    try {
+      const plan = await inspectFlacStream({
+        fileSize: source.fileSize,
+        readAt: (offset, length) => {
+          sharedSignal.throwIfAborted();
+          return source.readAt(offset, length, sharedSignal);
+        },
+      });
+      sharedSignal.throwIfAborted();
+      const hasRoom = headerPlanCache.size < MAX_HEADER_CACHE_ENTRIES &&
+        cachedHeaderTotalBytes + planHeaderBytes(plan) <= MAX_HEADER_CACHE_TOTAL_BYTES;
+      if ((plan.normalized || plan.verified) && (!source.cacheIfRoom || hasRoom)) setCachedPlan(cacheKey, plan);
+      return plan;
+    } finally {
+      source.release?.();
+    }
+  });
+  inflightPlans.set(cacheKey, work);
+  void work.promise.finally(() => {
+    if (inflightPlans.get(cacheKey) === work) inflightPlans.delete(cacheKey);
+  }).catch(() => {});
+  return work.wait(signal);
+}
 
+async function inspectFlacStream(source: FlacByteSource): Promise<FlacStreamPlan> {
   const passthrough: FlacStreamPlan = {
     normalized: false,
     virtualFileSize: source.fileSize,
   };
 
   try {
-    const located = await findFlacStreamOffset(source);
-    if (!located) {
-      setCachedPlan(cacheKey, passthrough);
-      return passthrough;
-    }
+    const scan = await scanFlacMetadata(source);
+    if (!scan) return passthrough;
+    if (!scan.normalized) return { ...passthrough, verified: true };
 
-    const { flacOffset, hasPrependedId3 } = located;
-    let pos = flacOffset + 4;
-    let isLast = false;
-    const blocks: ParsedFlacBlock[] = [];
-    let strippedPictureBlocks = 0;
-
-    while (!isLast && blocks.length < MAX_FLAC_METADATA_BLOCKS) {
-      if (pos + 4 > source.fileSize) {
-        setCachedPlan(cacheKey, passthrough);
-        return passthrough;
-      }
-
-      const hdr = await source.readAt(pos, 4);
-      if (hdr.length < 4) {
-        setCachedPlan(cacheKey, passthrough);
-        return passthrough;
-      }
-
-      isLast = (hdr[0] & 0x80) !== 0;
-      const blockType = hdr[0] & 0x7f;
-      const blockLength = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3];
-      const bodyDiskOffset = pos + 4;
-
-      if (bodyDiskOffset + blockLength > source.fileSize) {
-        setCachedPlan(cacheKey, passthrough);
-        return passthrough;
-      }
-
-      // FLAC spec requires first metadata block to be STREAMINFO (type 0, length 34)
-      if (blocks.length === 0 && (blockType !== 0 || blockLength !== 34)) {
-        setCachedPlan(cacheKey, passthrough);
-        return passthrough;
-      }
-
-      let omitFromPlaybackStream = false;
-      if (blockType === 6) {
-        const pictureSafe = await isPictureBlockDemuxerSafe(
-          source,
-          bodyDiskOffset,
-          blockLength,
-        );
-        if (!pictureSafe) {
-          omitFromPlaybackStream = true;
-          strippedPictureBlocks += 1;
-        }
-      }
-
-      blocks.push({
-        type: blockType,
-        length: blockLength,
-        bodyDiskOffset,
-        omitFromPlaybackStream,
-      });
-
-      pos = bodyDiskOffset + blockLength;
-    }
-
-    if (!isLast || blocks.length === 0) {
-      setCachedPlan(cacheKey, passthrough);
-      return passthrough;
-    }
-
-    if (!hasPrependedId3 && strippedPictureBlocks === 0) {
-      setCachedPlan(cacheKey, passthrough);
-      return passthrough;
-    }
-
-    const keptBlocks = blocks.filter((b) => !b.omitFromPlaybackStream);
-    if (keptBlocks.length === 0 || keptBlocks[0].type !== 0) {
-      setCachedPlan(cacheKey, passthrough);
-      return passthrough;
-    }
-
-    const normalizedHeaderBytes =
-      4 + keptBlocks.reduce((sum, block) => sum + 4 + block.length, 0);
-    if (normalizedHeaderBytes > MAX_NORMALIZED_HEADER_BYTES) {
-      setCachedPlan(cacheKey, passthrough);
-      return passthrough;
-    }
-
+    const { keptBlocks, diskAudioOffset, virtualFileSize, strippedId3Header, strippedPictureBlocks } = scan;
     const headerParts: Buffer[] = [FLAC_MAGIC];
     for (let i = 0; i < keptBlocks.length; i += 1) {
       const block = keptBlocks[i];
@@ -378,7 +445,6 @@ export async function resolveFlacStreamPlanFromSource(
       if (block.length > 0) {
         const bodyBuf = await source.readAt(block.bodyDiskOffset, block.length);
         if (bodyBuf.length !== block.length) {
-          setCachedPlan(cacheKey, passthrough);
           return passthrough;
         }
         headerParts.push(bodyBuf);
@@ -386,19 +452,15 @@ export async function resolveFlacStreamPlanFromSource(
     }
 
     const headerBuffer = Buffer.concat(headerParts);
-    const diskAudioOffset = pos;
-    const audioPayloadBytes = Math.max(0, source.fileSize - diskAudioOffset);
-
     const plan: FlacStreamPlan = {
       normalized: true,
       headerBuffer,
       diskAudioOffset,
-      virtualFileSize: headerBuffer.length + audioPayloadBytes,
-      strippedId3Header: hasPrependedId3,
+      virtualFileSize,
+      strippedId3Header,
       strippedPictureBlocks,
     };
 
-    setCachedPlan(cacheKey, plan);
     return plan;
   } catch {
     return passthrough;

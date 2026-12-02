@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { albumGrouping } from '../../../shared/utils/library-album-identity';
 import os from 'node:os';
 import type Database from 'better-sqlite3';
 import {
@@ -561,11 +562,13 @@ export class ConnectRepository {
     summary: RemoteLibrarySummaryDto;
     tracks: RemoteTrackDto[];
     albums: RemoteAlbumDto[];
+    albumByTrackId: Map<string, string>;
     artists: RemoteArtistDto[];
   } {
     const activeRoots = this.getActiveSharedNormalizedRoots();
     const tracks: RemoteTrackDto[] = [];
     const albumMap = new Map<string, RemoteAlbumDto>();
+    const albumByTrackId = new Map<string, string>();
     const artistMap = new Map<string, { name: string; trackCount: number; albums: Set<string> }>();
 
     if (activeRoots.length > 0) {
@@ -614,13 +617,15 @@ export class ConnectRepository {
         };
         tracks.push(dto);
 
-        const albumTitle = dto.album || 'Không rõ Album';
-        const albumArtist = dto.albumArtist || dto.artist || 'Unknown Artist';
-        const albumKey = buildAlbumKey(albumTitle, albumArtist);
+        const { title: albumTitle, artist: albumArtist, variant, edition } = albumGrouping(t);
+        const albumKey = buildAlbumKey(albumTitle, variant ? `${albumArtist}\0${variant}` : albumArtist);
+        albumByTrackId.set(dto.trackId, albumKey);
+        dto.albumKey = albumKey;
         const existingAlbum = albumMap.get(albumKey);
         if (!existingAlbum) {
           albumMap.set(albumKey, {
             albumKey,
+            edition,
             title: albumTitle,
             artist: albumArtist,
             year: dto.year,
@@ -680,6 +685,7 @@ export class ConnectRepository {
       },
       tracks,
       albums,
+      albumByTrackId,
       artists,
     };
   }

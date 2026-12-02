@@ -1,4 +1,6 @@
+import { fstat, read } from 'node:fs';
 import fsPromises from 'node:fs/promises';
+import { promisify } from 'node:util';
 import http from 'node:http';
 import {
   CONNECT_API_PREFIX,
@@ -16,7 +18,9 @@ import {
   TAILSCALE_WINDOWS_DOWNLOAD_URL,
 } from '../../../shared/contracts/connect-remote';
 import { isValidTrackUuid } from '../../../shared/contracts/media-protocol';
-import { sortAlbumTracksCanonical } from '../../../shared/utils/album-sort';
+import { compareAlbumTracksCanonical } from '../../../shared/utils/album-sort';
+import { normalizeVietnameseText, matchesNormalizedVietnameseQuery, searchLibraryTracks } from '../../../shared/utils/library-search';
+import { naturalCompare } from '../../../shared/utils/natural-sort';
 import type {
   ConnectDiagnosticsSnapshot,
   ConnectTransportMode,
@@ -44,6 +48,7 @@ import type {
 } from '../../../shared/types/connect';
 import type { ResolvedTrackLyrics } from '../../../shared/types/track';
 import type { TrackRepository } from '../../database/track-repository';
+import { inspectFlacPlanHintFromSource } from '../flac-stream-sanitizer';
 import type { ArtworkService } from '../artwork-service';
 import type { LyricsService } from '../lyrics-service';
 import { ConnectAudioStreamingService } from './audio-streaming-service';
@@ -74,6 +79,11 @@ import {
 } from './tailscale-funnel-provider';
 
 const MAX_RECENT_HOST_ERRORS = 20;
+const statAudioDescriptor = promisify(fstat);
+const readAudioDescriptor = promisify(read);
+
+const MAX_CACHED_FLAC_HINTS = 1000;
+const MAX_CATALOG_FLAC_INSPECTIONS = 4;
 const MAX_CACHED_ARTWORK_ITEMS = 48;
 const MAX_CACHED_ARTWORK_BYTES = 16 * 1024 * 1024;
 const MAX_CACHED_LYRICS_ITEMS = 32;
@@ -102,6 +112,7 @@ interface CachedLibraryView {
   summary: RemoteLibrarySummaryDto;
   tracks: RemoteTrackDto[];
   albums: RemoteAlbumDto[];
+  albumByTrackId: Map<string, string>;
   artists: RemoteArtistDto[];
 }
 
@@ -205,6 +216,8 @@ export class ConnectHostService {
   private reconciledStaleStartup = false;
 
   private libraryViewCache: CachedLibraryView | null = null;
+  private readonly flacPlanHints = new Map<string, NonNullable<RemoteTrackDto['flacPlanHint']>>();
+  private activeCatalogFlacInspections = 0;
   private artworkCache = new Map<string, CachedArtworkEntry>();
   private artworkCacheTotalBytes = 0;
   private inflightArtwork = new Map<string, Promise<CachedArtworkEntry | null>>();
@@ -1713,6 +1726,7 @@ export class ConnectHostService {
   }
 
   private clearCaches(): void {
+    this.flacPlanHints.clear();
     this.libraryViewCache = null;
     this.cachedSharedSources = null;
     this.cachedDevicesRaw = null;
@@ -1925,15 +1939,24 @@ export class ConnectHostService {
       req.method === 'GET' &&
       subPath.startsWith('/library/tracks/') &&
       subPath.endsWith('/artwork');
+    const warmup = req.headers['x-doremi-stream-intent'] === 'warmup';
+    if (warmup && (req.method !== 'GET' ||
+        !/^\/(?:stream|library\/tracks)\/[^/]+$/.test(subPath))) {
+      sendJson(res, 400, { code: 'INVALID_STREAM_INTENT', message: 'Invalid warmup route.' });
+      return;
+    }
     const reqSlot = this.budget.tryEnterHttpRequest(
       device.deviceId,
       isArtworkRequest ? 'artwork' : 'default',
+      warmup,
     );
     if (!reqSlot.ok) {
       sendJson(res, 429, { code: 'CONCURRENCY_LIMIT', message: reqSlot.reason });
       return;
     }
     this.budget.markDeviceSeen(device.deviceId);
+    const abortWarmup = () => { res.destroy(); };
+    reqSlot.signal?.addEventListener('abort', abortWarmup, { once: true });
 
     try {
       if (req.method === 'POST' && subPath === '/auth/disconnect') {
@@ -1997,8 +2020,9 @@ export class ConnectHostService {
         return;
       }
 
-      await this.serveSharedProtectedContent(req, res, url, subPath, device, 'lan-direct');
+      await this.serveSharedProtectedContent(req, res, url, subPath, device, 'lan-direct', reqSlot.signal);
     } finally {
+      reqSlot.signal?.removeEventListener('abort', abortWarmup);
       reqSlot.release();
     }
   }
@@ -2120,15 +2144,24 @@ export class ConnectHostService {
       req.method === 'GET' &&
       subPath.startsWith('/library/tracks/') &&
       subPath.endsWith('/artwork');
+    const warmup = req.headers['x-doremi-stream-intent'] === 'warmup';
+    if (warmup && (req.method !== 'GET' ||
+        !/^\/(?:stream|library\/tracks)\/[^/]+$/.test(subPath))) {
+      sendJson(res, 400, { code: 'INVALID_STREAM_INTENT', message: 'Invalid warmup route.' });
+      return;
+    }
     const reqSlot = this.budget.tryEnterHttpRequest(
       device.deviceId,
       isArtworkRequest ? 'artwork' : 'default',
+      warmup,
     );
     if (!reqSlot.ok) {
       sendJson(res, 429, { code: 'CONCURRENCY_LIMIT', message: reqSlot.reason });
       return;
     }
     this.budget.markDeviceSeen(device.deviceId);
+    const abortWarmup = () => { res.destroy(); };
+    reqSlot.signal?.addEventListener('abort', abortWarmup, { once: true });
 
     try {
       if (req.method === 'POST' && subPath === '/auth/rotate-remote-token') {
@@ -2157,8 +2190,9 @@ export class ConnectHostService {
         return;
       }
 
-      await this.serveSharedProtectedContent(req, res, url, subPath, device, 'remote-https');
+      await this.serveSharedProtectedContent(req, res, url, subPath, device, 'remote-https', reqSlot.signal);
     } finally {
+      reqSlot.signal?.removeEventListener('abort', abortWarmup);
       reqSlot.release();
     }
   }
@@ -2170,6 +2204,7 @@ export class ConnectHostService {
     subPath: string,
     device: StoredDeviceAuthRow,
     transport: ConnectTransportMode,
+    warmupSignal?: AbortSignal,
   ): Promise<void> {
     if (req.method === 'POST' && subPath === '/auth/disconnect') {
       if (transport === 'remote-https') {
@@ -2217,71 +2252,72 @@ export class ConnectHostService {
 
     if (req.method === 'GET' && subPath === '/library/tracks') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const albumKey = (url.searchParams.get('albumKey') ?? '').trim();
-      const artist = (url.searchParams.get('artist') ?? '').trim().toLowerCase();
+      const artist = (url.searchParams.get('artist') ?? '').trim().normalize('NFC').toLowerCase();
+      const sort = url.searchParams.get('sort');
 
       let filtered = view.tracks;
-      if (q) {
-        filtered = filtered.filter(
-          (t) =>
-            t.title.toLowerCase().includes(q) ||
-            t.artist.toLowerCase().includes(q) ||
-            (t.album ?? '').toLowerCase().includes(q),
-        );
-      }
       if (albumKey) {
-        const album = view.albums.find((a) => a.albumKey === albumKey);
-        if (album) {
-          filtered = sortAlbumTracksCanonical(
-            filtered.filter(
-              (t) =>
-                (t.album || 'Không rõ Album') === album.title &&
-                (t.albumArtist || t.artist || 'Unknown Artist') === album.artist,
-            ),
-          );
-        } else {
-          filtered = [];
-        }
+        filtered = filtered.filter((t) => view.albumByTrackId.get(t.trackId) === albumKey);
       }
       if (artist) {
-        filtered = filtered.filter((t) => t.artist.toLowerCase() === artist);
+        filtered = filtered.filter((t) => t.artist.normalize('NFC').toLowerCase() === artist);
+      }
+      if (q) {
+        filtered = searchLibraryTracks(filtered, q, (t) => ({
+          id: t.trackId, title: t.title, artist: t.artist, album: t.album,
+          extra: `${t.codec ?? ''} ${t.container ?? ''} ${t.genre ?? ''} ${t.year ?? ''} ${t.bitDepth ? `${t.bitDepth}-bit` : ''}`,
+        }));
+      }
+      if (sort === 'title' || sort === 'artist' || sort === 'album' || sort === 'track_number' || albumKey) {
+        const direction = url.searchParams.get('desc') === '1' ? -1 : 1;
+        filtered = [...filtered].sort((a, b) => {
+          const cmp = sort === 'title' ? naturalCompare(a.title, b.title)
+            : sort === 'artist' ? naturalCompare(a.artist, b.artist)
+            : sort === 'album' ? naturalCompare(a.album ?? '', b.album ?? '') || compareAlbumTracksCanonical(a, b)
+            : compareAlbumTracksCanonical(a, b);
+          return direction * cmp || naturalCompare(a.trackId, b.trackId);
+        });
       }
 
-      sendJson(
-        res,
-        200,
-        paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')),
-      );
+      const page = paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit'));
+      for (const [index, dto] of page.items.entries()) {
+        if (res.destroyed) return;
+        if (dto.codec?.toLowerCase() === 'flac' || dto.container?.toLowerCase() === 'flac') {
+          page.items[index] = await this.withLiveTrackMetadata(dto, undefined, { catalogBrowse: true });
+        }
+      }
+      if (!res.destroyed) sendJson(res, 200, { ...page, catalogRevision: view.summary.updatedAt });
       return;
     }
 
     if (req.method === 'GET' && subPath === '/library/albums') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const filtered = q
         ? view.albums.filter(
-            (a) => a.title.toLowerCase().includes(q) || a.artist.toLowerCase().includes(q),
+            (a) => [a.title, a.artist, a.edition].some((text) => matchesNormalizedVietnameseQuery(text, q)),
           )
         : view.albums;
       sendJson(
         res,
         200,
-        paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')),
+        { ...paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')), catalogRevision: view.summary.updatedAt },
       );
       return;
     }
 
     if (req.method === 'GET' && subPath === '/library/artists') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const filtered = q
-        ? view.artists.filter((a) => a.name.toLowerCase().includes(q))
+        ? view.artists.filter((a) => matchesNormalizedVietnameseQuery(a.name, q))
         : view.artists;
       sendJson(
         res,
         200,
-        paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')),
+        { ...paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')), catalogRevision: view.summary.updatedAt },
       );
       return;
     }
@@ -2304,7 +2340,9 @@ export class ConnectHostService {
       }
 
       if (parts.length === 1) {
-        sendJson(res, 200, dto);
+        // Speculation needs the live revision, but leaves FLAC inspection to admitted byte ranges.
+        const metadata = await this.withLiveTrackMetadata(dto, warmupSignal);
+        if (!res.destroyed && !warmupSignal?.aborted) sendJson(res, 200, metadata);
         return;
       }
 
@@ -2379,11 +2417,80 @@ export class ConnectHostService {
         deviceId: device.deviceId,
         deviceName: device.displayName,
         transport,
+        isStillAuthorized: () => {
+          if (this.state !== 'STANDBY' && this.state !== 'ACTIVE') return false;
+          const latest = this.connectRepo.findDeviceById(device.deviceId);
+          return latest?.authState === 'authorized' &&
+            (transport !== 'remote-https' || latest.remoteAccessEnabled);
+        },
       });
       return;
     }
 
     sendJson(res, 404, { code: 'NOT_FOUND', message: 'Endpoint not found.' });
+  }
+
+  private async withLiveTrackMetadata(
+    dto: RemoteTrackDto,
+    warmupSignal?: AbortSignal,
+    options?: { catalogBrowse?: boolean },
+  ): Promise<RemoteTrackDto> {
+    const codec = dto.codec?.toLowerCase();
+    const flac = codec === 'flac' || dto.container?.toLowerCase() === 'flac';
+    if (!flac && codec !== 'alac') return dto;
+    const resolved = await this.fsGuard.resolveAuthorizedAudioFile(dto.trackId);
+    if (!resolved.ok) return dto;
+    const { handle, size, mtimeMs, realPath } = resolved;
+    const sourceRevision = `${size}:${Math.round(mtimeMs)}`;
+    const live = { ...dto, fileSizeBytes: size, sourceRevision };
+    const inspectionKey = ['host-flac', dto.trackId, sourceRevision, realPath, mtimeMs, 'hint'].join('::');
+    let catalogSlot = false;
+    try {
+      if (warmupSignal || !realPath.toLowerCase().endsWith('.flac')) return live;
+      const cached = this.flacPlanHints.get(inspectionKey);
+      if (cached) return { ...live, flacPlanHint: cached };
+      if (options?.catalogBrowse) {
+        if (this.activeCatalogFlacInspections >= MAX_CATALOG_FLAC_INSPECTIONS) return live;
+        this.activeCatalogFlacInspections += 1;
+        catalogSlot = true;
+      }
+      const plan = await inspectFlacPlanHintFromSource({
+        fileSize: size,
+        readAt: async (offset, length) => {
+          const buffer = Buffer.allocUnsafe(length);
+          let total = 0;
+          while (total < length) {
+            const { bytesRead } = await readAudioDescriptor(handle.fd, buffer, total, length - total, offset + total);
+            if (!bytesRead) break;
+            total += bytesRead;
+          }
+          return buffer.subarray(0, total);
+        },
+      });
+      const current = await statAudioDescriptor(handle.fd);
+      if (size !== current.size || mtimeMs !== current.mtimeMs) return dto;
+      const flacPlanHint: RemoteTrackDto['flacPlanHint'] = plan.normalized
+        ? {
+            sourceRevision, normalized: true, diskAudioOffset: plan.diskAudioOffset,
+            virtualFileSize: plan.virtualFileSize, strippedId3Header: plan.strippedId3Header,
+            strippedPictureBlocks: plan.strippedPictureBlocks,
+          }
+        : plan.verified ? { sourceRevision, normalized: false } : undefined;
+      if (flacPlanHint) {
+        if (this.flacPlanHints.size >= MAX_CACHED_FLAC_HINTS) {
+          const oldest = this.flacPlanHints.keys().next().value;
+          if (oldest !== undefined) this.flacPlanHints.delete(oldest);
+        }
+        this.flacPlanHints.set(inspectionKey, flacPlanHint);
+        return { ...live, flacPlanHint };
+      }
+    } catch {
+      // Unhinted clients can still inspect the source over authenticated ranges.
+    } finally {
+      await handle.close().catch(() => {});
+      if (catalogSlot) this.activeCatalogFlacInspections -= 1;
+    }
+    return live;
   }
 
   private async handleArtworkRequest(

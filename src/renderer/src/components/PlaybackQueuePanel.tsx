@@ -339,7 +339,7 @@ export function PlaybackQueuePanel({
     return (
       <img
         src={track?.coverUrl ?? DEFAULT_DOREMI_ARTWORK_URL}
-        alt={track?.albumTitle ?? 'DoReMi'}
+        alt={track?.albumTitle ?? 'NỐT'}
         decoding="async"
         onError={(e) => {
           const img = e.currentTarget;

@@ -10,6 +10,24 @@ import {
   computeVinylTonearmGeometry,
 } from '../src/renderer/src/utils/vinyl-geometry';
 
+test('FIX3 tonearm remains on playable grooves under active playback or transient buffering intent and parks outside ring only when paused/swapping', () => {
+  const engaged = computeVinylTonearmGeometry({
+    isPlaying: true,
+    isSwappingOff: false,
+    progressRatio: 0.42,
+  });
+  assert.equal(engaged.isNeedleOnGrooves, true);
+  assert.ok(engaged.needleRadiusFromCenter < VINYL_DISC_RADIUS - 20);
+
+  const parked = computeVinylTonearmGeometry({
+    isPlaying: false,
+    isSwappingOff: false,
+    progressRatio: 0.42,
+  });
+  assert.equal(parked.isNeedleOnGrooves, false);
+  assert.ok(parked.needleRadiusFromCenter > VINYL_RING_RADIUS);
+});
+
 test('Tonearm stylus ALWAYS lands squarely on playable vinyl grooves across 0%..100% playback', () => {
   for (const ratio of [0, 0.15, 0.35, 0.5, 0.75, 1]) {
     const geo = computeVinylTonearmGeometry({

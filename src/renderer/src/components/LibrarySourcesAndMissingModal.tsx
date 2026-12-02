@@ -202,7 +202,7 @@ export function LibrarySourcesAndMissingModal({
               <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3.5 py-2.5 text-[11.5px] text-emerald-700 dark:text-emerald-200">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Mọi thao tác thêm/gỡ nguồn chỉ thay đổi danh mục trong DoReMi — tuyệt đối không xóa hay di chuyển file nhạc gốc trên ổ cứng.
+                  Mọi thao tác thêm/gỡ nguồn chỉ thay đổi danh mục trong NỐT — tuyệt đối không xóa hay di chuyển file nhạc gốc trên ổ cứng.
                 </span>
               </div>
 
@@ -316,7 +316,7 @@ export function LibrarySourcesAndMissingModal({
                   {confirmClearAll ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-[12px]">
                       <span className="text-rose-500 dark:text-rose-300">
-                        Xóa toàn bộ bài hát đã nhập khỏi thư viện DoReMi? (File nhạc trên ổ cứng vẫn còn nguyên.)
+                        Xóa toàn bộ bài hát đã nhập khỏi thư viện NỐT? (File nhạc trên ổ cứng vẫn còn nguyên.)
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -331,7 +331,7 @@ export function LibrarySourcesAndMissingModal({
                           onClick={() => {
                             void libraryStore.clearAllImportedMusic().then(() => {
                               setConfirmClearAll(false);
-                              uiStore.showToast('Đã làm sạch thư viện DoReMi');
+                              uiStore.showToast('Đã làm sạch thư viện NỐT');
                             });
                           }}
                           className="rounded-full bg-rose-600 px-3 py-1 font-semibold text-white"

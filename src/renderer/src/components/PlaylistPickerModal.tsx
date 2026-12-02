@@ -64,8 +64,8 @@ export function PlaylistPickerModal({
     setBusy(true);
     setErrorMsg(null);
     try {
-      await uiStore.addTracksToPlaylist(playlistId, uniqueIncoming, { allowDuplicates });
-      onCompleted?.({ includedTrackCount: uniqueIncoming.length });
+      const result = await uiStore.addTracksToPlaylist(playlistId, uniqueIncoming, { allowDuplicates });
+      onCompleted?.({ includedTrackCount: result.addedCount });
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -100,7 +100,10 @@ export function PlaylistPickerModal({
         setErrorMsg('Không thể tạo playlist. Vui lòng kiểm tra lại tên playlist.');
         return;
       }
-      onCompleted?.({ includedTrackCount: effectiveTrackIds.length });
+      const includedTrackCount = created.trackIds.length;
+      const skipped = effectiveTrackIds.length - includedTrackCount;
+      if (skipped > 0) uiStore.showToast(`Đã thêm ${includedTrackCount} bài · Bỏ qua ${skipped} bài`);
+      onCompleted?.({ includedTrackCount });
       onClose();
     } catch (err) {
       setErrorMsg(

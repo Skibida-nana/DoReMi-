@@ -1,4 +1,5 @@
 import { buildTrackMediaUrl } from '../../../shared/contracts/media-protocol';
+import { trackLibrarySource } from '../../../shared/contracts/library-source';
 import type {
   AudioDspRuntimeSnapshot,
   AudioLabSettings,
@@ -44,6 +45,7 @@ import {
   buildPlaybackErrorDetails,
   type MediaErrorContext,
 } from './playback-error';
+import { playbackTrace, type TraceValue } from './playback-trace';
 
 export interface MediaErrorLike {
   readonly code: number;
@@ -56,6 +58,7 @@ export interface MediaErrorLike {
  */
 export interface AudioElementLike {
   src: string;
+  readonly currentSrc?: string;
   crossOrigin?: string | null;
   currentTime: number;
   readonly duration: number;
@@ -66,6 +69,9 @@ export interface AudioElementLike {
   readonly ended: boolean;
   readonly readyState?: number;
   readonly seeking?: boolean;
+  readonly networkState?: number;
+  readonly playbackRate?: number;
+  readonly buffered?: TimeRanges;
   readonly error: MediaErrorLike | null;
   play(): Promise<void>;
   pause(): void;
@@ -135,6 +141,12 @@ export interface AudioEngineDependencies {
 
 const DEFAULT_VOLUME = 0.85;
 const VALID_FADE_DURATIONS = new Set<FadeDurationSec>([0.5, 1, 2, 3]);
+
+type TraceAction = 'play' | 'playFromContext' | 'next' | 'previous' | 'natural-end' | 'retry';
+type TraceActionStart = { action: TraceAction; at: number; sessionId: string | null };
+type TransitionMilestone =
+  | 'T1_playback_intent' | 'T2_queue_selection' | 'T3_prev_source_cancelled' | 'T4_source_resolved'
+  | 'T10_media_ready' | 'T11_playing_event' | 'T12_time_advancing';
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) {
@@ -213,6 +225,10 @@ export class AudioEngine implements AudioEngineController {
   private isRemoteHandoverPendingFn?: (trackId: string) => boolean;
   private autoContinueEnabled = true;
   private explicitStopped = false;
+  private playIntent = false;
+  private mediaRunning = false;
+  private mediaHasStarted = false;
+  private recoveryRequest: number | null = null;
   private readonly fadeStepMs: number;
   private readonly nowMs: () => number;
   private readonly listeners = new Set<(state: PlaybackState) => void>();
@@ -396,12 +412,7 @@ export class AudioEngine implements AudioEngineController {
     }
 
     // Preserve user Pause intent: if user explicitly paused during handover, NEVER force autoplay!
-    const effectiveShouldPlay =
-      this.status === 'paused'
-        ? false
-        : options.shouldPlay !== undefined
-          ? options.shouldPlay
-          : this.status === 'playing' || this.status === 'loading';
+    const effectiveShouldPlay = this.playIntent && options.shouldPlay !== false;
 
     const desiredTime = clamp(
       options.targetTimeSeconds !== undefined && Number.isFinite(options.targetTimeSeconds)
@@ -431,6 +442,9 @@ export class AudioEngine implements AudioEngineController {
     this.errorMessage = null;
     this.playbackError = null;
     this.activeAudioSrc = mediaUrl;
+    this.playIntent = effectiveShouldPlay;
+    this.mediaRunning = false;
+    this.recoveryRequest = effectiveShouldPlay ? requestToken : null;
     if (effectiveShouldPlay) {
       this.status = 'loading';
     } else {
@@ -516,9 +530,13 @@ export class AudioEngine implements AudioEngineController {
       }
       if (this.dsp.isActive()) {
         await this.dsp.resumeIfSuspended();
+        if (requestToken !== this.playRequestSeq) {
+          return { recovered: false, positionBeforeSec: posBefore, positionAfterSec: this.currentTimeSeconds };
+        }
         this.emitDspState();
       }
       this.status = 'playing';
+      this.recoveryRequest = null;
       this.errorMessage = null;
       this.playbackError = null;
       this.currentAttemptStartedPlaying = true;
@@ -531,6 +549,10 @@ export class AudioEngine implements AudioEngineController {
       };
     } catch {
       this.inAudioPlayCall = false;
+      if (requestToken === this.playRequestSeq) {
+        this.recoveryRequest = null;
+        this.emitState();
+      }
       return {
         recovered: false,
         positionBeforeSec: posBefore,
@@ -763,17 +785,19 @@ export class AudioEngine implements AudioEngineController {
     startTrackId?: string,
     shuffle?: boolean,
   ): Promise<void> {
+    const traceAction = this.captureTraceAction('playFromContext');
     const entry = this.queueController.startContext({
       context,
       startTrackId,
       shuffle,
     });
     if (entry) {
-      await this.playQueueEntry(entry, { fromAutoAdvance: false });
+      await this.playQueueEntry(entry, { fromAutoAdvance: false, traceAction });
     }
   }
 
   async play(trackId: string): Promise<void> {
+    const traceAction = this.captureTraceAction('play');
     const fallbackContext: PlaybackContextDescriptor | undefined =
       this.queueController.getState().context ??
       (this.trackCatalogOrder.length > 0
@@ -786,24 +810,33 @@ export class AudioEngine implements AudioEngineController {
         : undefined);
 
     const entry = this.queueController.playTrackInCurrentOrNewContext(trackId, fallbackContext);
-    await this.playQueueEntry(entry, { fromAutoAdvance: false });
+    await this.playQueueEntry(entry, { fromAutoAdvance: false, traceAction });
   }
 
   async playQueueEntry(
     entry: PlaybackQueueEntry,
-    options: { fromAutoAdvance?: boolean } = {},
+    options: { fromAutoAdvance?: boolean; traceAction?: TraceActionStart; startPaused?: boolean } = {},
   ): Promise<void> {
     const fromAutoAdvance = Boolean(options.fromAutoAdvance);
+    const traceAction = options.traceAction ?? this.captureTraceAction(fromAutoAdvance ? 'natural-end' : 'play');
+    playbackTrace.add('track-request', {
+      nextGeneration: this.playbackGeneration + 1,
+      origin: this.queueController.getState().context?.kind ?? null,
+      automatic: fromAutoAdvance,
+    });
     this.explicitStopped = false;
+    this.playIntent = !options.startPaused;
     const requestToken = ++this.playRequestSeq;
     this.playbackGeneration += 1;
     const generation = this.playbackGeneration;
     const attemptId = `pb-${requestToken}-${this.nowMs().toString(36)}`;
     this.currentAttemptFromAutoAdvance = fromAutoAdvance;
     this.currentAttemptStartedPlaying = false;
+    this.mediaHasStarted = false;
     this.currentQueueEntryId = entry.queueEntryId;
 
     const isExternalTrack = Boolean(this.externalTrackResolver?.ownsTrackId(entry.trackId));
+    this.beginTraceTransition(traceAction, isExternalTrack);
     const track = isExternalTrack
       ? this.externalTrackResolver!.getTrack(entry.trackId) ?? null
       : this.trackCatalog.get(entry.trackId) ?? null;
@@ -813,6 +846,7 @@ export class AudioEngine implements AudioEngineController {
         this.audio.pause();
         this.switchingTrack = false;
         this.activeAudioSrc = null;
+        this.traceMilestone('T3_prev_source_cancelled');
         this.currentTrackId = null;
         this.currentTrackSnapshot = null;
         this.status = 'idle';
@@ -848,6 +882,7 @@ export class AudioEngine implements AudioEngineController {
       this.audio.pause();
       this.switchingTrack = false;
       this.activeAudioSrc = null;
+      this.traceMilestone('T3_prev_source_cancelled');
       this.currentTrackId = track.id;
       this.currentAttemptId = attemptId;
       this.queueController.markCurrentPlaybackFailed();
@@ -902,6 +937,8 @@ export class AudioEngine implements AudioEngineController {
     this.audio.pause();
     this.switchingTrack = false;
     this.activeAudioSrc = null;
+    this.mediaRunning = false;
+    this.traceMilestone('T3_prev_source_cancelled');
 
     this.currentTrackId = track.id;
     this.currentTrackSnapshot = track;
@@ -911,6 +948,7 @@ export class AudioEngine implements AudioEngineController {
     this.playbackError = null;
     this.currentTimeSeconds = 0;
     this.durationSeconds = track.duration_ms ? track.duration_ms / 1000 : 0;
+    playbackTrace.add('track-resolved', { generation, remote: isExternalTrack });
     this.recomputeTrackReplayGain(track, true);
     this.emitState();
     this.emitDspState();
@@ -986,6 +1024,8 @@ export class AudioEngine implements AudioEngineController {
       return;
     }
 
+    this.traceMilestone('T4_source_resolved');
+
     // Lazily initialize Web Audio DSP on user-initiated playback when Web Audio is available
     if (this.dsp.canInitialize()) {
       await this.ensureDspReady();
@@ -1000,7 +1040,15 @@ export class AudioEngine implements AudioEngineController {
     this.setFadeMultiplier(shouldFadeIn ? 0 : 1);
     this.activeAudioSrc = mediaUrl;
     this.audio.src = mediaUrl;
+    this.attachTraceMedia();
     this.audio.load();
+
+    if (options.startPaused) {
+      this.setFadeMultiplier(1);
+      this.status = 'paused';
+      this.emitState();
+      return;
+    }
 
     this.inAudioPlayCall = true;
     try {
@@ -1011,6 +1059,7 @@ export class AudioEngine implements AudioEngineController {
       }
       if (this.dsp.isActive()) {
         await this.dsp.resumeIfSuspended();
+        if (requestToken !== this.playRequestSeq) return;
         this.emitDspState();
       }
       if (this.status === 'loading') {
@@ -1063,7 +1112,9 @@ export class AudioEngine implements AudioEngineController {
     }
   }
 
-  pauseSilently(): void {
+  pauseSilently(preservePlayIntent = false): void {
+    if (!preservePlayIntent) this.playIntent = false;
+    this.mediaRunning = false;
     this.playRequestSeq += 1;
     this.cancelActiveFade(true);
     this.pauseSessionSegment(true);
@@ -1073,27 +1124,31 @@ export class AudioEngine implements AudioEngineController {
     this.activeAudioSrc = null;
     if (this.status === 'playing' || this.status === 'loading') {
       this.status = 'paused';
-      this.emitState();
     }
+    this.emitState();
   }
 
   pause(): void {
     if (!this.currentTrackId) {
       return;
     }
+    this.playIntent = false;
+    this.mediaRunning = false;
     this.playRequestSeq += 1;
     this.cancelActiveFade(true);
     this.pauseSessionSegment(true);
     this.audio.pause();
     if (this.status === 'playing' || this.status === 'loading') {
       this.status = 'paused';
-      this.emitState();
     }
+    this.emitState();
   }
 
   stop(reason: 'user-stop' | 'sleep-timer' = 'user-stop'): void {
-    void reason;
+    playbackTrace.add('stop', { reason });
     this.explicitStopped = true;
+    this.playIntent = false;
+    this.mediaRunning = false;
     this.playRequestSeq += 1;
     this.playbackGeneration += 1;
     this.cancelActiveFade(true);
@@ -1132,6 +1187,27 @@ export class AudioEngine implements AudioEngineController {
       return;
     }
 
+    if (!this.activeAudioSrc) {
+      const entry = this.queueController.getState().currentEntry;
+      const canPlayRestored =
+        entry?.trackId === this.currentTrackId &&
+        (this.isLocalTrackPlayable(entry.trackId) ||
+          Boolean(this.externalTrackResolver?.ownsTrackId(entry.trackId)));
+      if (canPlayRestored && entry) {
+        const resumeAtSeconds = this.currentTimeSeconds;
+        await this.playQueueEntry(entry, { fromAutoAdvance: false });
+        if (
+          resumeAtSeconds > 0 &&
+          this.currentTrackId === entry.trackId &&
+          (this.status === 'playing' || this.status === 'paused')
+        ) {
+          this.seek(resumeAtSeconds);
+        }
+      }
+      return;
+    }
+    this.explicitStopped = false;
+    this.playIntent = true;
     if (this.status === 'ended') {
       this.finalizeSession(true);
       this.playbackGeneration += 1;
@@ -1141,6 +1217,8 @@ export class AudioEngine implements AudioEngineController {
 
     this.cancelActiveFade(true);
     const requestToken = ++this.playRequestSeq;
+    this.mediaRunning = false;
+    this.emitState();
 
     if (this.dsp.canInitialize()) {
       await this.ensureDspReady();
@@ -1158,6 +1236,7 @@ export class AudioEngine implements AudioEngineController {
       }
       if (this.dsp.isActive()) {
         await this.dsp.resumeIfSuspended();
+        if (requestToken !== this.playRequestSeq) return;
         this.emitDspState();
       }
       this.status = 'playing';
@@ -1219,6 +1298,7 @@ export class AudioEngine implements AudioEngineController {
     }
 
     const target = clamp(seconds, 0, effectiveDuration);
+    this.mediaRunning = false;
     this.audio.currentTime = target;
     this.currentTimeSeconds = target;
 
@@ -1231,28 +1311,95 @@ export class AudioEngine implements AudioEngineController {
   }
 
   async next(): Promise<void> {
+    const traceAction = this.captureTraceAction('next');
+    playbackTrace.add('transport-action', { action: 'next', generation: this.playbackGeneration });
+    const startPaused = this.status === 'paused' || (!this.playIntent && this.status !== 'playing');
     const advanced = this.queueController.advanceManualNext();
     if (advanced.status === 'ok') {
-      await this.playQueueEntry(advanced.entry, { fromAutoAdvance: false });
+      await this.playQueueEntry(advanced.entry, { traceAction, startPaused });
     }
   }
 
   async previous(): Promise<void> {
+    const traceAction = this.captureTraceAction('previous');
+    playbackTrace.add('transport-action', { action: 'previous', generation: this.playbackGeneration });
     // Standard desktop player behavior: restart current track if past 3 seconds
     if (this.currentTrackId && this.currentTimeSeconds > 3) {
       this.seek(0);
       return;
     }
 
+    const startPaused = this.status === 'paused' || (!this.playIntent && this.status !== 'playing');
     const prevEntry = this.queueController.advanceManualPrevious();
     if (prevEntry) {
-      await this.playQueueEntry(prevEntry, { fromAutoAdvance: false });
+      await this.playQueueEntry(prevEntry, { traceAction, startPaused });
       return;
     }
 
     if (this.currentTrackId && this.currentTimeSeconds > 0) {
       this.seek(0);
     }
+  }
+
+  /**
+   * Restores a durable listening session in paused state without starting playback,
+   * creating network streams, or recording fake listening statistics.
+   */
+  restorePausedSession(options: {
+    track: TrackRecord | null;
+    positionSeconds: number;
+    durationSeconds: number;
+    unavailableMessage?: string | null;
+  }): void {
+    this.explicitStopped = false;
+    this.playIntent = false;
+    this.mediaRunning = false;
+    this.playRequestSeq += 1;
+    this.playbackGeneration += 1;
+    this.cancelActiveFade(true);
+    this.switchingTrack = true;
+    this.audio.pause();
+    this.switchingTrack = false;
+    this.activeAudioSrc = null;
+
+    const queueCurrent = this.queueController.getState().currentEntry;
+    const targetTrackId = options.track?.id ?? queueCurrent?.trackId ?? null;
+    if (!targetTrackId) {
+      this.currentTrackId = null;
+      this.currentTrackSnapshot = null;
+      this.status = 'idle';
+      this.currentTimeSeconds = 0;
+      this.durationSeconds = 0;
+      this.errorMessage = options.unavailableMessage ?? null;
+      this.playbackError = null;
+      this.emitState();
+      return;
+    }
+
+    const trackDuration = options.track?.duration_ms ? options.track.duration_ms / 1000 : 0;
+    const effectiveDuration =
+      Number.isFinite(options.durationSeconds) && options.durationSeconds > 0
+        ? options.durationSeconds
+        : trackDuration;
+    const safePos =
+      Number.isFinite(options.positionSeconds) && options.positionSeconds >= 0
+        ? effectiveDuration > 0
+          ? Math.min(options.positionSeconds, effectiveDuration)
+          : 0
+        : 0;
+
+    this.currentTrackId = targetTrackId;
+    this.currentTrackSnapshot = options.track;
+    this.currentTimeSeconds = safePos;
+    this.durationSeconds = effectiveDuration;
+    this.status = 'paused';
+    this.errorMessage = options.unavailableMessage ?? null;
+    this.playbackError = null;
+    if (options.track) {
+      this.recomputeTrackReplayGain(options.track, false);
+    }
+    this.emitState();
+    this.emitDspState();
   }
 
   setVolume(value: number): void {
@@ -1576,6 +1723,7 @@ export class AudioEngine implements AudioEngineController {
   }
 
   private setErrorState(details: PlaybackErrorDetails): void {
+    this.mediaRunning = false;
     this.status = 'error';
     this.errorMessage = details.summary;
     this.playbackError = details;
@@ -1594,18 +1742,27 @@ export class AudioEngine implements AudioEngineController {
   }
 
   private bindAudioEvents(): void {
+    for (const event of ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled',
+      'seeking', 'seeked', 'pause', 'ended', 'error', 'timeupdate']) {
+      this.audio.addEventListener(event, () => this.traceMedia(event));
+    }
     this.audio.addEventListener('loadedmetadata', () => {
-      if (!this.activeAudioSrc) {
+      if (!this.hasCurrentMedia()) {
         return;
       }
       if (Number.isFinite(this.audio.duration) && this.audio.duration >= 0) {
         this.durationSeconds = this.audio.duration;
       }
+      this.traceMediaMilestone('T10_media_ready', 'loadedmetadata');
       this.emitState();
     });
 
+    this.audio.addEventListener('canplay', () => {
+      this.traceMediaMilestone('T10_media_ready', 'canplay');
+    });
+
     this.audio.addEventListener('timeupdate', () => {
-      if (!this.activeAudioSrc) {
+      if (!this.hasCurrentMedia()) {
         return;
       }
       const nextTime = this.audio.currentTime;
@@ -1615,11 +1772,14 @@ export class AudioEngine implements AudioEngineController {
           return;
         }
         this.currentTimeSeconds = nextTime;
-        if (advancing && this.status === 'loading' &&
-            !this.audio.paused && !this.audio.ended && !this.audio.seeking &&
-            (this.audio.readyState ?? 0) >= 3) {
+        if (advancing && !this.mediaRunning && this.canConfirmMediaPlaying() &&
+            (this.audio.readyState ?? 0) >= 2) {
           this.markMediaPlaying();
+          this.traceMediaMilestone('T12_time_advancing', 'timeupdate');
           return;
+        }
+        if (advancing && this.canConfirmMediaPlaying()) {
+          this.traceMediaMilestone('T12_time_advancing', 'timeupdate');
         }
         if (this.status === 'playing' && this.activeSession) {
           this.emitSessionCheckpoint(false);
@@ -1629,27 +1789,39 @@ export class AudioEngine implements AudioEngineController {
     });
 
     this.audio.addEventListener('playing', () => {
-      if (!this.activeAudioSrc || this.audio.paused || this.audio.ended) return;
+      if (!this.canConfirmMediaPlaying()) return;
       this.markMediaPlaying();
+      this.traceMediaMilestone('T11_playing_event', 'playing');
+    });
+
+    this.audio.addEventListener('seeking', () => {
+      if (!this.activeAudioSrc || !this.audio.seeking) return;
+      this.mediaRunning = false;
+      this.emitState();
+    });
+    this.audio.addEventListener('seeked', () => {
+      if (this.activeAudioSrc) this.emitState();
     });
 
     this.audio.addEventListener('pause', () => {
-      if (this.switchingTrack || !this.activeAudioSrc || !this.audio.paused) {
+      if (!this.hasCurrentMedia() || !this.audio.paused) {
         return;
       }
       this.pauseSessionSegment(true);
+      this.mediaRunning = false;
       if (this.status === 'playing' || this.status === 'loading') {
-        this.status = 'paused';
+        this.status = this.playIntent ? 'loading' : 'paused';
         this.emitState();
       }
     });
 
     this.audio.addEventListener('waiting', () => {
-      if (!this.activeAudioSrc || this.audio.paused || (this.audio.readyState ?? 0) >= 3) {
+      if (!this.hasCurrentMedia() || this.audio.paused || (this.audio.readyState ?? 0) >= 3) {
         return;
       }
       // Buffering MUST NOT count as active listening time
       this.pauseSessionSegment(false);
+      this.mediaRunning = false;
       if (this.currentTrackId && this.status !== 'paused' && this.status !== 'error') {
         this.status = 'loading';
         this.emitState();
@@ -1657,7 +1829,7 @@ export class AudioEngine implements AudioEngineController {
     });
 
     this.audio.addEventListener('ended', () => {
-      if (!this.activeAudioSrc || this.switchingTrack) {
+      if (!this.hasCurrentMedia() || !this.audio.ended || !this.playIntent || this.status === 'error') {
         return;
       }
       if (this.endedHandledGeneration === this.playbackGeneration) {
@@ -1666,25 +1838,29 @@ export class AudioEngine implements AudioEngineController {
       this.endedHandledGeneration = this.playbackGeneration;
       const endedGeneration = this.playbackGeneration;
       const endedRequest = this.playRequestSeq;
+      const traceAction = this.captureTraceAction('natural-end');
 
       this.finalizeSession(true);
       this.cancelActiveFade(true);
       this.status = 'ended';
+      this.playIntent = false;
+      this.mediaRunning = false;
       if (this.durationSeconds > 0) {
         this.currentTimeSeconds = this.durationSeconds;
       }
       this.emitState();
-      void this.handleNaturalTrackEnded(endedGeneration, endedRequest);
+      void this.handleNaturalTrackEnded(endedGeneration, endedRequest, traceAction);
     });
 
     this.audio.addEventListener('error', () => {
-      if (this.switchingTrack || !this.activeAudioSrc) {
+      if (!this.hasCurrentMedia()) {
         return;
       }
       const track = this.getCurrentTrack();
       // Phase 6.4: If SmartConnectionManager is actively recovering/switching transport for this Remote track,
       // hold the exact media position in `loading` state without failing the queue entry or auto-skipping!
       if (track && this.isRemoteHandoverPendingFn?.(track.id)) {
+        this.mediaRunning = false;
         this.pauseSessionSegment(false);
         this.cancelActiveFade(true);
         if (this.status !== 'paused') {
@@ -1762,13 +1938,16 @@ export class AudioEngine implements AudioEngineController {
     if (requestToken !== this.playRequestSeq || generation !== this.playbackGeneration) {
       return;
     }
+    const traceAction = this.captureTraceAction('retry');
     const nextCandidate = this.queueController.advanceAfterAutoPlayFailure();
     if (nextCandidate.status === 'ok') {
-      await this.playQueueEntry(nextCandidate.entry, { fromAutoAdvance: true });
+      await this.playQueueEntry(nextCandidate.entry, { fromAutoAdvance: true, traceAction });
     }
   }
 
   private markMediaPlaying(): void {
+    this.mediaRunning = true;
+    this.mediaHasStarted = true;
     this.status = 'playing';
     this.errorMessage = null;
     this.playbackError = null;
@@ -1779,7 +1958,169 @@ export class AudioEngine implements AudioEngineController {
     this.emitState();
   }
 
-  private async handleNaturalTrackEnded(endedGeneration: number, endedRequest: number): Promise<void> {
+  private canConfirmMediaPlaying(): boolean {
+    return this.playIntent && this.hasCurrentMedia() && this.status !== 'error' &&
+      !this.audio.paused && !this.audio.ended && !this.audio.seeking;
+  }
+
+  private hasCurrentMedia(): boolean {
+    return !this.switchingTrack && Boolean(this.activeAudioSrc) &&
+      (!this.audio.currentSrc || this.audio.currentSrc === this.audio.src);
+  }
+
+  private tracePlayStarted: number | null = null;
+  private traceWaitingSince: number | null = null;
+  private traceLastSample = -Infinity;
+  private traceSessionId: string | null = null;
+  private traceStateKey: string | null = null;
+  private traceTransition: {
+    start: TraceActionStart;
+    generation: number;
+    requestSeq: number;
+    sourceType: 'local' | 'remote';
+    mediaAttached: boolean;
+    milestones: Set<TransitionMilestone>;
+  } | null = null;
+
+  private captureTraceAction(action: TraceAction): TraceActionStart | undefined {
+    if (!playbackTrace.isRecording()) return undefined;
+    return { action, at: performance.now(), sessionId: playbackTrace.getSnapshot().sessionId };
+  }
+
+  private beginTraceTransition(start: TraceActionStart | undefined, remote: boolean): void {
+    const recording = this.syncTraceSession();
+    this.tracePlayStarted = start?.at ?? null;
+    this.traceWaitingSince = null;
+    this.traceTransition = null;
+    if (!start || !recording) return;
+    const session = playbackTrace.getSnapshot();
+    if (session.scope === 'vinyl' || session.sessionId !== start.sessionId) return;
+
+    const sourceType = remote ? 'remote' : 'local';
+    this.traceTransition = {
+      start, sourceType, generation: this.playbackGeneration, requestSeq: this.playRequestSeq,
+      mediaAttached: false, milestones: new Set(),
+    };
+    playbackTrace.add('T0_user_action', {
+      action: start.action, trackGeneration: this.playbackGeneration, requestSeq: this.playRequestSeq,
+      sourceType, transitionElapsedMs: 0,
+    }, 'transition');
+    this.traceMilestone('T1_playback_intent', { playbackIntent: this.playIntent });
+    this.traceMilestone('T2_queue_selection', { origin: this.queueController.getState().context?.kind ?? null });
+  }
+
+  private traceMilestone(event: TransitionMilestone, values: Record<string, TraceValue> = {}): void {
+    const trace = this.traceTransition;
+    if (!trace || trace.milestones.has(event) || !playbackTrace.isRecording() ||
+        trace.generation !== this.playbackGeneration || trace.requestSeq !== this.playRequestSeq ||
+        trace.start.sessionId !== playbackTrace.getSnapshot().sessionId) return;
+    trace.milestones.add(event);
+    playbackTrace.add(event, {
+      ...values, trackGeneration: trace.generation, requestSeq: trace.requestSeq,
+      sourceType: trace.sourceType, transitionElapsedMs: Math.round(performance.now() - trace.start.at),
+    }, 'transition');
+  }
+
+  private attachTraceMedia(): void {
+    if (this.traceTransition) this.traceTransition.mediaAttached = true;
+  }
+
+  private traceMediaMilestone(
+    event: 'T10_media_ready' | 'T11_playing_event' | 'T12_time_advancing',
+    trigger: 'loadedmetadata' | 'canplay' | 'playing' | 'timeupdate',
+  ): void {
+    if (!this.traceTransition?.mediaAttached || !this.hasCurrentMedia()) return;
+    this.traceMilestone(event, { trigger, mediaCurrentTime: this.audio.currentTime });
+  }
+
+  private syncTraceSession(): boolean {
+    if (!playbackTrace.isRecording()) return false;
+    const { sessionId } = playbackTrace.getSnapshot();
+    if (this.traceSessionId !== sessionId) {
+      this.traceSessionId = sessionId;
+      this.traceStateKey = null;
+      this.traceLastSample = -Infinity;
+      if (this.traceTransition?.start.sessionId !== sessionId) this.tracePlayStarted = null;
+      this.traceWaitingSince = null;
+    }
+    return true;
+  }
+
+  private tracePlaybackFields(state: PlaybackState): Record<string, TraceValue> {
+    const track = state.currentTrack;
+    const mediaCurrent = this.hasCurrentMedia();
+    const remote = Boolean(track && this.externalTrackResolver?.ownsTrackId(track.id));
+    const extension = track?.original_path.match(/\.([a-z0-9]{1,8})$/i)?.[1];
+    return {
+      playbackIntent: state.intendsToPlay,
+      engineStatus: state.status,
+      activity: state.activity ?? null,
+      actualMediaPlaying: this.mediaRunning && this.canConfirmMediaPlaying(),
+      mediaPaused: this.audio.paused,
+      mediaSeeking: this.audio.seeking ?? false,
+      mediaReadyState: this.audio.readyState ?? null,
+      mediaCurrentTime: mediaCurrent ? this.audio.currentTime : null,
+      mediaDuration: mediaCurrent ? this.audio.duration : null,
+      playbackRate: this.audio.playbackRate ?? null,
+      bufferingState: state.activity ?? null,
+      trackGeneration: state.playbackGeneration,
+      requestSeq: this.playRequestSeq,
+      sourceType: track ? (remote ? 'remote' : 'local') : 'unknown',
+      codec: (track?.container ?? extension)?.toLowerCase() ?? null,
+    };
+  }
+
+  private tracePlaybackState(state: PlaybackState): void {
+    if (!this.syncTraceSession()) return;
+    const fields = this.tracePlaybackFields(state);
+    const { mediaCurrentTime: _time, mediaDuration: _duration, ...stableFields } = fields;
+    const key = JSON.stringify(stableFields);
+    if (key === this.traceStateKey) return;
+    this.traceStateKey = key;
+    playbackTrace.add('playback-state', fields, 'playback');
+  }
+
+  private traceMedia(event: string): void {
+    if (!this.syncTraceSession() || !this.hasCurrentMedia()) return;
+    const now = performance.now();
+    if (event === 'timeupdate' && now - this.traceLastSample < 1000) return;
+    if (event === 'timeupdate') this.traceLastSample = now;
+    const position = this.audio.currentTime;
+    const ranges = this.audio.buffered;
+    const buffered: number[][] = [];
+    let ahead: number | null = ranges ? 0 : null;
+    for (let i = 0; ranges && i < Math.min(ranges.length, 16); i++) {
+      const start = ranges.start(i);
+      const end = ranges.end(i);
+      buffered.push([start, end]);
+      if (start <= position && end >= position) ahead = end - position;
+    }
+    if (event === 'waiting' && !this.audio.paused && this.tracePlayStarted === null) {
+      this.traceWaitingSince ??= now;
+    }
+    const recoveredMs = event === 'playing' && this.traceWaitingSince !== null
+      ? Math.round(now - this.traceWaitingSince) : null;
+    const startupMs = event === 'playing' && this.tracePlayStarted !== null
+      ? Math.round(now - this.tracePlayStarted) : null;
+    if (['playing', 'pause', 'seeking', 'ended', 'error'].includes(event)) this.traceWaitingSince = null;
+    if (event === 'playing') this.tracePlayStarted = null;
+    playbackTrace.add(event, {
+      ...this.tracePlaybackFields(this.cachedSnapshot),
+      generation: this.playbackGeneration,
+      position, buffered, bufferedAheadSeconds: ahead,
+      mediaPaused: this.audio.paused, mediaEnded: this.audio.ended,
+      readyState: this.audio.readyState ?? null, networkState: this.audio.networkState ?? null,
+      stateBeforeEvent: this.status, explicitStop: this.explicitStopped,
+      intendsToPlay: this.playIntent, mediaRunningBeforeEvent: this.mediaRunning,
+      startupMs, rebufferMs: recoveredMs, mediaError: this.audio.error?.code ?? null,
+    });
+  }
+
+  private async handleNaturalTrackEnded(
+    endedGeneration: number,
+    endedRequest: number,
+    traceAction: TraceActionStart | undefined,
+  ): Promise<void> {
     if (endedGeneration !== this.playbackGeneration || endedRequest !== this.playRequestSeq) {
       return;
     }
@@ -1790,8 +2131,17 @@ export class AudioEngine implements AudioEngineController {
       endedTrackId && this.externalTrackResolver?.ownsTrackId(endedTrackId),
     );
     const lastContext = queueSnapBeforeEnd.context;
+    playbackTrace.add('natural-end', {
+      origin: lastContext?.kind ?? null,
+      remote: endedIsRemote,
+      queueLength: queueSnapBeforeEnd.upcoming.length,
+      autoContinue: this.autoContinueEnabled,
+      autoNext: queueSnapBeforeEnd.controls.autoNextEnabled,
+      repeat: queueSnapBeforeEnd.controls.repeatMode,
+    });
 
     if (this.explicitStopped || this.shouldBlockAutoContinueFn?.()) {
+      playbackTrace.add('auto-continue-blocked', { reason: 'stop-or-sleep' });
       return;
     }
 
@@ -1801,11 +2151,15 @@ export class AudioEngine implements AudioEngineController {
     }
 
     if (resolution.action === 'replay') {
+      playbackTrace.add('natural-next', { action: 'repeat' });
       this.playbackGeneration += 1;
       const requestToken = ++this.playRequestSeq;
       const track = this.getCurrentTrack();
       this.currentAttemptFromAutoAdvance = false;
       this.currentAttemptStartedPlaying = false;
+      this.mediaHasStarted = false;
+      this.playIntent = true;
+      this.beginTraceTransition(traceAction, endedIsRemote);
       this.audio.currentTime = 0;
       this.currentTimeSeconds = 0;
       this.status = 'loading';
@@ -1814,6 +2168,7 @@ export class AudioEngine implements AudioEngineController {
       this.emitState();
 
       try {
+        this.attachTraceMedia();
         this.inAudioPlayCall = true;
         await this.audio.play();
         this.inAudioPlayCall = false;
@@ -1822,6 +2177,7 @@ export class AudioEngine implements AudioEngineController {
         }
         if (this.dsp.isActive()) {
           await this.dsp.resumeIfSuspended();
+          if (requestToken !== this.playRequestSeq) return;
           this.emitDspState();
         }
         this.status = 'playing';
@@ -1852,7 +2208,8 @@ export class AudioEngine implements AudioEngineController {
     }
 
     if (resolution.action === 'play-entry') {
-      await this.playQueueEntry(resolution.entry, { fromAutoAdvance: true });
+      playbackTrace.add('natural-next', { action: 'queued-entry' });
+      await this.playQueueEntry(resolution.entry, { fromAutoAdvance: true, traceAction });
       return;
     }
 
@@ -1865,6 +2222,10 @@ export class AudioEngine implements AudioEngineController {
       controlsAfterEnd.repeatMode !== 'all' &&
       !this.explicitStopped &&
       !endedFromError &&
+      !this.queueController.isClearUpcomingSuppressed() &&
+      !lastContext?.autoContinueSuppressed &&
+      !lastContext?.libraryScope?.closed &&
+      (!lastContext?.libraryScope || !endedTrackId || trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
       !this.shouldBlockAutoContinueFn?.()
     ) {
       const exhaustedQueue = this.queueController.getState();
@@ -1881,15 +2242,19 @@ export class AudioEngine implements AudioEngineController {
       if (endedRequest !== this.playRequestSeq || endedGeneration !== this.playbackGeneration ||
           exhaustedQueue !== this.queueController.getState() || !this.autoContinueEnabled ||
           this.status !== 'ended' || !plan || plan.context.trackIds.length === 0) {
+        playbackTrace.add('auto-continue-blocked', { reason: plan ? 'intent-changed' : 'no-candidates' });
         return;
       }
       const nextEntry = this.queueController.startAutoContinueContext(
-        plan.context,
+        { ...plan.context, libraryScope: lastContext?.libraryScope ?? plan.context.libraryScope },
         plan.startTrackId,
       );
       if (nextEntry) {
-        await this.playQueueEntry(nextEntry, { fromAutoAdvance: true });
+        playbackTrace.add('natural-next', { action: 'auto-continue', candidates: plan.context.trackIds.length });
+        await this.playQueueEntry(nextEntry, { fromAutoAdvance: true, traceAction });
       }
+    } else {
+      playbackTrace.add('auto-continue-blocked', { reason: 'preference-repeat-or-error' });
     }
   }
 
@@ -1915,9 +2280,19 @@ export class AudioEngine implements AudioEngineController {
       this.canNextDirty = false;
     }
     const canNext = this.cachedCanNext;
+    const activity: PlaybackState['activity'] = this.explicitStopped ? 'stopped'
+      : this.status === 'idle' || this.status === 'error' || this.status === 'ended' ? this.status
+        : this.audio.seeking && this.activeAudioSrc ? 'seeking'
+          : !this.playIntent ? 'paused'
+            : this.mediaRunning ? 'playing'
+              : this.status === 'paused' || this.recoveryRequest === this.playRequestSeq ||
+                (this.currentTrackId && this.isRemoteHandoverPendingFn?.(this.currentTrackId)) ? 'recovering'
+                : this.mediaHasStarted ? 'buffering' : 'starting';
 
     return {
       status: this.status,
+      activity,
+      intendsToPlay: this.playIntent && this.status !== 'error',
       currentTrackId: this.currentTrackId,
       currentQueueEntryId: this.currentQueueEntryId,
       currentTrack,
@@ -1940,10 +2315,13 @@ export class AudioEngine implements AudioEngineController {
   private emitState(): void {
     const next = this.buildSnapshot();
     this.cachedSnapshot = next;
+    this.tracePlaybackState(next);
     const prevCore = this.cachedCoreSnapshot;
     const coreChanged =
       !prevCore ||
       prevCore.status !== next.status ||
+      prevCore.activity !== next.activity ||
+      prevCore.intendsToPlay !== next.intendsToPlay ||
       prevCore.currentTrackId !== next.currentTrackId ||
       prevCore.currentQueueEntryId !== next.currentQueueEntryId ||
       prevCore.currentTrack !== next.currentTrack ||

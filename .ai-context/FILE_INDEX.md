@@ -1,5 +1,7 @@
 # FILE_INDEX.md — Bản đồ điều hướng Source Code DoReMi
 
+- **Phase 7.3–7.4** `src/shared/contracts/library-source.ts` sở hữu Source ID/capability. `src/renderer/src/stores/library-browse-memory.ts` giữ browse state qua UiStore. `src/renderer/src/components/RemoteLibraryBrowser.tsx` dùng ConnectStore theo trang. `src/main/database/backup-safety.ts` là W11-B0 fixture. [Tiến độ](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
+
 - **Last Updated**: 2026-11-30
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
 - **Verification Scope**: Bản đồ điều hướng sau nghiệm thu Phase 6.1–6.5 và triển khai Connect demand cache Phase 6.6.
@@ -19,6 +21,11 @@
   - `remote-playback-buffer.ts` và `connect-client.ts` *(Phase 6.6)*: validation range 206, cache LRU, giữ chỗ đọc/capture, diagnostics thụ động và HEAD tái xác thực khi có hit.
   - `remote-alac-decoder.ts`, `audio-streaming-service.ts` *(6.6.7)*: cửa sổ PCM đầu theo bit depth, slot Host và hủy request đã đóng.
   - `src/renderer/src/player/audio-engine.ts`, `playback-queue.ts`, `src/renderer/src/stores/connect-store-core.ts` *(6.6.7)*: Search context, Auto Continue cùng Host, queue intent và đồng bộ sự kiện media.
+  - `resource-budget.ts`, `audio-streaming-service.ts`, `connect-client.ts` *(FIX2)*: admission v1, vòng đời slot, retry body cùng revision và probe FLAC.
+  - `src/shared/types/player.ts`, `src/renderer/src/player/audio-engine.ts`, `src/renderer/src/stores/player-store.ts` *(FIX3 Stage D)*: contract activity/intent và selector clock/Lyrics cho Stage E. `scripts/verify-packaged-rc9.mjs --search` chạy Search Local/LAN trong EXE với profile riêng.
+  - `src/shared/types/diagnostics.ts`, `src/main/ipc/register-ipc.ts`, `src/preload/index.ts`, `src/renderer/src/player/playback-trace.ts`, `src/renderer/src/pages/SettingsPage.tsx` *(FIX4)*: Playback Diagnostics `schemaVersion: 2`, IPC runtime/GPU/zoom & Save dialog gốc, bảng điều khiển offline-capable trong Cài đặt, đồng bộ `ServerPage.tsx`.
+  - `src/renderer/src/utils/animation-policy.ts`, `src/renderer/src/components/VinylTurntable.tsx`, `src/renderer/src/pages/NowPlayingPage.tsx` *(FIX4)*: Sửa kẹt `data-app-hidden="true"` khi mở `BrowserWindow({ show: false })` và bộ lấy mẫu 9 tầng Web Animations API.
+  - `src/renderer/src/components/FocusMinimalLyrics.tsx`, `src/renderer/src/utils/focus-radial-layout.ts`, `src/renderer/src/utils/vinyl-geometry.ts` *(FIX3 Accepted Visual Baseline — Bảo toàn 100% SHA-256)*.
   - `host-service.ts` *(Phase 6.5)*: Vòng đời `STOPPED/STANDBY/ACTIVE`, tích hợp `HostPowerManager` & `HostResourceSampler`, đối soát `resume` fail-closed cho Remote Access, `libraryViewCache` lười theo `stateToken`, `inflightArtwork`, `lyricsCache` kèm `mtimeMs` sidecar, timer quét luồng tự tắt.
   - `device-auth-service.ts` *(Phase 6.5)*: `touchDeviceActivityThrottled` (`30s`) + `flushPendingDeviceActivity` + `deviceAuthCache` (`10s`, xóa tức thì khi đổi quyền/token).
   - `remote-alac-decoder.ts` *(Phase 6.5)*: Bản sao độc lập `Buffer.from(decodedChunks[0])` giải phóng bộ nhớ WASM ngay, trần `6 MB` cửa sổ / `3` chỉ mục, tự dọn sau `20s`/`60s` nghỉ.

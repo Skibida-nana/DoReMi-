@@ -1,15 +1,30 @@
 # DECISIONS.md — Bộ nhớ Quyết định Kỹ thuật (ADR)
 
-- **Last Updated**: 2026-11-30
-- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-- **Verification Scope**: Bảo toàn đầy đủ `ADR-001..050` sau khi hoàn tất nghiệm thu thực địa Phase 6.1–6.5 (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên 2 máy Windows với `release/v1.0.0-rc.9-uat-fix/`).
-- **Source References**: `src/main/services/connect/{remote-gateway-service,tailscale-funnel-provider,tailscale-cli,host-service}.ts`, `src/shared/contracts/connect-pairing.ts`, `src/renderer/src/stores/connect-store-core.ts`, `src/renderer/src/pages/ServerPage.tsx`, `tests/phase65-physical-uat-regressions.test.ts`
-- **Verification Status**: `AUTOMATED VERIFIED (237/237) · BENCHMARK VERIFIED (25/25) · PACKAGED VERIFIED · USER PHYSICAL UAT 16/16 PASSED`
+- **Last Updated** 2026-12-02
+- **FIX4-R3** Bổ sung `ADR-057` để ràng buộc các thay đổi bố cục Focus Vinyl. [Báo cáo FIX4-R3](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md).
+- **Checkpoint nghiệm thu Phase 6.1–6.5** `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`. [Báo cáo Phase 6.5](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md).
 
 ---
 
+## FOCUS_VINYL_DESIGN_INVARIANTS
+
+```text
+ARC_LAYOUT=REQUIRED
+TYPOGRAPHY_HIERARCHY=REQUIRED
+LYRIC_OPACITY_GRADIENT=REQUIRED
+TONEARM_OVERLAP=INTENTIONAL_USER_PREFERENCE
+TONEARM_EXCLUSION_ZONE=FORBIDDEN_UNLESS_USER_CHANGES_REQUIREMENT
+LYRICS_TO_LYRICS_OVERLAP=FORBIDDEN
+MULTILINE_GROUP_HEIGHT=DYNAMIC
+GLOBAL_RIGHTWARD_SHIFT=FORBIDDEN
+STRAIGHT_COLUMN_REDESIGN=FORBIDDEN
+```
+
+## Danh mục quyết định
+
 | ID | Tiêu đề | Quyết định & Lý do | Hệ quả & Phạm vi | Status / Phase |
 |---|---|---|---|---|
+| `ADR-057` | **Bất biến thiết kế Focus Vinyl** | Bắt buộc giữ bố cục vòng cung, thứ bậc chữ và gradient độ mờ. Cho phép cần kim chồng lên Lyrics theo chủ ý của người dùng. Nhóm Lyrics đa dòng có chiều cao động và không được chồng lên nhóm Lyrics khác. | Cấm dời toàn bộ bố cục sang phải hoặc chuyển thành cột thẳng. Chỉ được tạo vùng loại trừ quanh cần kim khi người dùng đổi yêu cầu. [Bất biến FIX4-R3](#focus_vinyl_design_invariants). | `ACTIVE` · FIX4-R3 |
 | `ADR-001..044` | *(Kế thừa từ Phase 02–Phase 6.1.3)* | Music Player First, Offline First, SQLite WAL `v9`, Runtime Resilience, Codec Isolation, Personal Hybrid Server Core, Smart Shuffle, Auto Continue, Remote HTTP Lane Isolation, Range ALAC WASM Decoder, Store-Owned Remote Search Lifecycle. | Giữ nguyên hiệu lực 100%. | `ACTIVE` |
 | `ADR-045` | **Versioned Offline QR Pairing (`doremi-pair` v1), Fail-Closed Secret Persistence, Bounded Rate Limiting & Token Rotation** | QR thuần JS offline (`qrcode` + `jsqr`), `allowFileFallback = false` trong GUI Electron, chặn `3xx`, bounded rate limit, xoay vòng LAN token. | `232 / 232` tests PASS. | `ACTIVE` (Phase 6.2) |
 | `ADR-046` | **Replaceable `RemoteTransportProvider`, Dedicated `127.0.0.1` Remote Gateway, ECDSA P-256 Challenge-Response & Scoped `r1.*` Token Isolation** | Đóng gói Tailscale Funnel sau `RemoteTransportProvider`; `RemoteGatewayService` bind `127.0.0.1`; Zero-VPN Client xác minh CA công cộng + `RemoteEndpointDescriptorV1` + `POST /remote/verify-host`; tách token `r1.*` vs LAN; SQLite `v10`. | `232 / 232` tests PASS, `0` npm audit vulnerabilities. | `ACTIVE` (Phase 6.3) |
@@ -20,4 +35,6 @@
 | `ADR-052` | Phase 6.6.1 phân tầng buffer | A là native control, B là bounded demand cache để kiểm chứng, C chỉ bật sau proof về reuse và admission. Managed cap 24 MiB gồm PCM. | [Kế hoạch Phase 6.6](../docs/phase-6/PHASE_6.6_PLAN.md#8-architecture-impact) | `APPROVED_FOR_PLANNING` |
 | `ADR-053` | Cache demand xác thực và không tải trước | B mặc định cho range direct-original đã xác minh. HEAD mới cho mọi hit, hủy cache khi handover hoặc đổi quyền/revision. Raw 4 MiB, work 2 MiB, PCM 6 MiB. C giữ tắt vì Host chưa cung cấp admission đáng tin cậy. | [Báo cáo Phase 6.6](../docs/phase-6/PHASE_6.6_REPORT.md) | `IMPLEMENTED · PHYSICAL_UAT_PENDING` |
 | `ADR-054` | Cửa sổ PCM đầu cho ALAC 16 bit | 16 packet cho lần đọc PCM đầu ở 16 bit đến 48 kHz. 24 bit giữ 48 packet sau khi phép thử cửa sổ ngắn gây stall. Read-ahead và warmup giữ tắt. | [Báo cáo 6.6.7](../docs/phase-6/PHASE_6.6.7_REPORT.md) | `LAB_VERIFIED · PHYSICAL_UAT_PENDING` |
+| `ADR-055` | Admission bốn slot và tiếp tục Range khi socket reset | Host cấp slot sau xác thực và giữ slot tới khi pipeline/handle dọn xong. Foreground được ưu tiên hơn speculative. Remote direct-original có thể tiếp tục đúng phần Range còn thiếu một lần, cùng ETag/revision. Client speculative giữ tắt. | [FIX2](../docs/phase-6/PHASE_6.6.7_UAT_FIX2_REPORT.md) | `LAB_VERIFIED · PHYSICAL_UAT_PENDING` |
+| `ADR-056` | **Playback Diagnostics v2 (`SettingsPage` offline), In-Flight Artwork Dedup, Lightweight `flacPlanHint`, ALAC Tail-Only `moov` + Live `HEAD` & Conditional Next-Track Warmup** | **(1) Diagnostics v2**: Ghi `IDLE→RECORDING→STOPPED→EXPORT` độc lập với Connect (`1024` sự kiện / `15` phút, `512` mẫu Vinyl `200ms`, `0` timer khi nghỉ), cột mốc `T0`–`T12` + 9 tầng Web Animations API trên `vinyl-rotor`. **(2) Fast Transition**: Gộp artwork trùng đang bay (`<= 1.5 MiB`, streaming thẳng nếu lớn/vượt ngân sách, không giữ cache sau khi xong); Host đính kèm `flacPlanHint` nhẹ (`<= 4` lượt đồng thời khi duyệt catalog, `0` đệm chuẩn hóa); ALAC dùng probe `128 KiB` + tải đuôi `moov` + `HEAD` xác thực lại cache. **(3) Warmup**: Chỉ chuẩn bị metadata + ALAC container/PCM đầu ở `<= 18s` cuối bài (`activity === 'playing'`, `intendsToPlay`, `1` candidate, không tải artwork, hủy ngay khi Pause/Stop/Seek/Revoke); Adaptive Forward Buffer giữ `DISABLED`. | `272/272` tests PASS, `25/25` benchmark PASS, `N = 20` Remote median `172–513 ms`, đóng gói `release/v1.0.0-rc.9-phase66-uat-fix.4/`. | `CANDIDATE_VERIFIED · PHYSICAL_UAT_PENDING` (FIX4) |
 | `ADR-050` | **Provider-Aware Upstream Mount Behavior (`strip-prefix`), Public-DNS Application Readiness Self-Probe, Runtime-Neutral Pairing UTF-8 & Store Mutation Epoch Isolation** | **(1) Routing (`BUG-UAT-006`)**: Tailscale Funnel v1.104.7 (`--set-path=/doremi-connect http://127.0.0.1:<port>`) cắt bỏ tiền tố mount trước khi chuyển tiếp lên loopback (`GET /api/v1/...`). Thay vì ghép thêm `/doremi-connect` vào `localTarget` (làm hỏng `ownedRemoteRoute` cũ) hoặc chấp nhận mù cả 2 dạng đường dẫn, `RemoteTransportProvider` khai báo tường minh `upstreamMountBehavior = 'strip-prefix'`, còn `RemoteGatewayService` kiểm tra ranh giới segment chính xác + kiểm tra raw origin-form trước `new URL()` (chặn `.`/`..`, `//`, `%2e`/`%2f`/`%5c`/`%00`, double-encoding), bảo toàn 100% `RemoteEndpointDescriptorV1` công khai, Client URL và allowlist `403`. **(2) Application Readiness & Ownership (`BUG-UAT-007`)**: Không bao giờ gắn `READY` chỉ từ `funnel status`; thực hiện kiểm tra 2 tầng (loopback `/capabilities` + HTTPS công khai qua DNS công cộng lọc bỏ địa chỉ CGNAT `100.64.0.0/10` / ULA `fc00::/7` của MagicDNS), bắt buộc `parseServeConfigPortsStrict` hợp lệ trước khi sửa/gỡ cổng, giữ nguyên `ownedRemoteRoute` nếu chưa xác nhận xóa sạch và chặn đổi cổng mới khi tuyến cũ chưa dọn xong; hủy tức thì probe đang bay khi `stop`/`dispose`/`before-quit`; giữ `externalUatVerified: false`. **(3) Sandboxed Renderer (`BUG-UAT-003`)**: Dùng `new TextEncoder().encode(v).byteLength` trong `connect-pairing.ts` thay `Buffer.byteLength`, giữ nguyên trần `2048 B` và `sandbox: true` / `nodeIntegration: false`. **(4) Lifecycle & UI Race (`BUG-UAT-001`)**: Tách `refreshSnapshots({ silent: true })` kèm `hostSnapshotEpoch` và khóa đồng bộ `remoteAccessAction`, gắn `key` riêng cho nút Bật/Tắt, biến `enableRemoteAccess` khi đã `READY` thành idempotent bảo toàn luồng đang phát, và ghi rõ `RemoteShutdownReason` + `remoteLastError`. | Khắc phục triệt để `BUG-UAT-006`, `BUG-UAT-007`, `BUG-UAT-003`, `BUG-UAT-001`; `237/237` tests PASS (`tests/phase65-physical-uat-regressions.test.ts`). | `ACTIVE` (Phase 6.5 UAT Fix) |

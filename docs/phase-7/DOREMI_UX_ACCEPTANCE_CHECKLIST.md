@@ -1,0 +1,30 @@
+# Checklist nghiệm thu Phase 7 và Windows Stable
+
+> **02/12/2026 · FIX4-R3** đã `PRODUCT_OWNER_UAT_PASS` ở cấp build. Dùng checklist này cho các thay đổi và ứng viên tiếp theo. Ledger chi tiết chưa có dữ liệu mới. [Checkpoint](../phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)
+
+> **02/12/2026 · Tiêu chí từ D01–D15.** AC02 một nguồn và quyền/revision; AC03 edition/compilation; AC04–05 filtered/sorted Folder và scope snapshot; AC07 personalization theo ngữ cảnh; AC08 explicit Play giữ manual, LIFO, Previous 2,99/3,00/3,01 giây, filter exhaustion, restore paused và timer race; AC10 giữ protected UI; AC11 bảy nhóm, keys/defaults và UI công cụ deferred; AC12 Backup app data, mặc định ngoài file nhạc, integrity/rollback/DPAPI. Các tiêu chí chưa có kết quả mới. [Truy vết](DOREMI_UX_DECISION_TRACEABILITY.md)
+
+Mỗi lần chạy ghi build ID, hash gói, profile fixture, điều kiện mạng/thiết bị, Windows scale, từng kết quả và artifact đã rà soát dữ liệu. `Automated`, `Manual UI` và `Physical UAT` là ba nguồn bằng chứng. Ca chưa chạy ghi `NOT_RUN` hoặc `PENDING_UAT`. Dùng bản ứng viên chỉ định cho điều kiện release. [Phase 6 gate](PHASE-7.1-AUDIT-REPORT.md#cổng-phase-6)
+
+| ID · Phạm vi | Automated | Manual UI | Physical UAT / tiêu chí |
+|---|---|---|---|
+| AC01 · First use, install, upgrade | Startup, IPC sandbox, seeded v9→v10, WAL interruption; verify build & hashes | Empty/import/play, clean profile, giữ app identity và support info | NSIS/portable clean/upgrade trên Windows, không cần account/codec/cloud, profile fixture giữ toàn bộ dữ liệu |
+| AC02 · LIB-01/02/06, nguồn và quyền | Stable IDs, host-switch/revoke/stale, DTO ACL, symlink guard, edition không trộn | Source selector, labels, fail một Host và local vẫn dùng | Local offline, LAN và Hotspot, no network after revoke/cancel ngoài lifecycle hợp lệ |
+| AC03 · LIB-03/04, browse | Tabs/state/anchor, deterministic disc order, compilation/Unicode/edition/multi-artist | Drill-down/Back, selected/scroll per source & view | Keyboard/DPI và restart với source stale, giữ queue |
+| AC04 · LIB-05, tìm và lọc | Exact/prefix/partial, NFC/NFD/`đ`/case/space; pagination, cancel/stale, revision invalidation | Search global và contextual, empty/error/sort, bộ lọc theo ngữ cảnh | Log p50/p95 từ nhập đến paint trên laptop và thời gian mạng remote riêng |
+| AC05 · LIB-07/09, playback context và batch | Fixture filter/sort/page context, queue immutable khi browse, keyboard/selection và denied action | Ctrl/Shift/Ctrl+A/Esc, hidden selection count, picker, reorder bằng keyboard/drag | Nghe không gián đoạn khi đổi view/source, giữ manual items theo hợp đồng |
+| AC06 · LIB-08, file lifecycle | Repeated scan/path identity, conflict, source unavailable, relink giữ UUID, override/cache invalidation | Refresh/Rescan/gỡ nguồn/exclusion, undo nếu hợp lệ | Ngắt/nối lại USB, drive retarget, quyền đổi, hash file nguồn giữ nguyên |
+| AC07 · LIB-10/11, discovery/perf | 100/1k/10k/50k fixture, optional 100k, exact query/cache/queue bounds, discovery opt-in | Cold/warm search, scroll và artwork, view teardown | U-series 8 GB/iGPU với music playing. Đo CPU/GPU/RAM/handles/network theo baseline và ngưỡng đã duyệt |
+| AC08 · Playback | Pause/Stop/start race, Next/Previous `>3s`, seek, repeat modes/Auto Next, queue/Shuffle, restore paused theo D07, timer end | Các nút Player/Now Playing/Mini/Queue, text input/IME, test media keys theo khả năng đã công bố | Local/LAN/Remote nghe liên tục, lỗi mạng/thiết bị phát, Sleep và quay lại không autoplay |
+| AC09 · Connect/Remote | TLS, role/revoke, descriptor/token/storage, handover, socket budget, lifecycle/warmup cancel | Pair UI/mã/QR, consent, quyền và sync, status lỗi có đường xử lý | Máy A/B, Hotspot Client tắt Tailscale, LAN↔Remote, Halt/Resume endpoint, thi hành quyền tức thì |
+| AC10 · Protected UI | Visual/component checks fixture, rAF/Lyrics overlap, reduced motion, animation restoration | 7 thẻ, gallery/coverflow, Dual-Tone, Profile và tonearm layering. Keyboard/resize | Hồi quy ứng viên mới theo kịch bản A–E ở DPI Windows thật, chú ý nhóm đa dòng và focus, thử 100/125/150% nếu thiết bị cho phép |
+| AC11 · Settings và Audio | Prefs/legacy variants, role/default/normalize, EQ/replay/fade/bypass, codec trust và source parity | Settings navigation, labels, Focus/Guide, quick actions đồng bộ, distinction quality vs DSP | Giữ cấu hình qua restart/upgrade và kiểm output ở thiết bị đích |
+| AC12 · Backup/restore | WAL-safe backup, validated/staged restore, corruption, rollback, denied overwrite; DPAPI scope | Người dùng biết phạm vi, file, kết quả, thao tác xong hoặc hủy | Profile fixture offline, upgrade/restore same Windows profile, test cross-machine chỉ theo chính sách duyệt |
+| AC13 · Release artifact | Developer/Release capability audit trên main/preload/renderer, no trace hooks in Release, signing/hash and binary inventory | Developer diagnostics còn, Release giữ help, security, bounded recovery | App Release chạy với quyền thường, hành vi core ngang Developer, review upgrade/rollback và ledger ký |
+
+## Điều kiện đóng
+
+- Với ứng viên mới, nghiệm thu hai máy ghi kết quả đúng build, nhất là Remote transition/rebuffer, Search continuation, Lyrics DPI và Sleep/Resume. Dùng [FIX4-R3 Windows A–E](../phase-6/PHASE_6.6.7_UAT_FIX4_R3_WINDOWS_UAT.md) và bổ sung evidence cho các ca chưa nằm trong checklist A–E.
+- Báo riêng kết quả âm tính về permission/network với thông tin đã lọc. Bản Release cần trải qua cả fresh install và upgrade, recovery và protected visual baseline. [Protected UI](DOREMI_PROTECTED_UI_REGISTRY.md) [Release matrix](DOREMI_RELEASE_READINESS_MATRIX.md)
+
+W03 bổ sung fixture AC05/08 cho order của batch, snapshot scope sau navigation/playlist edit, finite repeat, Clear, stale async, restore và wake/timer. AC02/03/06 chứa revoke/cache và edition/refs. AC07 đo tách từng chặng trên máy đích; AC11 deep link/default ownership; AC12 verify DB/assets và crash recovery. Các fixture này là điều kiện cho lát triển khai tương ứng. [Sequence](DOREMI_PHASE7_IMPLEMENTATION_PLAN.md#w03--các-lát-triển-khai-và-điều-kiện-vào)

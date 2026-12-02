@@ -1,5 +1,7 @@
 # DoReMi Phase 6.6.7 — Playback Performance, Continuity & Experience Stabilization
 
+**Cập nhật 01/12/2026.** Chủ dự án xác nhận trên hai máy rằng các lỗi đã báo vẫn xảy ra ở ứng viên này. Kết quả 248/248 phía dưới thuộc lab của bản cũ. Xem [bản FIX2](./PHASE_6.6.7_UAT_FIX2_REPORT.md) và [hướng dẫn ghi trace trên hai máy](./PHASE_6.6.7_UAT_FIX2_WINDOWS_UAT.md).
+
 ## 1. Tổng kết
 
 UAT của ứng viên Phase 6.6 ghi nhận chờ chuyển bài 3–4 giây, giật và tải lại trên Client, Search dừng sau một bài, đĩa đứng yên và Lyrics lỗi trong Focus Vinyl. Bản 6.6.7 sửa tiếp tục phát từ Search, vòng đời request Connect và thời điểm hiển thị Lyrics. Phép đo lab cho thấy ALAC 16 bit khởi động nhanh hơn trên profile có RTT cao. Rebuffering thường xuyên khi mạng đủ băng thông và lỗi đĩa đứng yên trên máy người dùng vẫn cần tái hiện trên LAN/Funnel thật.

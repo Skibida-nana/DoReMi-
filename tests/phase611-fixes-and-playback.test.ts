@@ -48,6 +48,7 @@ import {
 
 class FakeAudioElement implements AudioElementLike {
   src = '';
+  currentSrc = '';
   crossOrigin: string | null = 'anonymous';
   currentTime = 0;
   duration = 180;
@@ -57,6 +58,7 @@ class FakeAudioElement implements AudioElementLike {
   paused = true;
   ended = false;
   readyState = 0;
+  seeking = false;
   error: { code: number; message?: string } | null = null;
   private listeners = new Map<string, Set<() => void>>();
 
@@ -520,6 +522,60 @@ test('Phase 6.6.7 Search preserves Play Next and manual entries ahead of other r
   assert.equal(engine.getPlaybackState().currentTrackId, manual);
 });
 
+test('FIX2 natural ending continues after a user resumes a stopped Search track', async () => {
+  const audio = new FakeAudioElement();
+  const first = '11111111-1111-4111-8111-000000000031';
+  const next = '11111111-1111-4111-8111-000000000032';
+  const engine = new AudioEngine({
+    createAudioElement: () => audio, createAudioContext: null,
+    autoContinueResolver: () => ({
+      context: { contextId: 'continuation', label: 'Next', kind: 'library', trackIds: [next] },
+    }),
+  });
+  engine.syncTrackCatalog([makeTrack(first), makeTrack(next)]);
+  await engine.playFromContext({ contextId: 'search', label: 'Search', kind: 'search', trackIds: [first] });
+  engine.stop();
+  await engine.resume();
+  assert.equal(engine.getPlaybackState().status, 'playing');
+  audio.emit('ended');
+  await Promise.resolve();
+  assert.equal(engine.getPlaybackState().currentTrackId, next);
+});
+
+test('Captured Library scope stops exhaustion and manual Next/Previous preserve Pause', async () => {
+  const audio = new FakeAudioElement();
+  const first = '11111111-1111-4111-8111-000000000041';
+  const second = '11111111-1111-4111-8111-000000000042';
+  const outside = '11111111-1111-4111-8111-000000000043';
+  let continuationRequests = 0;
+  const engine = new AudioEngine({
+    createAudioElement: () => audio, createAudioContext: null,
+    autoContinueResolver: () => {
+      continuationRequests += 1;
+      return { context: { contextId: 'outside', label: 'Outside', kind: 'library', trackIds: [outside] } };
+    },
+  });
+  engine.syncTrackCatalog([makeTrack(first), makeTrack(second), makeTrack(outside)]);
+  await engine.playFromContext({
+    contextId: 'filtered', label: 'Folder filter', kind: 'folder', trackIds: [first, second],
+    libraryScope: { source: 'local', closed: true },
+  });
+  engine.pause();
+  await engine.next();
+  assert.equal(engine.getPlaybackState().currentTrackId, second);
+  assert.equal(engine.getPlaybackState().status, 'paused');
+  assert.equal(engine.getPlaybackState().intendsToPlay, false);
+  await engine.previous();
+  assert.equal(engine.getPlaybackState().currentTrackId, first);
+  assert.equal(engine.getPlaybackState().status, 'paused');
+  await engine.resume();
+  await engine.next();
+  audio.emit('ended');
+  await Promise.resolve();
+  assert.equal(continuationRequests, 0);
+  assert.equal(engine.getPlaybackState().status, 'ended');
+});
+
 test('Phase 6.6.7 remote continuation loses to Pause, queue edits and a newer selection', async () => {
   const audio = new FakeAudioElement();
   const engine = new AudioEngine({ createAudioElement: () => audio, createAudioContext: null });
@@ -587,20 +643,48 @@ test('Phase 6.6.7 remote playback status ignores late media events and recovers 
     resolveMediaUrl: () => 'lossless-media://fixture/remote',
   });
   await engine.play(id);
+  assert.equal(engine.getPlaybackState().activity, 'starting');
   audio.readyState = 4;
+  audio.emit('playing');
+  assert.equal(engine.getCorePlaybackState().activity, 'playing');
   audio.emit('waiting');
   audio.emit('pause');
   assert.equal(engine.getPlaybackState().status, 'playing');
   audio.readyState = 2;
   audio.emit('waiting');
   assert.equal(engine.getPlaybackState().status, 'loading');
+  assert.equal(engine.getCorePlaybackState().activity, 'buffering');
+  assert.equal(engine.getPlaybackState().intendsToPlay, true);
   audio.readyState = 4;
   audio.currentTime = 1;
   audio.emit('timeupdate');
   assert.equal(engine.getPlaybackState().status, 'playing');
+  audio.seeking = true;
+  engine.seek(60);
+  assert.equal(engine.getCorePlaybackState().activity, 'seeking');
+  audio.emit('playing');
+  assert.equal(engine.getCorePlaybackState().activity, 'seeking');
+  audio.seeking = false;
+  audio.emit('seeked');
+  audio.currentTime = 61;
+  audio.emit('timeupdate');
+  assert.equal(engine.getCorePlaybackState().activity, 'playing');
+  audio.currentSrc = 'lossless-media://fixture/previous';
+  audio.currentTime = 90;
+  audio.emit('timeupdate');
+  assert.equal(engine.getPlaybackState().currentTimeSeconds, 61);
+  audio.currentSrc = audio.src;
+  engine.pauseSilently(true);
+  assert.equal(engine.getCorePlaybackState().activity, 'recovering');
+  assert.equal(engine.getCorePlaybackState().intendsToPlay, true);
   engine.pause();
+  audio.paused = false;
   audio.emit('playing');
   assert.equal(engine.getPlaybackState().status, 'paused');
+  assert.equal(engine.getPlaybackState().intendsToPlay, false);
+  assert.equal(engine.getCorePlaybackState().activity, 'paused');
+  engine.stop();
+  assert.equal(engine.getCorePlaybackState().activity, 'stopped');
 });
 
 test('Phase 6.1.1 IMP-05 & IMP-06: Instant Sidebar auto-hide contract & Library Play Random action', async () => {

@@ -32,6 +32,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: path.resolve(configDirname, 'src/preload/index.ts'),
+          'mini-player': path.resolve(configDirname, 'src/preload/mini-player.ts'),
         },
         output: {
           format: 'cjs',
@@ -47,11 +48,19 @@ export default defineConfig({
   },
   renderer: {
     root: path.resolve(configDirname, 'src/renderer'),
+    define: {
+      __DOREMI_TRACE_BUILD__: JSON.stringify({
+        buildId: process.env.DOREMI_BUILD_ID ?? null,
+        sourceRevision: process.env.DOREMI_SOURCE_REVISION ?? null,
+        runtimeMode: process.env.DOREMI_BUILD_ID ? 'windows-candidate' : 'unidentified',
+      }),
+    },
     build: {
       outDir: path.resolve(configDirname, 'out/renderer'),
       rollupOptions: {
         input: {
           index: path.resolve(configDirname, 'src/renderer/index.html'),
+          'mini-player': path.resolve(configDirname, 'src/renderer/mini-player.html'),
         },
       },
     },

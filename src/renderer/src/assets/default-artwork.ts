@@ -1,6 +1,7 @@
 /**
- * Offline square (1:1) default artwork for DoReMi when a track has no custom,
- * embedded, or folder artwork. Pure local SVG data URI — zero network calls.
+ * Offline square (1:1) default artwork when a track has no custom,
+ * embedded, or folder artwork. Restored classic dark-violet vinyl disc identity.
+ * Pure local SVG data URI — zero network calls.
  */
 const DEFAULT_ARTWORK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
@@ -28,7 +29,7 @@ const DEFAULT_ARTWORK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
   <circle cx="256" cy="256" r="68" fill="url(#label)"/>
   <circle cx="256" cy="256" r="62" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.2"/>
   <circle cx="256" cy="256" r="14" fill="#0D0E14" stroke="rgba(255,255,255,0.38)" stroke-width="2"/>
-  <text x="256" y="470" text-anchor="middle" fill="rgba(245,246,248,0.45)" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="600" letter-spacing="6">DoReMi</text>
+  <text x="256" y="470" text-anchor="middle" fill="rgba(245,246,248,0.45)" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="600" letter-spacing="6">NỐT</text>
 </svg>`;
 
 export const DEFAULT_DOREMI_ARTWORK_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(

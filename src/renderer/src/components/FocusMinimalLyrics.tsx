@@ -13,7 +13,10 @@ import { RotateCcw } from 'lucide-react';
 import type { TimedLyricGroup } from '../../../shared/utils/lyrics-parser';
 import {
   computeAdaptiveMultilineLyricLayout,
-  computeRadialCurvedLyricSlotPosition,
+  computeVinylRadialChordX,
+  quantizeLyricSlotWidthPx,
+  type AdaptiveMultilineLyricLayoutResult,
+  type AdaptiveMultilineLyricSlotPosition,
   type FocusRadialLayout,
 } from '../utils/focus-radial-layout';
 import { resolveBrowseModeAcrossTrackOrResume } from '../utils/presentation-lifecycle';
@@ -112,14 +115,14 @@ function resolveRoleForDelta(delta: number): FocusLyricSlotRole {
 }
 
 /**
- * Generalized odd-size radial lyric window builder (`5 | 7 | 9` groups centered at `centerIndex`),
+ * Generalized odd-size radial lyric window builder (`1 | 3 | 5 | 7 | 9` groups centered at `centerIndex`),
  * plus transient exiting items just beyond outer bounds for continuous X+Y directional slide.
  * Never fabricates placeholder lines at song start/end (`§47`).
  */
 export function buildFocusWindowSlotItems(input: {
   lyricGroups: readonly TimedLyricGroup[];
   centerIndex: number;
-  visibleSlotCount: 3 | 5 | 7 | 9;
+  visibleSlotCount: 1 | 3 | 5 | 7 | 9;
   trackKey?: string;
   prevCenterIndex?: number | null;
   direction?: FocusLyricTransitionDirection;
@@ -135,7 +138,7 @@ export function buildFocusWindowSlotItems(input: {
   if (lyricGroups.length === 0) {
     return [];
   }
-  const half = Math.floor(visibleSlotCount / 2); // 2, 3, or 4
+  const half = Math.floor(visibleSlotCount / 2); // 0, 1, 2, 3, or 4
   const safeCenter = clampLyricGroupIndex(centerIndex, lyricGroups.length);
   const items: FocusLyricSlotItem[] = [];
   const seen = new Set<number>();
@@ -302,14 +305,158 @@ function getSlotTestId(role: FocusLyricSlotRole): string | undefined {
   }
 }
 
+const BROWSE_DOT_INSET_PX = 16; // 6px dot + 10px flex gap
+const MAX_MEASUREMENT_PASSES = 6;
+const LYRIC_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+export function buildFocusLyricHeightCacheKey(
+  trackKey: string,
+  groupIndex: number,
+  fontSizePx: number,
+  widthPx: number,
+  hasBrowseDot: boolean,
+  lines: readonly string[],
+): string {
+  return JSON.stringify([trackKey, groupIndex, fontSizePx, quantizeLyricSlotWidthPx(widthPx), hasBrowseDot, lines]);
+}
+
+export function updateFocusLyricHeightCache(
+  cache: Map<string, number>,
+  stabilization: { count: number },
+  changed: readonly { cacheKey: string; height: number }[],
+  observedSizeChange: boolean,
+): boolean {
+  // The observer's initial delivery repeats the synchronous sample. A later
+  // size change (for example a font change) can reopen an exhausted budget.
+  if (observedSizeChange && stabilization.count >= MAX_MEASUREMENT_PASSES) {
+    stabilization.count = 0;
+  }
+  if (changed.length === 0 || stabilization.count >= MAX_MEASUREMENT_PASSES) return false;
+
+  for (const { cacheKey, height } of changed) {
+    if (cache.size >= 256 && !cache.has(cacheKey)) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(cacheKey, height);
+  }
+  stabilization.count += 1;
+  return true;
+}
+
+interface LyricPose {
+  dxPx: number;
+  yPx: number;
+  opacity: number;
+}
+
+function lyricTranslation(dxPx: number, yPx: number): Keyframe {
+  return { transform: `translate3d(${dxPx}px, ${yPx}px, 0)` };
+}
+
+export function computeFocusLyricExitClearanceDx(
+  { topPx, guideCenterX, guideCenterY, baseLeftPx }: FocusRadialLayout['groupCLyrics'],
+  focusArcRadiusPx: number,
+  minRimMargin: number,
+  yPx: number,
+  heightPx: number,
+): number {
+  const rowTop = topPx + yPx;
+  const closestY = Math.max(rowTop, Math.min(rowTop + heightPx, guideCenterY));
+  const rimX = computeVinylRadialChordX(closestY, guideCenterX, guideCenterY, focusArcRadiusPx);
+  return Math.ceil(rimX + minRimMargin - baseLeftPx);
+}
+
+export function computeFocusLyricExitKeyframes(
+  start: LyricPose,
+  target: LyricPose,
+  heightPx: number,
+  getClearanceDx: (yPx: number, heightPx: number) => number,
+): Keyframe[] {
+  // The chord changes by less than 2px per vertical pixel. Samples at
+  // most 12px apart retain rim clearance between keyframes as well.
+  const steps = Math.max(1, Math.ceil(Math.abs(target.yPx - start.yPx) / 12));
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const offset = index / steps;
+    const yPx = start.yPx + (target.yPx - start.yPx) * offset;
+    const dxPx = start.dxPx + (target.dxPx - start.dxPx) * offset;
+    return { offset, ...lyricTranslation(Math.max(dxPx, getClearanceDx(yPx, heightPx)), yPx) };
+  });
+}
+
+export function computeFocusLyricTransitionStarts(
+  rows: readonly {
+    groupIndex: number;
+    target: LyricPose;
+    heightPx: number;
+    previous?: LyricPose;
+  }[],
+  direction: FocusLyricTransitionDirection,
+): Map<number, LyricPose> {
+  const starts = new Map<number, LyricPose>();
+  if (direction === 'idle') return starts;
+
+  const enterOffset = direction === 'forward' ? 24 : direction === 'backward' ? -24 : 0;
+  let nextTop = -Infinity;
+  for (const { groupIndex, target, heightPx, previous } of rows) {
+    const yPx = Math.max(nextTop, previous?.yPx ?? target.yPx + enterOffset);
+    starts.set(groupIndex, { yPx, dxPx: previous?.dxPx ?? target.dxPx, opacity: previous?.opacity ?? 0 });
+    nextTop = yPx + heightPx + 4;
+  }
+  return starts;
+}
+
+interface PositionedLyricSlot {
+  slot: FocusLyricSlotItem;
+  position: AdaptiveMultilineLyricSlotPosition;
+  hasBrowseDot: boolean;
+  isExiting: boolean;
+}
+
+interface VisibleLyricSnapshot {
+  trackKey: string;
+  centerIndex: number;
+  layout: AdaptiveMultilineLyricLayoutResult;
+  slots: Map<number, PositionedLyricSlot>;
+}
+
+export function cancelSlotAnimations(animations: Map<HTMLButtonElement, Set<Animation>>): void {
+  for (const group of animations.values()) {
+    for (const animation of group) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+  }
+  animations.clear();
+}
+
+export function trackSlotAnimations(
+  animations: Map<HTMLButtonElement, Set<Animation>>,
+  element: HTMLButtonElement,
+  effects: Animation[],
+  onFinish: (animation: Animation, allFinished: boolean) => void,
+): void {
+  const handles = new Set(effects);
+  animations.set(element, handles);
+  for (const animation of handles) {
+    animation.onfinish = () => {
+      animation.onfinish = null;
+      if (animations.get(element) !== handles) return;
+      handles.delete(animation);
+      if (handles.size === 0) animations.delete(element);
+      onFinish(animation, animations.size === 0);
+    };
+  }
+}
+
 /**
- * Interactive 5/7/9-Line Radial Lyrics for Focus Vinyl (`Phase 4.2E–F` -> `Phase 4.3F–G`):
- * - Responsive odd slot count: `7` default desktop, `9` spacious desktop, `5` compact fallback.
- * - Center active lyric (`26–32px`) anchored prominently close below playback controls; outer lines
+ * Interactive 5/7/9-Line Radial Lyrics for Focus Vinyl (`Phase 4.2E–F` -> `Phase 4.3F–G` -> `FIX3`):
+ * - Responsive odd slot count: `7` default desktop, `9` spacious desktop, `5` compact fallback (`3/1` extreme multiline).
+ * - Center active lyric (`27–32px`, weight `650`) anchored prominently close below playback controls; outer lines
  *   step down gracefully (`20–24 / 18–20 / 16–18 / 14–16px`, decreasing opacity) with hover clarity.
- * - Per-slot curved horizontal offset (`dxPx`, `yPx`) along actual Focus vinyl arc contour.
- * - Preserves Browse Mode across window blur, minimize/restore, & 10s+ pauses (ZERO auto-timeout),
- *   syncing immediately without animation backlog upon returning from background.
+ * - Per-slot curved horizontal offset (`dxPx`, `yPx`) along actual Focus vinyl arc contour via GPU `translate3d`.
+ * - Bounded DOM measurement (`ResizeObserver` + `useLayoutEffect` + font/DPI invalidation) aligned to exact
+ *   quantized slot widths so 1–4+ wrapped lines never overlap or clip while preserving 100% of the arc curve.
  */
 export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
   lyricGroups,
@@ -355,8 +502,6 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     : safeActiveIndex;
 
   // Reset Browse Mode STRICTLY when active track changes or Focus becomes inactive / lyrics empty.
-  // Preserves Browse Mode + viewedIndex cleanly across blur, visibilitychange, background recovery,
-  // metadata re-renders, and indefinite pause durations (10s+ UAT preserved).
   useEffect(() => {
     const resolved = resolveBrowseModeAcrossTrackOrResume({
       currentState: {
@@ -395,91 +540,69 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
 
   const animateAllowed =
     transitionMs > 0 && !isWindowHidden && !suppressResumeTransitions && isFocusActive;
-  const prevCenterRef = useRef<number | null>(viewedIndex);
-  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const enterRafRef = useRef<number | null>(null);
-  const mountedSlotKeysRef = useRef<Set<string>>(new Set());
   const slotButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
+  const stabilizeStateRef = useRef({ sig: '', count: 0 });
+  const prevVisiblePositionsRef = useRef<VisibleLyricSnapshot | null>(null);
+  const slotAnimationsRef = useRef(new Map<HTMLButtonElement, Set<Animation>>());
   const [measureRevision, setMeasureRevision] = useState(0);
-  const [releasedEnterKeys, setReleasedEnterKeys] = useState<Set<string>>(() => new Set());
   const [animState, setAnimState] = useState<{
-    prevCenter: number | null;
+    from: VisibleLyricSnapshot;
+    toCenter: number;
     direction: FocusLyricTransitionDirection;
     effectiveMs: number;
-  }>({
-    prevCenter: null,
-    direction: 'idle',
-    effectiveMs: 0,
-  });
+  } | null>(null);
 
-  // Reset per-track measurement cache cleanly on track switch without retaining unbounded keys
+  // Invalidate cached DOM measurements on font load completion & Electron zoom / Windows DPI change
   useEffect(() => {
-    measuredHeightsRef.current.clear();
-    mountedSlotKeysRef.current.clear();
-  }, [trackKey]);
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    let mq: MediaQueryList | null = null;
 
-  // Immediately cancel any in-flight lyric transition or rAF & snap cleanly when hidden / resuming
-  useEffect(() => {
-    if (isWindowHidden || suppressResumeTransitions) {
-      if (transitionTimerRef.current) {
-        clearTimeout(transitionTimerRef.current);
-        transitionTimerRef.current = null;
+    const invalidateMetrics = () => {
+      if (cancelled) return;
+      measuredHeightsRef.current.clear();
+      stabilizeStateRef.current = { sig: '', count: 0 };
+      setMeasureRevision((r) => r + 1);
+    };
+
+    const bindDpiWatcher = () => {
+      if (typeof window.matchMedia !== 'function') return;
+      if (mq) {
+        mq.removeEventListener('change', onDpiChange);
       }
-      if (enterRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(enterRafRef.current);
-        enterRafRef.current = null;
-      }
-      prevCenterRef.current = viewedIndex;
-      setAnimState({ prevCenter: null, direction: 'idle', effectiveMs: 0 });
+      const dpr = Number.isFinite(window.devicePixelRatio) ? window.devicePixelRatio : 1;
+      mq = window.matchMedia(`(resolution: ${dpr}dppx)`);
+      mq.addEventListener('change', onDpiChange);
+    };
+
+    const onDpiChange = () => {
+      bindDpiWatcher();
+      invalidateMetrics();
+    };
+
+    bindDpiWatcher();
+
+    const fontSet = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fontSet) {
+      void fontSet.ready.then(() => {
+        if (!cancelled) invalidateMetrics();
+      });
+      fontSet.addEventListener?.('loadingdone', invalidateMetrics);
     }
-  }, [isWindowHidden, suppressResumeTransitions, viewedIndex]);
-
-  useEffect(() => {
-    const prev = prevCenterRef.current;
-    prevCenterRef.current = viewedIndex;
-    if (transitionTimerRef.current) {
-      clearTimeout(transitionTimerRef.current);
-      transitionTimerRef.current = null;
-    }
-
-    const dir = resolveFocusLyricTransitionDirection(prev, viewedIndex, animateAllowed);
-    if (dir === 'idle' || !animateAllowed) {
-      setAnimState({ prevCenter: null, direction: 'idle', effectiveMs: 0 });
-      return;
-    }
-
-    let targetMs = isBrowseMode
-      ? Math.min(250, Math.max(180, Math.round(transitionMs * 0.62)))
-      : Math.max(320, Math.min(420, transitionMs));
-    if (!isBrowseMode && prev !== null && lyricGroups[viewedIndex] && lyricGroups[prev]) {
-      const timeGapMs = Math.abs(lyricGroups[viewedIndex].timeSec - lyricGroups[prev].timeSec) * 1000;
-      if (timeGapMs > 120 && timeGapMs < targetMs) {
-        targetMs = Math.max(160, Math.round(timeGapMs * 0.85));
-      }
-    }
-
-    setAnimState({
-      prevCenter: prev,
-      direction: dir,
-      effectiveMs: targetMs,
-    });
-
-    transitionTimerRef.current = setTimeout(() => {
-      transitionTimerRef.current = null;
-      setAnimState({ prevCenter: null, direction: 'idle', effectiveMs: targetMs });
-    }, targetMs + 40);
 
     return () => {
-      if (transitionTimerRef.current) {
-        clearTimeout(transitionTimerRef.current);
-        transitionTimerRef.current = null;
-      }
+      cancelled = true;
+      mq?.removeEventListener('change', onDpiChange);
+      fontSet?.removeEventListener?.('loadingdone', invalidateMetrics);
     };
-  }, [viewedIndex, animateAllowed, transitionMs, isBrowseMode, lyricGroups]);
+  }, []);
 
-  useEffect(() => {
-    prevCenterRef.current = viewedIndex;
+  // The layout effect below retargets live animations after sampling their poses.
+  // Only the track lifetime owns cleanup of animations across layout revisions.
+  useLayoutEffect(() => {
+    const animations = slotAnimationsRef.current;
+    return () => cancelSlotAnimations(animations);
   }, [trackKey]);
 
   const stepBrowseBy = useCallback(
@@ -558,19 +681,31 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     wheelAccumulatorRef.current = 0;
   }, [safeActiveIndex, onBrowseStateChange]);
 
-  const { groupCLyrics, vinylRightEdgePx, minGapPx } = focusRadial;
+  const { groupCLyrics, minGapPx } = focusRadial;
   const focusArcRadiusPx = Math.max(120, groupCLyrics.guideRadius - minGapPx);
+  const minRimMargin = Math.max(24, minGapPx - 14);
+  const getExitClearanceDx = useCallback(
+    (yPx: number, heightPx: number) =>
+      computeFocusLyricExitClearanceDx(groupCLyrics, focusArcRadiusPx, minRimMargin, yPx, heightPx),
+    [focusArcRadiusPx, groupCLyrics, minRimMargin],
+  );
   const availableVerticalPx = Math.max(
     140,
     (groupCLyrics.maxWindowHeightPx || groupCLyrics.windowHeightPx) - (isBrowseMode ? 44 : 0),
   );
 
+  const browseDotIndex = isBrowseMode ? playingGroupIndex : -1;
+  const getHeightCacheKey = useCallback(
+    (groupIndex: number, fontSizePx: number, widthPx: number) =>
+      buildFocusLyricHeightCacheKey(
+        trackKey, groupIndex, fontSizePx, widthPx, groupIndex === browseDotIndex, lyricGroups[groupIndex].lines,
+      ),
+    [trackKey, lyricGroups, browseDotIndex],
+  );
   const getCachedMeasuredHeight = useCallback(
-    (groupIndex: number, fontSizePx: number, widthPx: number): number | undefined => {
-      const bucketW = Math.round(widthPx / 16) * 16;
-      return measuredHeightsRef.current.get(`${groupIndex}:${Math.round(fontSizePx)}:${bucketW}`);
-    },
-    [],
+    (groupIndex: number, fontSizePx: number, widthPx: number) =>
+      measuredHeightsRef.current.get(getHeightCacheKey(groupIndex, fontSizePx, widthPx)),
+    [getHeightCacheKey],
   );
 
   const multilineLayout = useMemo(
@@ -593,6 +728,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
         outerFontPx: groupCLyrics.outerFontPx,
         adj3FontPx: groupCLyrics.adj3FontPx ?? Math.max(15, groupCLyrics.outerFontPx - 2),
         farFontPx: groupCLyrics.farFontPx ?? Math.max(13, groupCLyrics.outerFontPx - 4),
+        getTextInsetPx: (groupIndex) => groupIndex === browseDotIndex ? BROWSE_DOT_INSET_PX : 0,
         getMeasuredHeight: getCachedMeasuredHeight,
       }),
     [
@@ -602,126 +738,225 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
       availableVerticalPx,
       focusArcRadiusPx,
       minGapPx,
+      browseDotIndex,
       getCachedMeasuredHeight,
       measureRevision,
     ],
   );
 
   const effectiveSlotCount = multilineLayout.visibleSlotCount;
-
-  const slots = useMemo(
-    () =>
-      buildFocusWindowSlotItems({
-        lyricGroups,
-        centerIndex: viewedIndex,
-        visibleSlotCount: effectiveSlotCount,
-        trackKey,
-        prevCenterIndex: animState.prevCenter,
-        direction: animState.direction,
-      }),
-    [
-      lyricGroups,
-      viewedIndex,
-      effectiveSlotCount,
-      trackKey,
-      animState.prevCenter,
-      animState.direction,
-    ],
+  const previous = prevVisiblePositionsRef.current?.trackKey === trackKey
+    ? prevVisiblePositionsRef.current
+    : null;
+  const newDirection = resolveFocusLyricTransitionDirection(
+    previous?.centerIndex ?? null, viewedIndex, animateAllowed,
   );
+  const continuing = animateAllowed && animState?.from.trackKey === trackKey && animState.toCenter === viewedIndex
+    ? animState
+    : null;
+  const direction = newDirection !== 'idle' ? newDirection : continuing?.direction ?? 'idle';
+  const exitFrom = direction === 'forward' || direction === 'backward'
+    ? newDirection !== 'idle' ? previous : continuing?.from
+    : null;
 
-  // Measure real wrapped button heights BEFORE browser paint (zero overlap + zero visual jump)
-  // and release GPU entrance offsets cleanly on next animation frame.
+  const positionedSlots = useMemo(() => {
+    const slots = buildFocusWindowSlotItems({
+      lyricGroups,
+      centerIndex: viewedIndex,
+      visibleSlotCount: effectiveSlotCount,
+      trackKey,
+    }).map((slot): PositionedLyricSlot => ({
+      slot,
+      position: multilineLayout.positionsByDelta.get(slot.slotDelta)!,
+      hasBrowseDot: slot.groupIndex === browseDotIndex,
+      isExiting: false,
+    }));
+    if (!exitFrom || slots.length === 0) return slots;
+
+    // Keep outgoing rows at their measured typography and width during the fade.
+    // Stack them outside the new window, including when several rows leave at once.
+    const first = slots[0];
+    const last = slots[slots.length - 1];
+    const center = multilineLayout.positionsByDelta.get(0)!;
+    const guideChord = (yPx: number) => computeVinylRadialChordX(
+      groupCLyrics.topPx + yPx, groupCLyrics.guideCenterX, groupCLyrics.guideCenterY, groupCLyrics.guideRadius,
+    );
+    const centerChordX = guideChord(center.yPx + center.heightPx * 0.5);
+    let top = first.position.yPx;
+    let bottom = last.position.yPx + last.position.heightPx;
+    const exiting: PositionedLyricSlot[] = [];
+    const addExit = (item: PositionedLyricSlot, above: boolean) => {
+      const slotDelta = item.slot.groupIndex - viewedIndex;
+      const { heightPx } = item.position;
+      const yPx = above ? top - heightPx - 10 : bottom + 10;
+      if (above) top = yPx;
+      else bottom = yPx + heightPx;
+      const rawDx = guideChord(yPx + heightPx * 0.45) - centerChordX;
+      const dxPx = Math.max(getExitClearanceDx(yPx, heightPx), Math.round(Math.max(-44, Math.min(34, rawDx))));
+      exiting.push({
+        ...item,
+        isExiting: true,
+        slot: { ...item.slot, slotDelta, role: above ? 'exiting-top' : 'exiting-bottom' },
+        position: { ...item.position, dxPx, yPx, opacity: 0 },
+      });
+    };
+
+    const outgoing = Array.from(exitFrom.slots.values());
+    for (let i = outgoing.length - 1; i >= 0; i -= 1) {
+      if (outgoing[i].slot.groupIndex < first.slot.groupIndex) addExit(outgoing[i], true);
+    }
+    for (const item of outgoing) {
+      if (item.slot.groupIndex > last.slot.groupIndex) addExit(item, false);
+    }
+    return [...slots, ...exiting].sort((a, b) => a.slot.groupIndex - b.slot.groupIndex);
+  }, [
+    lyricGroups, viewedIndex, effectiveSlotCount, trackKey, multilineLayout, browseDotIndex,
+    exitFrom, groupCLyrics, getExitClearanceDx,
+  ]);
+
+  const layoutSig = useMemo(() => JSON.stringify([
+    trackKey, viewedIndex, browseDotIndex, availableVerticalPx, groupCLyrics, minGapPx,
+    lyricGroups.slice(Math.max(0, viewedIndex - 4), viewedIndex + 5).map((group) => group.lines),
+  ]), [trackKey, viewedIndex, browseDotIndex, availableVerticalPx, groupCLyrics, minGapPx, lyricGroups]);
+
   useLayoutEffect(() => {
+    const animations = slotAnimationsRef.current;
+
+    if (!animateAllowed || lyricGroups.length === 0) {
+      cancelSlotAnimations(animations);
+      if (animState) setAnimState(null);
+    }
     if (!isFocusActive || lyricGroups.length === 0) {
+      prevVisiblePositionsRef.current = null;
       return;
     }
-    let dirty = false;
-    const activeKeysNow = new Set<string>();
-    const newlyMountedKeys: string[] = [];
 
-    for (const slot of slots) {
-      activeKeysNow.add(slot.key);
-      if (!mountedSlotKeysRef.current.has(slot.key)) {
-        newlyMountedKeys.push(slot.key);
-      }
-      if (slot.role === 'exiting-top' || slot.role === 'exiting-bottom') {
-        continue;
-      }
-      const el = slotButtonRefs.current.get(slot.key);
-      if (!el) continue;
-      const pos = multilineLayout.positionsByDelta.get(slot.slotDelta);
-      if (!pos) continue;
-      const rectH = Math.ceil(el.getBoundingClientRect().height);
-      if (rectH <= 8) continue;
-      const bucketW = Math.round(pos.widthPx / 16) * 16;
-      const cacheKey = `${slot.groupIndex}:${Math.round(pos.fontSizePx)}:${bucketW}`;
-      const existing = measuredHeightsRef.current.get(cacheKey);
-      if (existing === undefined || Math.abs(existing - rectH) >= 2) {
-        measuredHeightsRef.current.set(cacheKey, rectH);
-        dirty = true;
-      }
+    if (stabilizeStateRef.current.sig !== layoutSig) {
+      stabilizeStateRef.current = { sig: layoutSig, count: 0 };
     }
 
-    for (const oldKey of Array.from(mountedSlotKeysRef.current)) {
-      if (!activeKeysNow.has(oldKey)) {
-        mountedSlotKeysRef.current.delete(oldKey);
-      }
-    }
-    for (const k of activeKeysNow) {
-      mountedSlotKeysRef.current.add(k);
-    }
+    const targets = positionedSlots.flatMap((item) => {
+      const element = slotButtonRefs.current.get(item.slot.key);
+      return element ? [{ ...item, element }] : [];
+    });
+    const observedTargets = targets.filter((item) => !item.isExiting).map(({ element, slot, position }) => ({
+      element,
+      content: element.lastElementChild!,
+      cacheKey: getHeightCacheKey(slot.groupIndex, position.fontSizePx, position.widthPx),
+      lastHeight: 0,
+    }));
 
-    if (dirty) {
-      setMeasureRevision((r) => r + 1);
-    }
-
-    if (newlyMountedKeys.length > 0 && animateAllowed && animState.direction !== 'idle') {
-      if (enterRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(enterRafRef.current);
+    const measureElements = (fromResizeObserver: boolean) => {
+      let sizeChanged = false;
+      const changed = [];
+      for (const target of observedTargets) {
+        const { element, content, cacheKey, lastHeight } = target;
+        // The text keeps its intrinsic height inside an oversized clipped slot.
+        const height = Math.ceil(Math.max(element.getBoundingClientRect().height, content.getBoundingClientRect().height));
+        if (height !== lastHeight) sizeChanged = true;
+        target.lastHeight = height;
+        if (height > 8 && measuredHeightsRef.current.get(cacheKey) !== height) {
+          changed.push({ cacheKey, height });
+        }
       }
-      if (typeof requestAnimationFrame === 'function') {
-        enterRafRef.current = requestAnimationFrame(() => {
-          enterRafRef.current = null;
-          setReleasedEnterKeys((prev) => {
-            const next = new Set(prev);
-            for (const k of newlyMountedKeys) {
-              next.add(k);
-            }
-            // Keep set tiny
-            if (next.size > 48) {
-              return new Set(newlyMountedKeys);
-            }
-            return next;
+      const needsRevision = updateFocusLyricHeightCache(
+        measuredHeightsRef.current, stabilizeStateRef.current, changed, fromResizeObserver && sizeChanged,
+      );
+      if (needsRevision) setMeasureRevision((r) => r + 1);
+      return needsRevision;
+    };
+
+    const needsLayout = measureElements(false);
+    const observer = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => measureElements(true))
+      : null;
+    for (const { content } of observedTargets) observer?.observe(content);
+
+    const committed = prevVisiblePositionsRef.current;
+    if (!needsLayout && (committed?.layout !== multilineLayout || committed.trackKey !== trackKey)) {
+      let transition = continuing;
+      if (newDirection !== 'idle' && previous) {
+        let duration = isBrowseMode
+          ? Math.min(250, Math.max(180, Math.round(transitionMs * 0.62)))
+          : Math.max(320, Math.min(420, transitionMs));
+        const previousGroup = lyricGroups[previous.centerIndex];
+        if (!isBrowseMode && previousGroup) {
+          const timeGapMs = Math.abs(lyricGroups[viewedIndex].timeSec - previousGroup.timeSec) * 1000;
+          if (timeGapMs > 120 && timeGapMs < duration) {
+            duration = Math.max(160, Math.round(timeGapMs * 0.85));
+          }
+        }
+        transition = { from: previous, toCenter: viewedIndex, direction: newDirection, effectiveMs: duration };
+      }
+
+      if (animateAllowed && transition && targets.length > 0) {
+        // Capture interrupted motion before cancelling it. All rows then start
+        // from an ordered stack sized for their new wrapping and use one easing.
+        const growthStartYByGroup = computeFocusLyricTransitionStarts(targets.map(({ slot, position, element }) => {
+          const old = previous?.slots.get(slot.groupIndex)?.position;
+          const inFlight = [...(animations.get(element) ?? [])].some(
+            (animation) => animation.playState === 'running' || animation.playState === 'paused',
+          );
+          const style = inFlight ? getComputedStyle(element) : null;
+          const transform = style ? new DOMMatrixReadOnly(style.transform) : undefined;
+          return {
+            groupIndex: slot.groupIndex,
+            target: position,
+            heightPx: Math.max(position.heightPx, element.offsetHeight),
+            previous: style && transform
+              ? { dxPx: transform.m41, yPx: transform.m42, opacity: Number(style.opacity) }
+              : old,
+          };
+        }), direction);
+
+        cancelSlotAnimations(animations);
+        const duration = transition.effectiveMs;
+        const startTime = document.timeline.currentTime;
+        for (const { slot, position, element, isExiting } of targets) {
+          const start = growthStartYByGroup.get(slot.groupIndex)!;
+          const keyframes = isExiting
+            ? computeFocusLyricExitKeyframes(
+              start, position, Math.max(position.heightPx, element.getBoundingClientRect().height), getExitClearanceDx,
+            )
+            : [lyricTranslation(start.dxPx, start.yPx), lyricTranslation(position.dxPx, position.yPx)];
+          const transform = element.animate(keyframes, { duration, easing: LYRIC_EASING, fill: 'backwards' });
+          const opacity = element.animate([
+            { opacity: start.opacity }, { opacity: position.opacity },
+          ], { duration: Math.round(duration * 0.88), easing: LYRIC_EASING, fill: 'backwards' });
+          if (startTime !== null) {
+            transform.startTime = startTime;
+            opacity.startTime = startTime;
+          }
+          trackSlotAnimations(animations, element, [transform, opacity], (_animation, allFinished) => {
+            if (allFinished) setAnimState(null);
           });
-        });
+        }
+        setAnimState(transition);
+      } else {
+        cancelSlotAnimations(animations);
+        if (animState) setAnimState(null);
       }
+
+      prevVisiblePositionsRef.current = {
+        trackKey,
+        centerIndex: viewedIndex,
+        layout: multilineLayout,
+        slots: new Map(positionedSlots.filter((item) => !item.isExiting).map((item) => [item.slot.groupIndex, item])),
+      };
     }
-  }, [slots, multilineLayout, isFocusActive, lyricGroups.length, animateAllowed, animState.direction]);
+
+    return () => observer?.disconnect();
+  }, [
+    animateAllowed, animState, continuing, direction, getExitClearanceDx, getHeightCacheKey, isBrowseMode, isFocusActive,
+    layoutSig, lyricGroups, multilineLayout, newDirection, positionedSlots, previous,
+    trackKey, transitionMs, viewedIndex,
+  ]);
 
   if (lyricGroups.length === 0) {
     return null;
   }
 
-  const stageHeightPx = multilineLayout.stageHeightPx;
-  const activeTransitionDuration =
-    suppressResumeTransitions || isWindowHidden
-      ? 0
-      : animState.effectiveMs || (animateAllowed ? transitionMs : 0);
-  const transitionCss =
-    animateAllowed && activeTransitionDuration > 0
-      ? `transform ${activeTransitionDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${Math.round(activeTransitionDuration * 0.88)}ms cubic-bezier(0.22, 1, 0.36, 1)`
-      : 'none';
-
-  const visibleDeltas = Array.from(multilineLayout.positionsByDelta.keys());
-  const topSlotPos =
-    visibleDeltas.length > 0
-      ? multilineLayout.positionsByDelta.get(Math.min(...visibleDeltas))
-      : undefined;
-  const botSlotPos =
-    visibleDeltas.length > 0
-      ? multilineLayout.positionsByDelta.get(Math.max(...visibleDeltas))
-      : undefined;
-
+  const clipBottom = isBrowseMode && positionedSlots.some(({ slot }) => slot.role === 'exiting-bottom');
   return (
     <div
       data-testid="focus-minimal-lyrics"
@@ -729,7 +964,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
       data-visible-slot-count={effectiveSlotCount}
       data-active-index={playingGroupIndex}
       data-viewed-index={viewedIndex}
-      data-transition-direction={animState.direction}
+      data-transition-direction={direction}
       tabIndex={0}
       onWheel={handleWheel}
       onKeyDown={handleContainerKeyDown}
@@ -739,63 +974,17 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     >
       <div
         className="relative w-full overflow-visible"
-        style={{ height: `${stageHeightPx}px` }}
+        style={{
+          height: `${multilineLayout.stageHeightPx}px`,
+          // Let lyrics extend above and beside the stage while keeping its bottom clear for the return pill.
+          clipPath: clipBottom ? 'inset(-100vmax -100vmax 0)' : undefined,
+        }}
       >
-        {slots.map((slot) => {
-          const isExiting = slot.role === 'exiting-top' || slot.role === 'exiting-bottom';
-          const isCenterSlot = slot.slotDelta === 0;
+        {positionedSlots.map(({ slot, position, hasBrowseDot, isExiting }) => {
+          const isCenterSlot = position.slotDelta === 0;
           const isRealPlayingLine = slot.groupIndex === playingGroupIndex;
-          const absDist = Math.abs(slot.slotDelta);
-
-          const layoutPos = multilineLayout.positionsByDelta.get(slot.slotDelta);
-          let dxPx = layoutPos?.dxPx ?? 0;
-          let yPx = layoutPos?.yPx ?? 0;
-          let slotOpacity = layoutPos?.opacity ?? (isCenterSlot ? 1 : absDist === 1 ? 0.66 : 0.3);
-          let slotFontSize = layoutPos?.fontSizePx ?? groupCLyrics.centerFontPx;
-          let slotWidthPx = layoutPos?.widthPx ?? groupCLyrics.maxWidthPx;
-
-          if (isExiting || !layoutPos) {
-            const fallbackExit = computeRadialCurvedLyricSlotPosition({
-              slotDelta: slot.slotDelta,
-              groupTopPx: groupCLyrics.topPx,
-              slotStepY: multilineLayout.avgSlotStepY,
-              baseLeftPx: groupCLyrics.baseLeftPx,
-              guideCenterX: groupCLyrics.guideCenterX,
-              guideCenterY: groupCLyrics.guideCenterY,
-              guideRadius: groupCLyrics.guideRadius,
-              vinylRightEdgePx,
-              minGapPx,
-              visibleSlotCount:
-                effectiveSlotCount >= 9 ? 9 : effectiveSlotCount >= 7 ? 7 : 5,
-              focusArcRadiusPx,
-            });
-            dxPx = fallbackExit.dxPx;
-            yPx =
-              slot.slotDelta < 0 && topSlotPos
-                ? Math.max(-42, topSlotPos.yPx - Math.round(multilineLayout.avgSlotStepY * 0.85))
-                : slot.slotDelta > 0 && botSlotPos
-                  ? botSlotPos.yPx + botSlotPos.heightPx + 10
-                  : fallbackExit.yPx;
-            slotOpacity = 0;
-            slotFontSize =
-              groupCLyrics.farFontPx ?? Math.max(13, groupCLyrics.outerFontPx - 4);
-            slotWidthPx = Math.max(240, groupCLyrics.maxWidthPx - Math.max(0, dxPx));
-          }
-
-          // Smooth newly entering outer slot arrival (avoids sudden pop-in while sliding)
-          const isPendingEnterStart =
-            !isExiting &&
-            animateAllowed &&
-            (animState.direction === 'forward' || animState.direction === 'backward') &&
-            !mountedSlotKeysRef.current.has(slot.key) &&
-            !releasedEnterKeys.has(slot.key);
-
-          const renderYPx = isPendingEnterStart
-            ? yPx + (animState.direction === 'forward' ? 24 : -24)
-            : yPx;
-          const renderOpacity = isExiting || isPendingEnterStart ? 0 : slotOpacity;
-          const effectiveTransitionCss = isPendingEnterStart ? 'none' : transitionCss;
-
+          const absDist = Math.abs(position.slotDelta);
+          const { dxPx: renderDxPx, yPx: renderYPx, opacity, widthPx, fontSizePx } = position;
           const slotWeight = isCenterSlot ? 650 : absDist === 1 ? 500 : 400;
           const slotColor = isCenterSlot
             ? textPrimary
@@ -816,8 +1005,8 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
               data-testid={testId}
               data-lyric-index={slot.groupIndex}
               data-slot-delta={slot.slotDelta}
-              data-slot-dx={dxPx}
-              data-slot-y={yPx}
+              data-slot-dx={renderDxPx}
+              data-slot-y={renderYPx}
               data-playing-line={isRealPlayingLine ? 'true' : 'false'}
               aria-current={isRealPlayingLine ? 'true' : undefined}
               aria-hidden={isExiting}
@@ -829,21 +1018,24 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
                   ? 'Câu đang phát · Nhấn để tua lại câu này'
                   : 'Nhấn để tua tới đoạn lời này'
               }
-              className={`lp-lyrics-text group absolute top-0 left-0 flex w-full origin-left items-baseline gap-2.5 text-left focus-visible:outline-none focus-visible:underline ${
+              className={`lp-lyrics-text group absolute top-0 left-0 flex origin-left items-baseline gap-2.5 text-left focus-visible:outline-none focus-visible:underline ${
                 isExiting
                   ? 'pointer-events-none'
                   : 'pointer-events-auto cursor-pointer hover:!opacity-100 focus-visible:!opacity-100'
               }`}
               style={{
-                maxWidth: `${slotWidthPx}px`,
-                transform: `translate3d(${dxPx}px, ${renderYPx}px, 0)`,
-                opacity: renderOpacity,
+                width: `${widthPx}px`,
+                maxWidth: `${widthPx}px`,
+                maxHeight: position.clipsOverflow ? `${position.heightPx}px` : undefined,
+                overflow: position.clipsOverflow ? 'clip' : undefined,
+                maskImage: position.clipsOverflow ? 'linear-gradient(to bottom, black calc(100% - 16px), transparent)' : undefined,
+                transform: `translate3d(${renderDxPx}px, ${renderYPx}px, 0)`,
+                opacity,
                 color: isRealPlayingLine && isBrowseMode && !isCenterSlot ? accentColor : slotColor,
-                transition: effectiveTransitionCss,
                 willChange: animateAllowed ? 'transform, opacity' : 'auto',
               }}
             >
-              {isBrowseMode && isRealPlayingLine && (
+              {hasBrowseDot && (
                 <span
                   aria-hidden="true"
                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
@@ -857,15 +1049,15 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
                     key={`${slot.key}-${subIdx}`}
                     className={
                       subIdx === 0
-                        ? `block whitespace-normal leading-[1.28] tracking-[-0.01em] ${isCenterSlot ? 'line-clamp-3' : 'line-clamp-2'}`
-                        : 'mt-0.5 block whitespace-normal line-clamp-2 leading-[1.24] opacity-84'
+                        ? 'block whitespace-normal leading-[1.28] tracking-[-0.01em]'
+                        : 'mt-0.5 block whitespace-normal leading-[1.24] opacity-84'
                     }
                     style={{
                       overflowWrap: 'anywhere',
                       fontSize:
                         subIdx === 0
-                          ? `${slotFontSize}px`
-                          : `${Math.max(12, slotFontSize - 5)}px`,
+                          ? `${fontSizePx}px`
+                          : `${Math.max(12, fontSizePx - 5)}px`,
                       fontWeight: subIdx === 0 ? slotWeight : 400,
                     }}
                   >

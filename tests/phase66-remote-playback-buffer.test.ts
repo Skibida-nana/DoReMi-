@@ -3,10 +3,40 @@ import type http from 'node:http';
 import test from 'node:test';
 import { ConnectAudioStreamingService } from '../src/main/services/connect/audio-streaming-service';
 import type { SharedFilesystemGuard } from '../src/main/services/connect/filesystem-guard';
-import type { ResourceBudgetManager } from '../src/main/services/connect/resource-budget';
+import { ResourceBudgetManager } from '../src/main/services/connect/resource-budget';
 import {
   REMOTE_BUFFER_BLOCK_BYTES, RemotePlaybackBuffer, validateCacheableAudioRange,
 } from '../src/main/services/connect/remote-playback-buffer';
+
+test('FIX2 stream admission prioritizes foreground without counting an abort as released', () => {
+  const budget = new ResourceBudgetManager({ maxActiveClients: 2, maxRequestsPerDevice: 8, maxGlobalRequests: 16 });
+  const base = { deviceId: 'a', deviceName: 'Fixture', trackId: 'track', rootId: 'root', isPartial: true };
+  assert.equal(budget.registerStreamSession({ ...base, intent: 'warmup' }).accepted, false);
+  const first = budget.registerStreamSession(base);
+  const readAhead = budget.registerStreamSession({ ...base, intent: 'read-ahead' });
+  const second = budget.registerStreamSession({ ...base, intent: 'seek' });
+  const third = budget.registerStreamSession({ ...base, intent: 'recovery' });
+  assert.ok(first.accepted && readAhead.accepted && second.accepted && third.accepted);
+  assert.equal(budget.registerStreamSession({ ...base, intent: 'warmup' }).accepted, false);
+  assert.equal(budget.registerStreamSession(base).accepted, false);
+  assert.equal(readAhead.signal.aborted, true);
+  assert.ok([first, second, third].every((entry) => !entry.signal.aborted));
+  assert.equal(budget.registerStreamSession(base).accepted, false);
+  readAhead.finish();
+  readAhead.finish();
+  const next = budget.registerStreamSession(base);
+  assert.ok(next.accepted);
+  const other = budget.registerStreamSession({ ...base, deviceId: 'b' });
+  assert.ok(other.accepted);
+  assert.equal(budget.registerStreamSession({ ...base, deviceId: 'b', intent: 'warmup' }).accepted, false);
+  assert.deepEqual(budget.registerStreamSession({ ...base, deviceId: 'c' }), {
+    accepted: false, code: 'CLIENT_LIMIT_REACHED',
+  });
+  assert.equal(budget.abortStreamsForDevice('a'), 4);
+  assert.equal(budget.registerStreamSession(base).accepted, false);
+  for (const entry of [first, second, third, next, other]) entry.finish();
+  assert.equal(budget.hasActiveStreams(), false);
+});
 
 test('Phase 6.6.7 a Client abort during Host file resolution never claims a stream slot', async () => {
   type Resolution = Awaited<ReturnType<SharedFilesystemGuard['resolveAuthorizedAudioFile']>>;

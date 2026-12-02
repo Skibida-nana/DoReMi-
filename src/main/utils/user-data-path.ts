@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-export const APP_DISPLAY_NAME = 'DoReMi';
+export const APP_DISPLAY_NAME = 'NỐT';
 export const LEGACY_PACKAGED_USER_DATA_DIR = 'Lossless Player';
 export const LEGACY_DEV_USER_DATA_DIR = 'lossless-player';
 

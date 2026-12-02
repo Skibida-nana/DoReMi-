@@ -5,6 +5,7 @@ import {
   ListMusic,
   Maximize2,
   Pause,
+  PictureInPicture2,
   Play,
   SkipBack,
   SkipForward,
@@ -342,6 +343,19 @@ export function MiniPlayer() {
             }`}
           >
             <ListMusic className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            data-testid="enter-desktop-mini-btn"
+            onClick={() => {
+              void window.losslessApi?.miniPlayerEnter?.({ minimizeMain: true });
+            }}
+            title="Mở NỐT Mini (Cửa sổ nổi trên Desktop)"
+            aria-label="Mở trình phát nổi NỐT Mini"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+          >
+            <PictureInPicture2 className="h-4 w-4" />
           </button>
 
           <button

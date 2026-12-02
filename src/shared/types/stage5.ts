@@ -90,6 +90,8 @@ export interface PersonalizationPreferences {
   autoScanFolders?: boolean;
   resumePlaybackOnStartup?: boolean;
   autoContinueEnabled?: boolean;
+  historyPersonalizationEnabled?: boolean;
+  miniPlayer?: import('./mini-player').MiniPlayerPreferences;
   editorialTypography: EditorialTypographySettings;
   editorialFonts: CustomEditorialFontRecord[];
 }

@@ -297,9 +297,10 @@ export async function startSimulatedFunnelTlsProxy(options: {
           agent: false,
         },
         (upRes) => {
-          res.writeHead(upRes.statusCode ?? 502, upRes.headers);
           const transform = options.transformResponse?.(upRes, upstreamPath, req.method);
+          res.writeHead(upRes.statusCode ?? 502, upRes.headers);
           if (transform) {
+            res.flushHeaders();
             res.once('close', () => { transform.destroy(); upRes.destroy(); });
             upRes.once('error', () => res.destroy());
             transform.once('error', () => res.destroy());

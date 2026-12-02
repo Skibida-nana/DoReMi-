@@ -1,6 +1,6 @@
 appId: com.losslessplayer.desktop
-productName: DoReMi
-copyright: Copyright © 2026 DoReMi
+productName: NỐT
+copyright: Copyright © 2026 NỐT
 
 directories:
   buildResources: build
@@ -30,11 +30,16 @@ asarUnpack:
 extraResources:
   - from: resources/codecs
     to: codecs
+  - from: build/tray.ico
+    to: tray/tray.ico
+  - from: build/tray.png
+    to: tray/tray.png
 
 # Automatically rebuild native modules for target Electron version during packaging
 npmRebuild: true
 
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
@@ -42,21 +47,24 @@ win:
     - target: zip
       arch:
         - x64
-  artifactName: "${productName}-${version}-${arch}-portable.${ext}"
+  artifactName: "NOT-${version}-${arch}-portable.${ext}"
   requestedExecutionLevel: asInvoker
 
 nsis:
-  artifactName: "${productName}-${version}-${arch}-setup.${ext}"
+  artifactName: "NOT-${version}-${arch}-setup.${ext}"
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: DoReMi
+  shortcutName: NỐT
   # Preserve userData (library.db) across upgrades and uninstalls
   deleteAppDataOnUninstall: false
 
 portable:
-  artifactName: "${productName}-${version}-${arch}-portable.${ext}"
+  artifactName: "NOT-${version}-${arch}-portable.${ext}"
 
 # Strictly offline: disable auto-update / publishing
 publish: null

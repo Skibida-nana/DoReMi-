@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Shuffle,
   Trash2,
 } from 'lucide-react';
 import {
@@ -31,6 +32,9 @@ import { libraryStore, useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { matchesVietnameseQuery } from '../utils/vietnamese-search';
+import { useLibraryBrowseAnchor, useLibraryBrowseView } from '../utils/use-library-browse';
+import { useWindowedListSlice } from '../utils/use-windowed-slice';
+import { LibraryTrackMenu } from './LibraryTrackMenu';
 
 type FolderSortMode = 'track_number' | 'filename' | 'title';
 
@@ -56,9 +60,12 @@ export function LibraryFoldersTab({
   const library = useLibraryState();
   const palette = uiStore.getCurrentPalette();
 
-  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
-  const [includeSubfolders, setIncludeSubfolders] = useState(false);
-  const [folderSort, setFolderSort] = useState<FolderSortMode>('track_number');
+  const [browse, updateBrowse] = useLibraryBrowseView('local/library/folders/scope');
+  const { folder: currentFolderKey, includeSubfolders } = browse;
+  const folderSort = (browse.sort || 'track_number') as FolderSortMode;
+  const setCurrentFolderKey = (folder: string | null) => updateBrowse({ folder });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const allTracks = uiStore.getUnifiedTracks();
 
@@ -117,7 +124,7 @@ export function LibraryFoldersTab({
             matchesVietnameseQuery(t.fileName ?? '', query),
         );
 
-    return [...searched].sort((a, b) => {
+    const compare = (a: PrototypeTrack, b: PrototypeTrack) => {
       if (folderSort === 'filename') {
         return compareTracksByFileName(
           { id: a.id, original_path: a.filePathDisplay, title: a.title, artist: a.artist, file_name: a.fileName, status: a.status },
@@ -131,8 +138,14 @@ export function LibraryFoldersTab({
         { id: a.id, original_path: a.filePathDisplay, title: a.title, artist: a.artist, trackNumber: a.trackNumber, discNumber: a.discNumber, file_name: a.fileName, status: a.status },
         { id: b.id, original_path: b.filePathDisplay, title: b.title, artist: b.artist, trackNumber: b.trackNumber, discNumber: b.discNumber, file_name: b.fileName, status: b.status },
       );
-    });
-  }, [currentNode, allTracks, includeSubfolders, query, folderSort]);
+    };
+    return [...searched].sort((a, b) => (browse.descending ? -1 : 1) * compare(a, b) || naturalCompare(a.id, b.id));
+  }, [currentNode, allTracks, includeSubfolders, query, folderSort, browse.descending]);
+  const rowIds = useMemo(() => tracksInCurrentScope.map((track) => track.id), [tracksInCurrentScope]);
+  const folderWindow = useWindowedListSlice({ containerRef: listRef, totalItems: rowIds.length, itemHeightPx: 60 });
+  useLibraryBrowseAnchor(`local/library/folders/${currentNode?.folderKey ?? 'root'}`, rootRef, {
+    listRef, rowIds, rowHeight: 60, ready: !library.isLoadingInitial,
+  });
 
   const getFolderTrackIds = (folderKey: string, recursive: boolean): string[] => {
     return allTracks
@@ -146,20 +159,10 @@ export function LibraryFoldersTab({
       .map((t) => t.id);
   };
 
-  const playFolder = (node: LibraryFolderSummaryItem, recursive: boolean, startTrackId?: string) => {
-    const playableIds = allTracks
-      .filter(
-        (t) =>
-          t.status === 'available' &&
-          isTrackInsideFolder(t.filePathDisplay, node.folderKey, recursive),
-      )
-      .sort((a, b) =>
-        compareTracksByTrackNumber(
-          { id: a.id, original_path: a.filePathDisplay, title: a.title, artist: a.artist, trackNumber: a.trackNumber, discNumber: a.discNumber, status: a.status },
-          { id: b.id, original_path: b.filePathDisplay, title: b.title, artist: b.artist, trackNumber: b.trackNumber, discNumber: b.discNumber, status: b.status },
-        ),
-      )
-      .map((t) => t.id);
+  const playFolder = (node: LibraryFolderSummaryItem, recursive: boolean, startTrackId?: string, shuffle = false) => {
+    const playableIds = startTrackId
+      ? tracksInCurrentScope.filter((track) => track.status === 'available').map((track) => track.id)
+      : getFolderTrackIds(node.folderKey, recursive).filter((id) => uiStore.isTrackIdPlayable(id));
 
     if (playableIds.length === 0) {
       uiStore.showToast('Không có bài hát khả dụng trong thư mục này.');
@@ -172,8 +175,10 @@ export function LibraryFoldersTab({
         label: `Thư mục: ${node.folderName}`,
         kind: 'folder',
         trackIds: playableIds,
+        libraryScope: { source: 'local', closed: true },
       },
       startTrackId,
+      startTrackId ? undefined : shuffle,
     );
   };
 
@@ -199,7 +204,7 @@ export function LibraryFoldersTab({
   }
 
   return (
-    <div data-testid="library-folders-view" className="space-y-4">
+    <div ref={rootRef} data-testid="library-folders-view" className="space-y-4">
       {/* Breadcrumb + Scope Toolbar */}
       <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-[22px] px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
@@ -214,6 +219,7 @@ export function LibraryFoldersTab({
             </button>
           )}
           <button
+            data-browse-heading
             type="button"
             onClick={() => setCurrentFolderKey(null)}
             className={`rounded-full px-2.5 py-1 transition ${
@@ -252,7 +258,7 @@ export function LibraryFoldersTab({
               <input
                 type="checkbox"
                 checked={includeSubfolders}
-                onChange={(e) => setIncludeSubfolders(e.target.checked)}
+                onChange={(e) => updateBrowse({ includeSubfolders: e.target.checked })}
                 className="h-3.5 w-3.5 accent-[var(--user-accent)]"
               />
               <span>Bao gồm thư mục con</span>
@@ -260,7 +266,7 @@ export function LibraryFoldersTab({
 
             <select
               value={folderSort}
-              onChange={(e) => setFolderSort(e.target.value as FolderSortMode)}
+              onChange={(e) => updateBrowse({ sort: e.target.value })}
               aria-label="Sắp xếp trong thư mục"
               className="lp-surface-input h-8 rounded-full px-3 text-[11.5px] outline-none"
             >
@@ -268,6 +274,11 @@ export function LibraryFoldersTab({
               <option value="filename">Theo tên file (Tự nhiên)</option>
               <option value="title">Theo tên bài</option>
             </select>
+            <button type="button" className="lp-btn-ghost rounded-full px-3 py-2 text-[12px]"
+              aria-pressed={browse.descending} aria-label="Đảo chiều sắp xếp thư mục"
+              onClick={() => updateBrowse({ descending: !browse.descending })}>
+              {browse.descending ? 'Giảm dần' : 'Tăng dần'}
+            </button>
 
             <button
               type="button"
@@ -276,6 +287,10 @@ export function LibraryFoldersTab({
             >
               <Play className="h-3 w-3 fill-current" />
               Phát thư mục
+            </button>
+            <button type="button" className="lp-btn-ghost rounded-full px-3 py-2 text-[12px]"
+              onClick={() => playFolder(currentNode, includeSubfolders, undefined, true)}>
+              <Shuffle className="mr-1 inline h-3.5 w-3.5" /> Trộn thư mục
             </button>
 
             <button
@@ -327,6 +342,7 @@ export function LibraryFoldersTab({
             return (
               <div
                 key={folder.folderKey}
+                data-browse-id={folder.folderKey}
                 onClick={() => setCurrentFolderKey(folder.folderKey)}
                 role="button"
                 tabIndex={0}
@@ -443,14 +459,17 @@ export function LibraryFoldersTab({
       {/* Tracks in Current Folder */}
       {currentNode && tracksInCurrentScope.length > 0 && (
         <div className="lp-glass-panel overflow-hidden rounded-[24px]">
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {tracksInCurrentScope.map((track, idx) => {
+          <div ref={listRef} className="divide-y divide-[var(--border-subtle)]">
+            {folderWindow.topSpacerPx > 0 && <div aria-hidden="true" style={{ height: folderWindow.topSpacerPx }} />}
+            {tracksInCurrentScope.slice(folderWindow.startIndex, folderWindow.endIndex).map((track, relativeIndex) => {
+              const idx = folderWindow.startIndex + relativeIndex;
               const isCurrent = activeTrackId === track.id;
               const isMissing = track.status !== 'available';
               const isFav = ui.favoriteIds.includes(track.id);
               return (
                 <div
                   key={track.id}
+                  data-browse-id={track.id}
                   onClick={() => {
                     if (!isMissing) playFolder(currentNode, includeSubfolders, track.id);
                   }}
@@ -511,6 +530,13 @@ export function LibraryFoldersTab({
                     className="flex items-center gap-0.5"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <LibraryTrackMenu trackId={track.id} unavailable={isMissing}
+                      play={() => playFolder(currentNode, includeSubfolders, track.id)}
+                      actions={[
+                        { label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) },
+                        { label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) },
+                      ]}
+                      info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
                     <button
                       type="button"
                       onClick={() => onEditMetadata(track)}
@@ -562,6 +588,7 @@ export function LibraryFoldersTab({
                 </div>
               );
             })}
+            {folderWindow.bottomSpacerPx > 0 && <div aria-hidden="true" style={{ height: folderWindow.bottomSpacerPx }} />}
           </div>
         </div>
       )}

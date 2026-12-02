@@ -1,10 +1,16 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { Disc3, Play, Search, X } from 'lucide-react';
+import { searchLibraryTracks } from '../../../shared/utils/library-search';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
+import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
+import { RemoteLibraryBrowser } from '../components/RemoteLibraryBrowser';
+import type { PrototypeTrack } from '../data/prototype-catalog';
 import { libraryStore, useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { useWindowedListSlice } from '../utils/use-windowed-slice';
+import { useLibraryBrowseAnchor, useLibrarySource } from '../utils/use-library-browse';
 import {
   matchesNormalizedVietnameseQuery,
   normalizeVietnameseText,
@@ -13,14 +19,41 @@ import {
 const QUICK_SUGGESTIONS = ['flac', '24-bit', 'alac', 'wav'];
 
 export function SearchPage() {
+  const { librarySourceId } = useUiState();
+  const { source, sources, snapshot } = useLibrarySource(librarySourceId);
+  const sourcePicker = <LibrarySourcePicker sources={sources} value={source.id} />;
+  if (source.id === 'local') return <LocalSearchPage sourcePicker={sourcePicker} />;
+
+  return (
+    <div className="mx-auto w-full max-w-[1200px] space-y-6 pb-36">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-[30px] font-semibold">Tìm kiếm trong thư viện</h1>
+        {sourcePicker}
+      </header>
+      <RemoteLibraryBrowser key={source.id} source={source} snapshot={snapshot} search />
+    </div>
+  );
+}
+
+function LocalSearchPage({ sourcePicker }: { sourcePicker: ReactNode }) {
   const ui = useUiState();
   const library = useLibraryState();
   const query = ui.searchQuery;
   const accent = uiStore.getUserAccentPalette();
   const songsContainerRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const allTracks = useMemo(() => uiStore.getUnifiedTracks(), [library.tracks]);
   const allAlbums = useMemo(() => uiStore.getDerivedAlbums(), [library.tracks]);
+  const artists = useMemo(() => Array.from(new Set([
+    ...allTracks.map((track) => track.artist),
+    ...allAlbums.map((album) => album.artist),
+  ])), [allTracks, allAlbums]);
+  const coverByArtist = useMemo(() => {
+    const covers = new Map<string, string>();
+    for (const album of allAlbums) if (!covers.has(album.artist)) covers.set(album.artist, album.coverUrl);
+    return covers;
+  }, [allAlbums]);
 
   const results = useMemo(() => {
     const normalizedQuery = normalizeVietnameseText(query);
@@ -28,27 +61,20 @@ export function SearchPage() {
       return { songs: [], albums: [], artists: [], playlists: [] };
     }
 
-    const songs = allTracks.filter(
-      (t) =>
-        matchesNormalizedVietnameseQuery(t.title, normalizedQuery) ||
-        matchesNormalizedVietnameseQuery(t.artist, normalizedQuery) ||
-        matchesNormalizedVietnameseQuery(t.albumTitle, normalizedQuery) ||
-        matchesNormalizedVietnameseQuery(t.formatBadge, normalizedQuery),
-    );
+    const songs = searchLibraryTracks(allTracks, normalizedQuery, (track) => ({
+      id: track.id, title: track.title, artist: track.artist, album: track.albumTitle,
+      extra: `${track.formatBadge} ${track.genre ?? ''} ${track.year ?? ''}`,
+    }));
 
     const albums = allAlbums.filter(
       (a) =>
         matchesNormalizedVietnameseQuery(a.title, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(a.artist, normalizedQuery) ||
+        matchesNormalizedVietnameseQuery(a.edition, normalizedQuery) ||
         matchesNormalizedVietnameseQuery(a.genre, normalizedQuery),
     );
 
-    const artistNames = Array.from(
-      new Set([
-        ...allTracks.map((t) => t.artist),
-        ...allAlbums.map((a) => a.artist),
-      ]),
-    ).filter((name) => matchesNormalizedVietnameseQuery(name, normalizedQuery));
+    const artistNames = artists.filter((name) => matchesNormalizedVietnameseQuery(name, normalizedQuery));
 
     const playlists = ui.playlists.filter(
       (p) =>
@@ -57,7 +83,7 @@ export function SearchPage() {
     );
 
     return { songs, albums, artists: artistNames, playlists };
-  }, [query, allTracks, allAlbums, ui.playlists]);
+  }, [query, allTracks, allAlbums, artists, ui.playlists]);
 
   const songSlice = useWindowedListSlice({
     containerRef: songsContainerRef,
@@ -68,6 +94,10 @@ export function SearchPage() {
     () => results.songs.slice(songSlice.startIndex, songSlice.endIndex),
     [results.songs, songSlice.startIndex, songSlice.endIndex],
   );
+  const orderedSongIds = useMemo(() => results.songs.map(({ id }) => id), [results.songs]);
+  useLibraryBrowseAnchor('local/search', rootRef, {
+    ready: !library.isLoadingInitial, listRef: songsContainerRef, rowIds: orderedSongIds, rowHeight: 62,
+  });
 
   const hasQuery = query.trim().length > 0;
   const totalCount =
@@ -76,15 +106,26 @@ export function SearchPage() {
     results.artists.length +
     results.playlists.length;
 
+  function playSearchTrack(track: PrototypeTrack): void {
+    const context = {
+      contextId: 'search-local',
+      label: 'Tìm kiếm trong thư viện',
+      kind: 'search' as const,
+      trackIds: [track.id],
+      libraryScope: { source: 'local' as const, closed: false },
+    };
+    const real = libraryStore.getTrackById(track.id);
+    if (real) void uiStore.playLocalElectronTrack(real, context);
+    else if (track.source === 'sample') uiStore.playSampleTrack(track.id, false, context);
+  }
+
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-8 pb-36">
-      <div>
-        <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
-          Tìm kiếm đa ngôn ngữ & tiếng Việt không dấu
-        </p>
-        <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+    <div ref={rootRef} className="mx-auto w-full max-w-[1200px] space-y-8 pb-36">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 data-browse-heading tabIndex={-1} className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
           Tìm kiếm trong thư viện
         </h1>
+        {sourcePicker}
       </div>
 
       {/* Prominent Frosted Search Field */}
@@ -92,10 +133,12 @@ export function SearchPage() {
         <Search className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
         <input
           type="text"
+          maxLength={120}
+          aria-label="Tìm trong thư viện cục bộ"
+          autoFocus={!uiStore.libraryBrowse.getAnchor('local/search')?.focus}
           value={query}
           onChange={(e) => uiStore.setSearchQuery(e.target.value)}
           placeholder='Tìm bài hát, album, nghệ sĩ, CJK hoặc tiếng Việt không dấu (vd: "den vau")...'
-          autoFocus
           className="ml-3.5 flex-1 bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
         {hasQuery && (
@@ -126,14 +169,33 @@ export function SearchPage() {
       </div>
 
       {!hasQuery ? (
-        <div className="lp-glass-panel flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
-          <Search className="h-10 w-10 text-[var(--text-muted)]/55" />
-          <p className="mt-4 text-[16px] font-medium text-[var(--text-primary)]">
-            Tìm kiếm hoàn toàn offline — hỗ trợ tiếng Việt không dấu & Unicode CJK
-          </p>
-          <p className="mt-1.5 max-w-[460px] text-[13px] text-[var(--text-muted)]">
-            Hỗ trợ tìm tên bài hát, nghệ sĩ, album, định dạng FLAC / ALAC / WAV và chữ tiếng Việt có dấu hoặc không dấu.
-          </p>
+        <div className="space-y-6">
+          <div className="lp-glass-panel rounded-[26px] p-6">
+            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
+              Khám phá nhanh từ thư viện của bạn
+            </h2>
+            <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+              Mở nhanh các bộ sưu tập thông minh hoặc gõ tên bài hát, nghệ sĩ, album (hỗ trợ tiếng Việt không dấu &amp; CJK).
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: 'Nghe gần đây', desc: 'Tiếp tục dòng nhạc vừa nghe', tab: 'songs' as const },
+                { label: 'Mới thêm', desc: 'Bản thu vừa nhập vào thư viện', tab: 'songs' as const },
+                { label: 'Album', desc: `${allAlbums.length} album trong bộ sưu tập`, tab: 'albums' as const },
+                { label: 'Nghệ sĩ', desc: `${artists.length} nghệ sĩ đã lưu`, tab: 'artists' as const },
+              ].map((card) => (
+                <button
+                  key={card.label}
+                  type="button"
+                  onClick={() => uiStore.openLibraryTab(card.tab)}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                >
+                  <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">{card.label}</p>
+                  <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">{card.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : totalCount === 0 ? (
         <div className="lp-glass-panel flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
@@ -147,6 +209,47 @@ export function SearchPage() {
         </div>
       ) : (
         <div className="space-y-8">
+          {/* Strongest Match Hero (evidence-based top ranked song) */}
+          {results.songs[0] && (
+            <section className="space-y-2.5" data-testid="search-top-match">
+              <h2 className="font-display text-[14px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Khớp nhất
+              </h2>
+              <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] p-4">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <img
+                    src={results.songs[0].coverUrl}
+                    alt={results.songs[0].albumTitle}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== DEFAULT_DOREMI_ARTWORK_URL) {
+                        e.currentTarget.src = DEFAULT_DOREMI_ARTWORK_URL;
+                      }
+                    }}
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover shadow-md"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
+                      {results.songs[0].title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-secondary)]">
+                      {results.songs[0].artist} · {results.songs[0].albumTitle}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={results.songs[0].status !== 'available'}
+                  onClick={() => playSearchTrack(results.songs[0])}
+                  style={{ backgroundColor: accent.activeHex, color: accent.onAccentText }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110 disabled:opacity-45"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Phát ngay</span>
+                </button>
+              </div>
+            </section>
+          )}
+
           {/* Grouped Results: Songs */}
           {results.songs.length > 0 && (
             <section className="space-y-3">
@@ -161,32 +264,19 @@ export function SearchPage() {
                   <div aria-hidden="true" style={{ height: `${songSlice.topSpacerPx}px` }} />
                 )}
                 {visibleSongs.map((track) => (
+                  <div key={track.id} data-browse-id={track.id} tabIndex={-1}
+                    className="flex h-[62px] items-center gap-2 px-5 hover:bg-[var(--surface-glass-light)]">
                   <button
-                    key={track.id}
                     type="button"
-                    onClick={() => {
-                      const searchContext = {
-                        contextId: `search-${query.trim()}`,
-                        label: `Kết quả: ${query.trim()}`,
-                        kind: 'search' as const,
-                        trackIds: results.songs
-                          .filter((s) => s.status === 'available')
-                          .map((s) => s.id),
-                      };
-                      if (track.source === 'local') {
-                        const real = libraryStore.getTrackById(track.id);
-                        if (real) {
-                          void uiStore.playLocalElectronTrack(real, searchContext);
-                          return;
-                        }
-                      }
-                      uiStore.playSampleTrack(track.id, false, searchContext);
-                    }}
-                    className="flex h-[62px] w-full items-center gap-4 px-5 text-left transition hover:bg-[var(--surface-glass-light)]"
+                    disabled={track.status !== 'available'}
+                    onClick={() => playSearchTrack(track)}
+                    className="flex h-full min-w-0 flex-1 items-center gap-4 text-left disabled:opacity-55"
                   >
                     <img
                       src={track.coverUrl}
                       alt={track.albumTitle}
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         const img = e.currentTarget;
                         if (img.dataset.fallbackApplied !== '1') {
@@ -211,6 +301,14 @@ export function SearchPage() {
                       {formatDurationSeconds(track.durationSec)}
                     </span>
                   </button>
+                  <LibraryTrackMenu trackId={track.id} unavailable={track.status !== 'available'} playlist
+                    play={() => playSearchTrack(track)}
+                    actions={[
+                      { label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) },
+                      { label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) },
+                    ]}
+                    info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
+                  </div>
                 ))}
                 {songSlice.bottomSpacerPx > 0 && (
                   <div aria-hidden="true" style={{ height: `${songSlice.bottomSpacerPx}px` }} />
@@ -229,6 +327,7 @@ export function SearchPage() {
                 {results.albums.map((album) => (
                   <button
                     key={album.id}
+                    data-browse-id={album.id}
                     type="button"
                     onClick={() => uiStore.openAlbumDetail(album.id)}
                     className="lp-glass-panel rounded-[20px] p-3.5 text-left transition hover:-translate-y-0.5"
@@ -236,12 +335,14 @@ export function SearchPage() {
                     <img
                       src={album.coverUrl}
                       alt={album.title}
+                      loading="lazy"
+                      decoding="async"
                       className="aspect-square w-full rounded-[14px] border border-[var(--border-subtle)] object-cover"
                     />
                     <p className="mt-2.5 truncate text-[14px] font-semibold text-[var(--text-primary)]">
                       {album.title}
                     </p>
-                    <p className="truncate text-[12px] text-[var(--text-muted)]">{album.artist}</p>
+                    <p className="truncate text-[12px] text-[var(--text-muted)]">{[album.artist, album.edition].filter(Boolean).join(' · ')}</p>
                   </button>
                 ))}
               </div>
@@ -256,18 +357,20 @@ export function SearchPage() {
               </h2>
               <div className="flex flex-wrap gap-3">
                 {results.artists.map((artistName) => {
-                  const album = allAlbums.find((a) => a.artist === artistName);
+                  const cover = coverByArtist.get(artistName);
                   return (
                     <button
                       key={artistName}
+                      data-browse-id={artistName}
                       type="button"
                       onClick={() => uiStore.openArtistDetail(artistName)}
                       className="lp-glass-subtle flex items-center gap-3 rounded-full py-2 pr-5 pl-2.5 transition hover:bg-[var(--surface-hover)]"
                     >
-                      {album && (
+                      {cover && (
                         <img
-                          src={album.coverUrl}
+                          src={cover}
                           alt={artistName}
+                          loading="lazy"
                           className="h-9 w-9 rounded-full object-cover"
                         />
                       )}
@@ -291,6 +394,7 @@ export function SearchPage() {
                 {results.playlists.map((pl) => (
                   <div
                     key={pl.id}
+                    data-browse-id={pl.id}
                     onClick={() => uiStore.openPlaylistDetail(pl.id)}
                     role="button"
                     tabIndex={0}

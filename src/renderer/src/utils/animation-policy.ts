@@ -244,6 +244,11 @@ function ensureSingletonVisibilityListeners(): void {
       dispatchLifecycleEvent('show');
     }
   };
+  const onUserActive = () => {
+    if (!document.hidden && sharedResumeState.isHidden) {
+      dispatchLifecycleEvent('show');
+    }
+  };
   const onBlur = () => {
     dispatchLifecycleEvent('window-blur');
   };
@@ -251,6 +256,8 @@ function ensureSingletonVisibilityListeners(): void {
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('focus', onFocus);
   window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('pointerdown', onUserActive, { passive: true });
+  window.addEventListener('keydown', onUserActive, { passive: true });
   window.addEventListener('blur', onBlur);
 }
 
@@ -297,6 +304,9 @@ export function useUiAnimationPolicy(
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
+    }
+    if (typeof document !== 'undefined' && !document.hidden && sharedResumeState.isHidden) {
+      dispatchLifecycleEvent('show');
     }
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => setOsReducedMotion(mq.matches);

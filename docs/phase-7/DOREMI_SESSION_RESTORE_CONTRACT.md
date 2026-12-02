@@ -1,0 +1,18 @@
+# D07 · Khôi phục phiên phát
+
+**Đã duyệt:** khôi phục lâu dài bài, vị trí và queue ở trạng thái paused. **Đề xuất W03:** định dạng, giới hạn và lưu trữ bên dưới. Baseline chỉ có preference và presentation theo phiên; LIFO/Repeat runtime thuộc PlaybackQueueController. [Playback](DOREMI_PLAYBACK_BEHAVIOR_CONTRACT.md) [Presentation](../../src/renderer/src/utils/presentation-lifecycle.ts)
+
+| Phần snapshot v1 đề xuất | Quy tắc |
+|---|---|
+| Header | `version`, `sequence`, `savedAtMs`. Chọn generation hợp lệ mới nhất. Cấm chấp nhận version tương lai như v1. |
+| Current | Entry ID, source/track ref ổn định, revision nếu có, position hữu hạn không âm. Clamp theo duration thực sau metadata; nếu revision đổi hoặc ánh xạ file không chắc chắn, giữ paused và yêu cầu xác nhận trước khi dùng lại position; không ghép theo tên. |
+| Queue/context | Danh sách manual entries có entry ID riêng, giữ thứ tự kể cả track lặp chủ ý. Context descriptor có source, filter/sort, revision, anchor và bounded continuation; lưu thứ tự window đã biết. Không tái truy vấn catalog đã đổi như thể là cùng phiên; đánh dấu continuation stale nếu không có snapshot/cursor tương thích. |
+| History/shuffle | Đề xuất giữ history phiên gần nhất và chế độ/seed hoặc thứ tự window cần thiết để tiếp tục deterministically. Không nhân bản listening history, tăng thống kê hoặc suy thứ tự từ catalog mới. |
+| Repeat/audio | Lưu repeat mode và counter hữu hạn trong ngưỡng hiện hành gắn với current entry; dùng giá trị an toàn khi không hợp lệ. Volume/mute chỉ lưu theo một owner sau review precedence với preferences, không ghi ngược mặc định người dùng khi restore. |
+| Authorization | Chỉ source ref; bỏ token, credential, URL hoặc active transport, pending request và lịch timer. Không có ý định Play bền vững. Nguồn remote chưa xác minh hiện trạng thì chỉ có placeholder được phép hiển thị; khi revoke, loại thông tin/entry không còn quyền theo policy, không tự gọi phát hay đổi recording. |
+
+Đề xuất giới hạn để thử fixture: tối đa 2 MiB serialized, manual 1.000 entry, history 100, context window 200. Từ chối vượt giới hạn có phản hồi trước khi tuyên bố phiên sẽ được lưu đầy đủ; không âm thầm cắt manual queue. Thử queue lớn và máy U-series trước quyết định giới hạn. Lưu dưới app data bằng một writer ở main, validate IPC và dùng tệp staging cùng volume, flush, atomic replacement khi Windows cho phép, kiểm tra generation trước publish, giữ bản hợp lệ liền trước. Nếu replace không nguyên tử, dùng journal recovery; không hủy bản tốt khi write vỡ. SQLite app_preferences là phương án khác, tăng phụ thuộc transaction và write cadence. Khuyến nghị sidecar tách riêng để giữ schema v10.
+
+Đề xuất coalesce thay đổi cấu trúc và lưu position không quá một lần mỗi 30 giây khi đang chạy. Flush có deadline khi Pause/Stop/quit bình thường; không chặn luồng audio, không giữ tiến trình vô hạn nếu ghi lỗi. Crash chọn snapshot đã commit hợp lệ; thiếu/hỏng cả hai thì vào phiên rỗng có thông báo ngắn. Version cũ được nâng trong bộ nhớ rồi publish atomically sau validate. Version mới hơn được giữ riêng để phiên bản cũ không ghi đè. Không chạy database migration cho sidecar. Nếu backup bao gồm snapshot, đưa vào manifest, kiểm privacy và phục hồi paused như cold start. [Backup](DOREMI_BACKUP_RESTORE_CONTRACT.md)
+
+**AC08/AC12:** profile tạm, restore paused với local/Host offline/revoked, revision drift, bản thu đã chuyển, duplicate entries, order/shuffle/counter, quá giới hạn, invalid/unknown version, crash trong mỗi bước publish, flush timeout; zero media autoplay và không có credential. Chốt limits, volume/mute precedence, Stop giữ hay bỏ queue và policy degraded context trước khi triển khai.

@@ -9,7 +9,7 @@ export function HeaderBar() {
     <header className="flex items-center justify-between gap-6 border-b border-zinc-800/90 bg-zinc-950 px-5 py-3.5 shrink-0">
       <div className="flex items-center gap-6 min-w-0">
         <h1 className="text-base font-semibold tracking-tight text-zinc-100 whitespace-nowrap shrink-0">
-          DoReMi
+          NỐT
         </h1>
 
         <div className="relative w-80 max-w-full">

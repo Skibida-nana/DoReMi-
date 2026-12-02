@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { HostResourceGaugeGrid } from '../components/AnalogResourceGauge';
 import {
   Activity,
   AlertTriangle,
@@ -6,15 +7,12 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  Disc3,
   Download,
   FolderPlus,
   Globe,
   HardDrive,
   KeyRound,
   Laptop,
-  ListPlus,
-  Play,
   Plus,
   Power,
   QrCode,
@@ -43,16 +41,16 @@ import type {
   HostLifecycleState,
   HostPowerPolicy,
   InvitationLifecycleState,
-  RemoteTrackDto,
   SmartConnectionState,
 } from '../../../shared/types/connect';
-import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
-import { buildRemoteArtworkMediaUrl } from '../../../shared/contracts/media-protocol';
 import { connectStore, useConnectState } from '../stores/connect-store';
 import { useLibraryState } from '../stores/library-store';
-import { usePlaybackCoreState } from '../stores/player-store';
 import { uiStore } from '../stores/ui-store';
-import { formatDurationSeconds } from '../utils/formatters';
+import {
+  buildPlaybackTraceReport,
+  exportPlaybackTraceReport,
+  playbackTrace,
+} from '../player/playback-trace';
 
 type ServerTab = 'overview' | 'shared' | 'devices' | 'connect' | 'resources' | 'diagnostics';
 
@@ -260,13 +258,9 @@ function describeHostState(state: HostLifecycleState): {
 export function ServerPage() {
   const connect = useConnectState();
   const library = useLibraryState();
-  const playback = usePlaybackCoreState();
   const userAccent = uiStore.getUserAccentPalette();
   const tab = connect.serverPageTab;
   const setTab = (next: ServerTab) => connectStore.setServerPageTab(next);
-  const remoteViewTab = connect.remoteViewTab;
-  const setRemoteViewTab = (next: 'tracks' | 'albums' | 'artists') =>
-    connectStore.setRemoteViewTab(next);
 
   // Host settings draft
   const [hostNameDraft, setHostNameDraft] = useState('');
@@ -278,7 +272,7 @@ export function ServerPage() {
   const [manualAddress, setManualAddress] = useState('127.0.0.1');
   const [manualPort, setManualPort] = useState('48620');
   const [inviteCodeDraft, setInviteCodeDraft] = useState('');
-  const [clientDeviceName, setClientDeviceName] = useState('DoReMi Windows Client');
+  const [clientDeviceName, setClientDeviceName] = useState('NỐT Windows Client');
   const [pairingPayloadDraft, setPairingPayloadDraft] = useState('');
   const [qrDecodeError, setQrDecodeError] = useState<string | null>(null);
   const [showHostFullFp, setShowHostFullFp] = useState(false);
@@ -289,7 +283,14 @@ export function ServerPage() {
     () => (typeof document !== 'undefined' ? !document.hidden : true),
   );
   const [showAdvancedDiag, setShowAdvancedDiag] = useState(false);
+  const [showAdvancedTabs, setShowAdvancedTabs] = useState(false);
   const [copiedDiagReport, setCopiedDiagReport] = useState(false);
+  const traceSnap = useSyncExternalStore(
+    playbackTrace.subscribe,
+    playbackTrace.getSnapshot,
+    playbackTrace.getSnapshot,
+  );
+  const recordingPlayback = traceSnap.state === 'recording';
 
   // Device rename inline state
   const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
@@ -333,29 +334,6 @@ export function ServerPage() {
     connect.hostSnapshot?.config.resourceLimits.maxActiveClients,
     connect.hostSnapshot?.config.remoteUserAcknowledged,
     connect.hostSnapshot?.config.remotePublicPort,
-  ]);
-
-  // Auto-load unfiltered remote library once when connected Host hasn't loaded yet
-  useEffect(() => {
-    const activeHostId = connect.clientSnapshot?.activeHost?.hostId;
-    if (
-      !isElectronDesktop ||
-      connect.clientSnapshot?.status !== 'connected' ||
-      !activeHostId ||
-      connect.remoteLibraryLoadedHostId === activeHostId ||
-      connect.isLoadingRemoteLibrary ||
-      connect.remoteLibraryError
-    ) {
-      return;
-    }
-    void connectStore.loadRemoteLibrary({ query: '' });
-  }, [
-    isElectronDesktop,
-    connect.clientSnapshot?.status,
-    connect.clientSnapshot?.activeHost?.hostId,
-    connect.remoteLibraryLoadedHostId,
-    connect.isLoadingRemoteLibrary,
-    connect.remoteLibraryError,
   ]);
 
   // Refresh Client Diagnostics whenever user visits Diagnostics tab (works even when local Host is OFF)
@@ -482,27 +460,12 @@ export function ServerPage() {
     }
   };
 
-  const handlePlayRemote = (dto: RemoteTrackDto) => {
-    void connectStore.playRemoteTrack(dto);
-  };
-
-  const handleQueueRemote = (dto: RemoteTrackDto, next = false) => {
-    const hostId = clientSnap?.activeHost?.hostId;
-    if (!hostId) return;
-    const compositeId = `remote::${hostId}::${dto.trackId}`;
-    if (next) {
-      uiStore.playNextInQueue(compositeId);
-    } else {
-      uiStore.addToQueue(compositeId);
-    }
-  };
-
   if (!isElectronDesktop) {
     return (
       <div className="mx-auto w-full max-w-[1120px] space-y-6 pb-36 pt-2">
         <div className="lp-glass-panel rounded-[26px] p-8">
           <h1 className="font-display text-[26px] font-semibold text-[var(--text-primary)]">
-            DoReMi Connect Server
+            NỐT Connect
           </h1>
           <p className="mt-2 text-[13.5px] text-[var(--text-secondary)]">
             Chức năng Personal Hybrid Server &amp; LAN Direct Streaming yêu cầu chạy trong ứng dụng desktop Electron trên Windows.
@@ -518,22 +481,27 @@ export function ServerPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-            DoReMi Connect · Phase 6.3 (LAN Direct &amp; Remote HTTPS)
+            NỐT Connect
           </p>
           <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-            Máy chủ nhạc cá nhân
+            Chia sẻ &amp; Nghe nhạc từ xa
           </h1>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Chia sẻ thư viện lossless nguyên bản qua mạng LAN nội bộ — không Cloud, không chuyển mã, không phụ thuộc VPN ngoài.
+            Truyền tải byte âm thanh gốc qua LAN hoặc Remote HTTPS — giữ nguyên chất lượng, không lưu nhạc lên Cloud.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           {clientSnap?.status === 'connected' && clientSnap.activeHost && (
-            <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-1.5 text-[12px] font-medium text-emerald-300">
+            <button
+              type="button"
+              data-testid="connect-open-remote-library-btn"
+              onClick={() => uiStore.navigate('library')}
+              className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-3.5 py-1.5 text-[12px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+            >
               <Wifi className="h-3.5 w-3.5" />
-              <span>Đang nghe từ: {clientSnap.activeHost.displayName}</span>
-            </div>
+              <span>Mở thư viện: {clientSnap.activeHost.displayName}</span>
+            </button>
           )}
 
           <button
@@ -565,9 +533,15 @@ export function ServerPage() {
         </div>
       </div>
 
-      {/* Section Navigation Pills */}
-      <div className="flex flex-wrap gap-2">
-        {navTabs.map((item) => {
+      {/* Section Navigation Pills (Minimalist Primary + Progressive Advanced Disclosure) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {navTabs
+          .filter((item) =>
+            showAdvancedTabs || tab === 'resources' || tab === 'diagnostics'
+              ? true
+              : item.id !== 'resources' && item.id !== 'diagnostics',
+          )
+          .map((item) => {
           const active = tab === item.id;
           return (
             <button
@@ -599,6 +573,15 @@ export function ServerPage() {
             </button>
           );
         })}
+        <button
+          type="button"
+          data-testid="server-toggle-advanced-tabs-btn"
+          onClick={() => setShowAdvancedTabs((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+        >
+          <span>{showAdvancedTabs ? 'Thu gọn nâng cao' : 'Nâng cao'}</span>
+          {showAdvancedTabs ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </button>
       </div>
 
       {(connect.actionError || hostSnap?.lastError) && (
@@ -612,10 +595,131 @@ export function ServerPage() {
       )}
 
       {/* =================================================================== */}
-      {/* A. SERVER OVERVIEW                                                  */}
+      {/* A. STATE-DRIVEN CONNECT OVERVIEW                                    */}
       {/* =================================================================== */}
       {tab === 'overview' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="space-y-5">
+          {/* Intent-driven Hero Banner adapting to actual Host & Client state */}
+          {(() => {
+            const remembered = clientSnap?.rememberedHosts ?? [];
+            const activeHost = clientSnap?.activeHost ?? null;
+            const isClientReady =
+              Boolean(activeHost) && clientSnap?.status === 'connected';
+            const isClientError =
+              Boolean(clientSnap?.lastError) && clientSnap?.status !== 'connected';
+            const hostRunning = hostSnap?.state === 'STANDBY' || hostSnap?.state === 'ACTIVE';
+
+            if (isClientReady && activeHost) {
+              return (
+                <div
+                  data-testid="connect-intent-ready"
+                  className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-emerald-500/30 bg-emerald-500/8 px-5 py-4"
+                >
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
+                      Sẵn sàng phát nhạc từ xa
+                    </p>
+                    <p className="mt-0.5 text-[15px] font-semibold text-[var(--text-primary)]">
+                      Đã kết nối tới {activeHost.displayName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      uiStore.setLibrarySource(`connect:${activeHost.hostId}`);
+                      uiStore.openLibraryTab('songs');
+                    }}
+                    style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+                    className="rounded-full px-4 py-2 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110"
+                  >
+                    Mở Thư viện nguồn này
+                  </button>
+                </div>
+              );
+            }
+
+            if (isClientError) {
+              return (
+                <div
+                  data-testid="connect-intent-recovery"
+                  className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-amber-500/35 bg-amber-500/10 px-5 py-4"
+                >
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-400">
+                      Cần khôi phục kết nối
+                    </p>
+                    <p className="mt-0.5 text-[14px] font-semibold text-[var(--text-primary)]">
+                      {activeHost?.displayName ? `${activeHost.displayName}: ` : ''}
+                      {clientSnap?.lastError}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('connect')}
+                    className="lp-btn-ghost rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                  >
+                    Kiểm tra &amp; Khôi phục
+                  </button>
+                </div>
+              );
+            }
+
+            if (!hostRunning && remembered.length === 0) {
+              return (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="connect-intent-onboarding">
+                  <div className="lp-glass-panel flex flex-col justify-between gap-4 rounded-[24px] p-5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                        Phát từ máy này (Host)
+                      </p>
+                      <h2 className="font-display mt-1 text-[18px] font-semibold text-[var(--text-primary)]">
+                        Chia sẻ thư viện nhạc của bạn
+                      </h2>
+                      <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                        Bật Host Server để các thiết bị khác trong nhà hoặc qua Remote HTTPS nghe trực tiếp byte gốc.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setTab('shared')}
+                        className="lp-btn-ghost rounded-full px-4 py-2 text-[12.5px] font-medium"
+                      >
+                        Chọn thư mục chia sẻ
+                      </button>
+                    </div>
+                  </div>
+                  <div className="lp-glass-panel flex flex-col justify-between gap-4 rounded-[24px] p-5">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                        Nghe từ máy khác (Client)
+                      </p>
+                      <h2 className="font-display mt-1 text-[18px] font-semibold text-[var(--text-primary)]">
+                        Kết nối tới máy tính chủ
+                      </h2>
+                      <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                        Quét mã QR hoặc dán mã mời 1 lần để mở thư viện lossless của bạn ở bất kỳ đâu.
+                      </p>
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('connect')}
+                        style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+                        className="rounded-full px-4 py-2 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110"
+                      >
+                        Ghép nối máy chủ
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            return null;
+          })()}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className="lp-glass-panel space-y-5 rounded-[26px] p-6 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -680,6 +784,23 @@ export function ServerPage() {
                 </p>
               </div>
             </div>
+
+            {hostSnap && (
+              <HostResourceGaugeGrid
+                hostState={hostSnap.state}
+                metrics={hostSnap.metrics}
+                maxActiveClients={hostSnap.config.resourceLimits.maxActiveClients}
+                activeSessionsCount={hostSnap.activeSessions.length}
+                authorizedDeviceCount={hostSnap.authorizedDevices.length}
+                configuredRemoteLimitMbps={null}
+                accentColor={userAccent.activeHex}
+                reducedMotion={uiStore.getSnapshot().preferences.reducedMotion}
+                onOpenDetailedResources={() => {
+                  setShowAdvancedTabs(true);
+                  setTab('resources');
+                }}
+              />
+            )}
 
             {/* Host Identity & Network Endpoints */}
             <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px]">
@@ -1018,30 +1139,51 @@ export function ServerPage() {
           {/* Side Guidance Card */}
           <div className="lp-glass-panel space-y-4 rounded-[26px] p-6">
             <h3 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
-              Kiến trúc Hybrid Phase 6.1
+              Hướng dẫn nhanh NỐT Connect
             </h3>
             <ul className="space-y-2.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
               <li className="flex items-start gap-2">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                <span>Mặc định TẮT khi mới cài đặt; chỉ mở cổng mạng khi bạn chủ động bật Host.</span>
+                <span>Mặc định TẮT khi mới cài đặt; chỉ mở cổng mạng khi bạn chủ động bật NỐT Host.</span>
               </li>
               <li className="flex items-start gap-2">
                 <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-                <span>Truyền phát file gốc (Direct Streaming + HTTP 206 Range), giữ nguyên file nhạc gốc trên ổ đĩa.</span>
+                <span>Truyền phát byte âm thanh gốc qua LAN Direct hoặc Remote HTTPS (Tailscale Funnel) ở chế độ chỉ đọc.</span>
               </li>
               <li className="flex items-start gap-2">
                 <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                <span>Yêu cầu ghép nối mã mời dùng 1 lần và xác minh vân tay TLS trước khi truy cập thư viện.</span>
+                <span>Ghép nối bằng mã QR/mã mời 1 lần kèm xác minh vân tay TLS SPKI và cấp quyền từng thiết bị.</span>
               </li>
               <li className="flex items-start gap-2">
                 <Laptop className="mt-0.5 h-4 w-4 shrink-0 text-violet-400" />
-                <span>Trình phát cục bộ &amp; Connect Client hoạt động độc lập ngay cả khi Host của máy này đang TẮT.</span>
+                <span>Nghe nhạc cục bộ và kết nối tới Host khác hoạt động độc lập ngay cả khi Host của máy này đang tắt.</span>
               </li>
             </ul>
 
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3.5 text-[11.5px] text-[var(--text-muted)]">
-              <strong>Lưu ý phạm vi Phase 6.1:</strong> Chỉ hỗ trợ mạng LAN nội bộ. Ghép nối QR đầy đủ, Tailscale Funnel từ xa và ứng dụng Android sẽ thuộc các Phase tiếp theo.
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setTab('shared')}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+              >
+                Chọn thư mục chia sẻ
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('connect')}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+              >
+                Nghe từ máy khác
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('devices')}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+              >
+                Quản lý thiết bị
+              </button>
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -1114,7 +1256,7 @@ export function ServerPage() {
           <div className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Thư mục đã lập chỉ mục trong DoReMi
+                Thư mục đã lập chỉ mục trong NỐT
               </h3>
               <button
                 type="button"
@@ -1231,7 +1373,7 @@ export function ServerPage() {
                         <div className="relative rounded-2xl bg-white p-2.5 shadow-sm">
                           <img
                             src={inv.qrDataUrl}
-                            alt="Mã QR ghép nối DoReMi Connect"
+                            alt="Mã QR ghép nối NỐT Connect"
                             data-testid="pairing-qr-image"
                             className={`h-40 w-40 object-contain ${countdown.expired || inv.used ? 'opacity-25 blur-[2px]' : ''}`}
                           />
@@ -1661,11 +1803,11 @@ export function ServerPage() {
                   {clientSnap?.status === 'connected' ? (
                     <button
                       type="button"
-                      onClick={() => void connectStore.loadRemoteLibrary({ forceRefresh: true })}
+                      data-testid="server-open-library-btn"
+                      onClick={() => uiStore.openLibrarySource(`connect:${activeOrIntendedHost.hostId}`)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Làm mới
+                      M? th? vi?n m?y ch?
                     </button>
                   ) : (
                     <button
@@ -1691,274 +1833,6 @@ export function ServerPage() {
                 </div>
               </div>
 
-              {/* Remote Library Browsing Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
-                <div className="flex items-center gap-2">
-                  {(['tracks', 'albums', 'artists'] as const).map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => setRemoteViewTab(sub)}
-                      className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
-                        remoteViewTab === sub
-                          ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {sub === 'tracks' ? 'Bài hát' : sub === 'albums' ? 'Album' : 'Nghệ sĩ'}
-                    </button>
-                  ))}
-                  {(connect.remoteSearchQuery || connect.selectedRemoteAlbumKey || connect.selectedRemoteArtist) && (
-                    <button
-                      type="button"
-                      data-testid="remote-clear-filters-btn"
-                      onClick={() => {
-                        setRemoteViewTab('tracks');
-                        void connectStore.clearRemoteFilters();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
-                    >
-                      <X className="h-3 w-3" />
-                      Xóa bộ lọc
-                    </button>
-                  )}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void connectStore.searchRemoteLibrary(connect.remoteSearchInput);
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <div className="relative flex items-center">
-                    <input
-                      type="text"
-                      data-testid="remote-search-input"
-                      placeholder="Tìm bài hát, nghệ sĩ, album trên Host..."
-                      value={connect.remoteSearchInput}
-                      onChange={(e) => connectStore.setRemoteSearchInput(e.target.value)}
-                      className="w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] py-1.5 pl-3 pr-8 text-[12.5px] text-[var(--text-primary)] outline-none"
-                    />
-                    {(connect.remoteSearchInput || connect.remoteSearchQuery) && (
-                      <button
-                        type="button"
-                        data-testid="remote-search-clear-btn"
-                        aria-label="Xóa tìm kiếm"
-                        onClick={() => void connectStore.clearRemoteSearch()}
-                        className="absolute right-2 rounded-md p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="submit"
-                    data-testid="remote-search-submit-btn"
-                    className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-hover)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)]"
-                  >
-                    Tìm
-                  </button>
-                </form>
-              </div>
-
-              {(connect.remoteSearchQuery || connect.selectedRemoteAlbumKey || connect.selectedRemoteArtist) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3.5 py-2 text-[12px]">
-                  <span className="text-[var(--text-secondary)]">
-                    Đang hiển thị kết quả đã lọc
-                    {connect.remoteSearchQuery ? ` · Từ khóa: "${connect.remoteSearchQuery}"` : ''}
-                    {connect.selectedRemoteArtist ? ` · Nghệ sĩ: ${connect.selectedRemoteArtist}` : ''}
-                    {connect.selectedRemoteAlbumKey ? ' · Theo Album đã chọn' : ''}
-                    {` (${connect.remoteTracksTotal} bài)`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRemoteViewTab('tracks');
-                      void connectStore.clearRemoteFilters();
-                    }}
-                    className="font-semibold text-[var(--text-primary)] underline underline-offset-2"
-                  >
-                    Về thư viện đầy đủ
-                  </button>
-                </div>
-              )}
-
-              {/* Remote Library Content */}
-              {remoteViewTab === 'tracks' && (
-                <div className="space-y-2">
-                  {connect.remoteLibraryError ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200">
-                      <span>Không thể tải danh sách từ Host: {connect.remoteLibraryError}</span>
-                      <button
-                        type="button"
-                        onClick={() => void connectStore.loadRemoteLibrary({ forceRefresh: true })}
-                        className="rounded-xl bg-rose-500/20 px-3 py-1.5 text-[12px] font-semibold text-rose-100"
-                      >
-                        Thử lại
-                      </button>
-                    </div>
-                  ) : connect.remoteTracks.length === 0 ? (
-                    <div className="py-6 text-center text-[13px] text-[var(--text-muted)]">
-                      <p>
-                        {connect.isLoadingRemoteLibrary
-                          ? 'Đang tải thư viện từ Host...'
-                          : connect.remoteSearchQuery || connect.selectedRemoteAlbumKey || connect.selectedRemoteArtist
-                            ? 'Không tìm thấy bài hát phù hợp với bộ lọc hiện tại.'
-                            : 'Thư viện chia sẻ trên Host hiện chưa có bài hát nào.'}
-                      </p>
-                      {!connect.isLoadingRemoteLibrary &&
-                        (connect.remoteSearchQuery || connect.selectedRemoteAlbumKey || connect.selectedRemoteArtist) && (
-                          <button
-                            type="button"
-                            onClick={() => void connectStore.clearRemoteFilters()}
-                            className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
-                          >
-                            Xóa tìm kiếm &amp; hiển thị tất cả
-                          </button>
-                        )}
-                    </div>
-                  ) : (
-                    connect.remoteTracks.map((dto) => {
-                      const compositeId = `remote::${activeOrIntendedHost.hostId}::${dto.trackId}`;
-                      const isCurrent = playback.currentTrackId === compositeId;
-                      const thumbUrl = dto.hasArtwork
-                        ? buildRemoteArtworkMediaUrl(
-                            activeOrIntendedHost.hostId,
-                            dto.trackId,
-                            'thumb',
-                            dto.artworkHash,
-                          )
-                        : DEFAULT_DOREMI_ARTWORK_URL;
-                      return (
-                        <div
-                          key={dto.trackId}
-                          data-testid={`remote-track-row-${dto.trackId}`}
-                          className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 transition ${
-                            isCurrent
-                              ? 'border-[var(--border-glass)] bg-[var(--surface-hover)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--surface-glass-light)] hover:bg-[var(--surface-hover)]'
-                          }`}
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <img
-                              src={thumbUrl}
-                              alt=""
-                              loading="lazy"
-                              decoding="async"
-                              className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                              onError={(e) => {
-                                e.currentTarget.src = DEFAULT_DOREMI_ARTWORK_URL;
-                              }}
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                                {dto.title}
-                              </p>
-                              <p className="truncate text-[11.5px] text-[var(--text-muted)]">
-                                {dto.artist}
-                                {dto.album ? ` · ${dto.album}` : ''} ·{' '}
-                                {(dto.codec || dto.container || 'AUDIO').toUpperCase()}
-                                {dto.bitDepth ? ` ${dto.bitDepth}-bit` : ''}
-                                {dto.sampleRateHz
-                                  ? `/${Number((dto.sampleRateHz / 1000).toFixed(1))}kHz`
-                                  : ''}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="font-mono-tabular text-[11.5px] text-[var(--text-muted)]">
-                              {dto.durationMs ? formatDurationSeconds(Math.round(dto.durationMs / 1000)) : '—'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleQueueRemote(dto, true)}
-                              title="Phát tiếp theo"
-                              className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
-                            >
-                              <ListPlus className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handlePlayRemote(dto)}
-                              style={{
-                                backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
-                                color: userAccent.activeHex,
-                              }}
-                              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12px] font-semibold"
-                            >
-                              <Play className="h-3.5 w-3.5 fill-current" />
-                              Phát
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-
-                  {connect.remoteTracksHasMore && (
-                    <div className="pt-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => void connectStore.loadRemoteLibrary({ append: true })}
-                        className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
-                      >
-                        Tải thêm ({connect.remoteTracks.length}/{connect.remoteTracksTotal})
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {remoteViewTab === 'albums' && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {connect.remoteAlbums.map((alb) => (
-                    <button
-                      key={alb.albumKey}
-                      type="button"
-                      onClick={() => {
-                        setRemoteViewTab('tracks');
-                        void connectStore.loadRemoteLibrary({ albumKey: alb.albumKey, artist: null });
-                      }}
-                      className="flex items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3 text-left transition hover:bg-[var(--surface-hover)]"
-                    >
-                      <Disc3 className="h-9 w-9 shrink-0 text-[var(--text-muted)]" />
-                      <div className="min-w-0">
-                        <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                          {alb.title}
-                        </p>
-                        <p className="truncate text-[11.5px] text-[var(--text-muted)]">
-                          {alb.artist} · {alb.trackCount} bài
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {remoteViewTab === 'artists' && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {connect.remoteArtists.map((art) => (
-                    <button
-                      key={art.name}
-                      type="button"
-                      onClick={() => {
-                        setRemoteViewTab('tracks');
-                        void connectStore.loadRemoteLibrary({ artist: art.name, albumKey: null });
-                      }}
-                      className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-4 py-3 text-left transition hover:bg-[var(--surface-hover)]"
-                    >
-                      <span className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
-                        {art.name}
-                      </span>
-                      <span className="text-[11.5px] text-[var(--text-muted)]">
-                        {art.trackCount} bài · {art.albumCount} album
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 
@@ -2478,7 +2352,7 @@ export function ServerPage() {
             {/* Total DoReMi Process Metrics */}
             <div className="lp-glass-panel space-y-3 rounded-[24px] p-5">
               <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
-                Tiến trình DoReMi (Main)
+                Tiến trình NỐT (Main)
               </h3>
               <dl className="space-y-2 text-[12.5px]">
                 <div className="flex justify-between">
@@ -2558,7 +2432,48 @@ export function ServerPage() {
                 Trạng thái thực tế của Host, Client, luồng phát nhạc LAN (Stream Traces) và hướng dẫn cấu hình mạng nội bộ Windows.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="open-settings-playback-diagnostics"
+                onClick={() => uiStore.openSettingsSection('diagnostics')}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              >
+                Chẩn đoán phát nhạc ({traceSnap.eventCount})
+              </button>
+              <button
+                type="button"
+                data-testid="playback-trace-toggle"
+                className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-semibold"
+                onClick={() => {
+                  if (playbackTrace.isRecording()) {
+                    playbackTrace.stop();
+                    return;
+                  }
+                  const current = playbackTrace.getSnapshot();
+                  if (
+                    current.hasUnsavedSession &&
+                    typeof window !== 'undefined' &&
+                    !window.confirm(
+                      'Phiên chẩn đoán hiện tại chưa được xuất JSON. Bắt đầu phiên mới sẽ xóa dữ liệu phiên cũ. Tiếp tục?',
+                    )
+                  ) {
+                    return;
+                  }
+                  playbackTrace.start();
+                }}
+              >
+                {recordingPlayback ? 'Kết thúc ghi' : 'Ghi chẩn đoán phát nhạc'}
+              </button>
+              {recordingPlayback && (
+                <button
+                  type="button"
+                  className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-semibold"
+                  onClick={() => playbackTrace.add('user-observed-interruption')}
+                >
+                  Đánh dấu lỗi
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void connectStore.refreshSnapshots()}
@@ -2569,25 +2484,60 @@ export function ServerPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const report = JSON.stringify(
-                    {
-                      generatedAt: new Date().toISOString(),
-                      hostDiagnostics: hostSnap?.diagnostics ?? null,
-                      clientDiagnostics: clientDiag ?? null,
-                    },
-                    null,
-                    2,
+                data-testid="playback-trace-export"
+                onClick={async () => {
+                  const api = window.losslessApi;
+                  const [host, client, identity] = await Promise.allSettled([
+                    api?.connectGetHostSnapshot?.(),
+                    api?.connectGetClientDiagnostics?.(),
+                    api?.getRuntimeDiagnosticsIdentity?.(),
+                  ]);
+                  const hostData = host.status === 'fulfilled' ? host.value ?? hostSnap : hostSnap;
+                  const clientData = client.status === 'fulfilled' ? client.value ?? clientDiag : clientDiag;
+                  const runtimeIdentity = identity.status === 'fulfilled' ? identity.value ?? null : null;
+
+                  if (api?.exportPlaybackDiagnosticsJson) {
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const now = new Date();
+                    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+                    const res = await exportPlaybackTraceReport({
+                      host: hostData?.diagnostics ?? null,
+                      client: clientData ?? null,
+                      blockerActive: hostData?.power?.blockerActive ?? null,
+                      runtimeIdentity,
+                      suggestedFileName: `doremi-playback-trace-${stamp}.json`,
+                    });
+                    if (!res.canceled && !res.error) {
+                      setCopiedDiagReport(true);
+                      setTimeout(() => setCopiedDiagReport(false), 1500);
+                    }
+                    return;
+                  }
+
+                  const report = buildPlaybackTraceReport(
+                    hostData?.diagnostics ?? null,
+                    clientData ?? null,
+                    hostData?.power?.blockerActive ?? null,
+                    runtimeIdentity,
                   );
-                  void navigator.clipboard?.writeText(report).then(() => {
-                    setCopiedDiagReport(true);
-                    setTimeout(() => setCopiedDiagReport(false), 2000);
-                  });
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], {
+                    type: 'application/json',
+                  }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'doremi-playback-diagnostics.json';
+                  link.click();
+                  const currentSnap = playbackTrace.getSnapshot();
+                  if (currentSnap.state === 'stopped' && currentSnap.sessionId) {
+                    playbackTrace.markExported();
+                  }
+                  setCopiedDiagReport(true);
+                  setTimeout(() => { URL.revokeObjectURL(url); setCopiedDiagReport(false); }, 1500);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
               >
-                {copiedDiagReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedDiagReport ? 'Đã sao chép' : 'Sao chép báo cáo Connect'}
+                {copiedDiagReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Download className="h-3.5 w-3.5" />}
+                {copiedDiagReport ? 'Đã lưu báo cáo' : 'Xuất JSON'}
               </button>
             </div>
           </div>

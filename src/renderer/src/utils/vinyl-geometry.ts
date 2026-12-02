@@ -73,6 +73,8 @@ export const VINYL_GROOVE_OUTER_RADIUS = 392;
 // Upper-right top-entering pivot above the platter rim (distance from (500,500) = 546.3 > 482)
 export const TONEARM_PIVOT_X = 768;
 export const TONEARM_PIVOT_Y = 24;
+export const TONEARM_SWAP_LIFT_SCALE = 1.028;
+const TONEARM_SWAP_ANGLE_DEG = -26;
 
 // Base needle landing at outer playable groove (dx = +293, dy = +136 from center => r = 323.0)
 // Headshell translate(808, 595) rotate(20) with local tip (0, 44) lands cleanly at (793, 636)!
@@ -118,7 +120,7 @@ export function computeVinylTonearmGeometry(options: {
 
   let angleDeg: number;
   if (options.isSwappingOff) {
-    angleDeg = -26;
+    angleDeg = TONEARM_SWAP_ANGLE_DEG;
   } else if (options.isPlaying || options.forceOnGroove) {
     angleDeg = 1 + safeRatio * 11;
   } else {

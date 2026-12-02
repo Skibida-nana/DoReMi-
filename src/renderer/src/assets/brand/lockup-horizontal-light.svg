@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" width="720" height="220" role="img" aria-label="NỐT — nốt.">
+  
+  <g transform="translate(28, 20) scale(0.175)">
+    
+  <g fill="none" stroke="none">
+    <!-- Outer vinyl / letter O body -->
+    <circle cx="512" cy="620" r="238" stroke="#252523" stroke-width="82" />
+    <!-- Subtle concentric vinyl groove -->
+    <circle cx="512" cy="620" r="152" stroke="#A69B87" stroke-width="18" opacity="0.85" />
+    <!-- Center label ring & spindle hole -->
+    <circle cx="512" cy="620" r="78" fill="#252523" />
+    <circle cx="512" cy="620" r="25" fill="#EAE4D8" />
+    <!-- Vietnamese circumflex ^ -->
+    <path d="M 370 314 L 512 194 L 654 314" stroke="#252523" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- Vietnamese acute accent ´ -->
+    <path d="M 638 214 L 740 126" stroke="#252523" stroke-width="56" stroke-linecap="round" fill="none" />
+  </g>
+  </g>
+  <text x="240" y="142" font-family="'Cambria', 'Times New Roman', serif" font-size="108" font-weight="700" letter-spacing="-2" fill="#252523">nố<tspan dx="-14">t</tspan><tspan dx="-2" fill="#A69B87">.</tspan></text>
+</svg>

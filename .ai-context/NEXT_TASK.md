@@ -1,16 +1,14 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
-- **Active Task**: `PHASE-6.6.7-PLAYBACK-PERFORMANCE-STABILIZATION` · `PARTIAL · AWAITING_PHYSICAL_UAT`.
-- **Last Updated**: 2026-11-30
-- **Previous Task**: `PHASE-6.6-COMBINED-IMPLEMENTATION` · `COMPLETED` · [Báo cáo](../docs/phase-6/PHASE_6.6_REPORT.md).
-- **Current Checkpoint**: `release/v1.0.0-rc.9-phase66-uat-fix/` · Electron 248/248, benchmark 25/25, smoke hai boot, 5 SHA-256. Review `APPROVED_WITH_NOTES`.
-- **Recovery**: `backups/phase-6.6-pre-6.6.7-checkpoint/` chứa 59 tệp working tree trước khi sửa. HEAD `21f1dc4`.
-- **Next Task**: Thử lại Host/Client thật với 6.6.7. Ưu tiên codec và transport đang gặp chuyển chậm hoặc rebuffer, rồi Search, Vinyl và Lyrics. [Checklist](../docs/phase-6/PHASE_6.6.7_WINDOWS_UAT.md).
-- **Next Task Status**: `AWAITING_USER_VALIDATION`. Phase 6.7/6.8 giữ `UNCONFIRMED`. Windows Sleep `SKIPPED · TASK_PARTIAL`. [Báo cáo](../docs/phase-6/PHASE_6.6.7_REPORT.md).
+- **Checkpoint** `PHASE-7.10-FINAL-PRODUCT-UX-OVERHAUL-RC3`. Phase 7.3–7.10 hoàn tất (bao gồm khôi phục nhận diện đĩa than tím cổ điển giữ tên **NỐT**, điều khiển cửa sổ Windows gốc & bỏ toolbar góc trên phải, sửa 2 thanh dọc Editorial Gallery, cải tổ Sidebar/Library/Search/Connect, sửa nền trong suốt, độ mờ kính, dynamic palette & vòng đời Ultra Compact cho NỐT Mini), đóng gói ứng viên `release/v1.0.0-rc.9-phase7-integrated-uat-rc3` và qua kiểm thử Electron không-FFmpeg (`296 PASS / 0 FAIL / 4 SKIP`). W11-B0 `PASS_FIXTURE`. [Tiến độ và giới hạn](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
+- **Tiếp theo** `COMBINED-PHASE-7-UAT` trên ứng viên `phase7-integrated-uat-rc3` theo [Checklist UAT tích hợp](../docs/phase-7/PHASE7-COMBINED-UAT-CHECKLIST.md) (nghiệm thu thủ công 2 máy A/B cho nhóm A–L, và chạy bổ sung `phase667-fix4-transition-and-warmup.test.ts` trên môi trường có `ffmpeg.exe`). Không tự động chuyển sang Phase 08 khi chưa có phê duyệt sau UAT.
+- **Cổng** Combined Phase 7 UAT `PENDING`. Windows Stable `BLOCKED`. Phase 6.7/6.8 `UNKNOWN` ngoài Windows gate. W11/W12 giữ nghĩa vụ phát hành trong Phase 08/09. [Ma trận](../docs/phase-7/DOREMI_RELEASE_READINESS_MATRIX.md)
+- **Ứng viên đã nghiệm thu** FIX4-R3 `phase66.7-uat-fix4-r3-20261202`, recovery checkpoint 20 tệp. [Báo cáo](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md) [SHA256SUMS](../release/v1.0.0-rc.9-phase66-uat-fix.4-r3/SHA256SUMS.txt)
+- **Last Updated** 2026-12-02
 
 ---
 
-## 1. Checkpoint Phase 6.6.7
+## 1. Checkpoint lịch sử Phase 6.6.7
 
 | Stage | Việc đã thực hiện | Phần cần tiếp tục |
 |---|---|---|
@@ -44,5 +42,5 @@
 
 ## 3. Điểm khôi phục & Backlog bảo toàn
 - **Recovery Checkpoints**: `release/v1.0.0-rc.9-uat-fix/` (bản ứng viên đã vượt Physical UAT `16/16`), `backups/phase-6.4-pre-phase65-checkpoint/` (`352` tệp), `backups/phase-6.3-rc7-checkpoint/` (`324` tệp), `backups/phase-6.2-rc6-checkpoint/`.
-- **Phase 7 backlog**: `UI-BACKLOG-02/03/04` vẫn theo kế hoạch. Theo dõi các phần Vinyl/Lyrics còn mở của `UI-BACKLOG-01/05/06` ở [KNOWN_ISSUES](./KNOWN_ISSUES.md).
-- **Phase 6.7 & 6.8**: Giữ trạng thái `PENDING / UNCONFIRMED` theo [`ROADMAP.md`](./ROADMAP.md) cho đến khi chủ dự án xác nhận tên và đặc tả chính thức.
+- **Phase 7 backlog** `UI-BACKLOG-02` chờ UAT tích hợp. `UI-BACKLOG-03/04` thuộc 7.9. Theo dõi Lyrics theo `UI-BACKLOG-05/06`. [KNOWN_ISSUES](./KNOWN_ISSUES.md)
+- **Phase 6.7 & 6.8** `UNKNOWN` ngoài Windows gate. [ROADMAP](./ROADMAP.md)

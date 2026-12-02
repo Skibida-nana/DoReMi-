@@ -1,5 +1,7 @@
 export const IPC_CHANNELS = {
   APP_GET_INFO: 'app:get-info',
+  APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY: 'app:get-runtime-diagnostics-identity',
+  APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON: 'app:export-playback-diagnostics-json',
   APP_PROBE_CODECS: 'app:probe-codecs',
   LIBRARY_GET_SNAPSHOT: 'library:get-snapshot',
   LIBRARY_IMPORT_FILES: 'library:import-files',
@@ -140,6 +142,19 @@ export const IPC_CHANNELS = {
   CONNECT_CLIENT_GET_LYRICS: 'connect:client-get-lyrics',
   CONNECT_CLIENT_GET_DIAGNOSTICS: 'connect:client-get-diagnostics',
   CONNECT_CLIENT_STATE_CHANGED: 'connect:client-state-changed',
+  SESSION_RESTORE_LOAD: 'session:restore-load',
+  SESSION_RESTORE_SAVE: 'session:restore-save',
+  SESSION_RESTORE_CLEAR: 'session:restore-clear',
+  MINI_PLAYER_GET_STATE: 'mini-player:get-state',
+  MINI_PLAYER_PUBLISH_STATE: 'mini-player:publish-state',
+  MINI_PLAYER_ON_STATE: 'mini-player:on-state',
+  MINI_PLAYER_DISPATCH_ACTION: 'mini-player:dispatch-action',
+  MINI_PLAYER_ON_ACTION: 'mini-player:on-action',
+  MINI_PLAYER_ENTER: 'mini-player:enter',
+  MINI_PLAYER_RESTORE: 'mini-player:restore',
+  MINI_PLAYER_HIDE: 'mini-player:hide',
+  MINI_PLAYER_SET_MODE: 'mini-player:set-mode',
+  MINI_PLAYER_SET_PIN: 'mini-player:set-pin',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -21,9 +21,12 @@ interface InternalActiveStream {
   bytesSent: number;
   isPartial: boolean;
   abortController: AbortController;
+  intent: StreamIntent;
 }
 
 const MAX_CONCURRENT_STREAMS_PER_DEVICE = 4;
+export type StreamIntent = 'playback' | 'seek' | 'recovery' | 'read-ahead' | 'warmup';
+const isSpeculative = (intent: StreamIntent) => intent === 'read-ahead' || intent === 'warmup';
 
 interface ThroughputSample {
   timestampMs: number;
@@ -42,6 +45,7 @@ const ACTIVE_PLAYBACK_EVIDENCE_IDLE_MS = 45_000;
 export class ResourceBudgetManager {
   private limits: ConnectResourceLimits;
   private activeHttpRequests = 0;
+  private warmupRequest: { deviceId: string; abort: AbortController } | null = null;
   private perDeviceHttpRequests = new Map<string, number>();
   private activeArtworkRequests = 0;
   private perDeviceArtworkRequests = new Map<string, number>();
@@ -83,6 +87,8 @@ export class ResourceBudgetManager {
   }
 
   markHostStopped(): void {
+    this.warmupRequest?.abort.abort();
+    this.warmupRequest = null;
     this.abortAllStreams('Host stopped');
     this.activeHttpRequests = 0;
     this.perDeviceHttpRequests.clear();
@@ -104,6 +110,7 @@ export class ResourceBudgetManager {
   }
 
   markDeviceDisconnected(deviceId: string): void {
+    if (this.warmupRequest?.deviceId === deviceId) this.warmupRequest.abort.abort();
     this.connectedDeviceLastSeen.delete(deviceId);
     this.abortStreamsForDevice(deviceId, 'Device disconnected');
   }
@@ -111,8 +118,23 @@ export class ResourceBudgetManager {
   tryEnterHttpRequest(
     deviceId?: string,
     lane: 'default' | 'artwork' = 'default',
-  ): { ok: true; release: () => void } | { ok: false; reason: string } {
+    warmup = false,
+  ): { ok: true; release: () => void; signal?: AbortSignal } | { ok: false; reason: string } {
     const isArtwork = lane === 'artwork';
+    if (warmup) {
+      if (!deviceId || isArtwork || this.warmupRequest || this.activeHttpRequests || this.activeStreams.size ||
+          this.limits.maxGlobalRequests < 2 || this.limits.maxRequestsPerDevice < 2) {
+        return { ok: false, reason: 'Foreground capacity is unavailable for warmup.' };
+      }
+      const request = { deviceId, abort: new AbortController() };
+      // The single warmup lane leaves the foreground HTTP slots free while cancellation drains.
+      this.warmupRequest = request;
+      return {
+        ok: true, signal: request.abort.signal,
+        release: () => { if (this.warmupRequest === request) this.warmupRequest = null; },
+      };
+    }
+    if (!isArtwork) this.warmupRequest?.abort.abort();
     const maxGlobal = isArtwork
       ? Math.max(48, this.limits.maxGlobalRequests)
       : this.limits.maxGlobalRequests;
@@ -170,7 +192,7 @@ export class ResourceBudgetManager {
   canStartPlaybackStream(deviceId: string): { ok: true } | { ok: false; reason: string } {
     const activeClientIds = new Set<string>();
     for (const stream of this.activeStreams.values()) {
-      activeClientIds.add(stream.deviceId);
+      if (stream.intent !== 'warmup') activeClientIds.add(stream.deviceId);
     }
     if (!activeClientIds.has(deviceId) && activeClientIds.size >= this.limits.maxActiveClients) {
       return {
@@ -188,32 +210,53 @@ export class ResourceBudgetManager {
     rootId: string;
     isPartial: boolean;
     transport?: ConnectTransportMode;
-  }): {
+    intent?: StreamIntent;
+  }): { accepted: false; code: 'CLIENT_LIMIT_REACHED' | 'CONCURRENCY_LIMIT' } | {
+    accepted: true;
     sessionId: string;
     signal: AbortSignal;
     recordBytesRead: (n: number) => void;
     recordBytesSent: (n: number) => void;
     finish: () => void;
   } {
-    // Evict oldest open stream for the same device if it exceeds MAX_CONCURRENT_STREAMS_PER_DEVICE
-    // (protects public/LAN Host from abandoned seek sockets without breaking normal multi-range ALAC/FLAC)
+    if (!this.canStartPlaybackStream(params.deviceId).ok) {
+      return { accepted: false, code: 'CLIENT_LIMIT_REACHED' };
+    }
+    const intent = params.intent ?? 'playback';
     const deviceStreams: InternalActiveStream[] = [];
     for (const s of this.activeStreams.values()) {
       if (s.deviceId === params.deviceId) {
         deviceStreams.push(s);
       }
     }
-    while (deviceStreams.length >= MAX_CONCURRENT_STREAMS_PER_DEVICE) {
-      const oldest = deviceStreams.shift();
-      if (oldest) {
-        oldest.abortController.abort(new Error('Evicted oldest stream session for device'));
-        this.activeStreams.delete(oldest.sessionId);
+    const speculative = deviceStreams.find((stream) => isSpeculative(stream.intent));
+    if (intent === 'warmup' && (this.warmupRequest?.deviceId !== params.deviceId ||
+        this.warmupRequest.abort.signal.aborted || this.activeStreams.size)) {
+      return { accepted: false, code: 'CONCURRENCY_LIMIT' };
+    }
+    if (intent === 'read-ahead' && (speculative ||
+        deviceStreams.length === 0 || deviceStreams.every((stream) => stream.abortController.signal.aborted) ||
+        deviceStreams.length >= MAX_CONCURRENT_STREAMS_PER_DEVICE - 1 ||
+        this.activeStreams.size !== deviceStreams.length)) {
+      return { accepted: false, code: 'CONCURRENCY_LIMIT' };
+    }
+    if (deviceStreams.length >= MAX_CONCURRENT_STREAMS_PER_DEVICE) {
+      // The cancelled stream keeps its slot until its pipeline and file handle finish.
+      speculative?.abortController.abort(new Error('Foreground demand requires the stream slot'));
+      return { accepted: false, code: 'CONCURRENCY_LIMIT' };
+    }
+    if (!isSpeculative(intent)) this.warmupRequest?.abort.abort();
+    if (!isSpeculative(intent) && this.activeStreams.size !== deviceStreams.length) {
+      for (const stream of this.activeStreams.values()) {
+        if (stream.deviceId !== params.deviceId && isSpeculative(stream.intent)) {
+          stream.abortController.abort(new Error('Foreground demand from another Client'));
+        }
       }
     }
 
     const nowMs = Date.now();
     const sessionId = crypto.randomUUID();
-    const abortController = new AbortController();
+    const abortController = (intent === 'warmup' ? this.warmupRequest?.abort : undefined) ?? new AbortController();
     const entry: InternalActiveStream = {
       sessionId,
       deviceId: params.deviceId,
@@ -227,6 +270,7 @@ export class ResourceBudgetManager {
       bytesSent: 0,
       isPartial: params.isPartial,
       abortController,
+      intent,
     };
 
     const wasEmpty = this.activeStreams.size === 0;
@@ -238,6 +282,7 @@ export class ResourceBudgetManager {
 
     let finished = false;
     return {
+      accepted: true,
       sessionId,
       signal: abortController.signal,
       recordBytesRead: (n: number) => {
@@ -274,11 +319,11 @@ export class ResourceBudgetManager {
   }
 
   abortRemoteStreamsForDevice(deviceId: string, reason = 'Remote access permission revoked'): number {
+    if (this.warmupRequest?.deviceId === deviceId) this.warmupRequest.abort.abort();
     let count = 0;
-    for (const [id, stream] of this.activeStreams.entries()) {
-      if (stream.deviceId === deviceId && stream.transport === 'remote-https') {
+    for (const stream of this.activeStreams.values()) {
+      if (stream.deviceId === deviceId && stream.transport === 'remote-https' && !stream.abortController.signal.aborted) {
         stream.abortController.abort(new Error(reason));
-        this.activeStreams.delete(id);
         count += 1;
       }
     }
@@ -289,11 +334,11 @@ export class ResourceBudgetManager {
   }
 
   abortAllRemoteStreams(reason = 'Remote Access disabled'): number {
+    this.warmupRequest?.abort.abort();
     let count = 0;
-    for (const [id, stream] of this.activeStreams.entries()) {
-      if (stream.transport === 'remote-https') {
+    for (const stream of this.activeStreams.values()) {
+      if (stream.transport === 'remote-https' && !stream.abortController.signal.aborted) {
         stream.abortController.abort(new Error(reason));
-        this.activeStreams.delete(id);
         count += 1;
       }
     }
@@ -310,13 +355,12 @@ export class ResourceBudgetManager {
   sweepAbandonedStreams(maxIdleMs: number, transportFilter?: ConnectTransportMode): number {
     const now = Date.now();
     let count = 0;
-    for (const [id, stream] of this.activeStreams.entries()) {
+    for (const stream of this.activeStreams.values()) {
       if (transportFilter && stream.transport !== transportFilter) {
         continue;
       }
-      if (now - stream.lastChunkAtMs > maxIdleMs) {
+      if (!stream.abortController.signal.aborted && now - stream.lastChunkAtMs > maxIdleMs) {
         stream.abortController.abort(new Error('Abandoned stream idle limit exceeded'));
-        this.activeStreams.delete(id);
         count += 1;
       }
     }
@@ -332,7 +376,8 @@ export class ResourceBudgetManager {
   getActivePlaybackDeviceIds(maxEvidenceIdleMs = ACTIVE_PLAYBACK_EVIDENCE_IDLE_MS, now = Date.now()): string[] {
     const ids = new Set<string>();
     for (const stream of this.activeStreams.values()) {
-      if (now - stream.lastChunkAtMs <= maxEvidenceIdleMs) {
+      if (!isSpeculative(stream.intent) && !stream.abortController.signal.aborted &&
+          now - stream.lastChunkAtMs <= maxEvidenceIdleMs) {
         ids.add(stream.deviceId);
       }
     }
@@ -347,11 +392,11 @@ export class ResourceBudgetManager {
   }
 
   abortStreamsForDevice(deviceId: string, reason = 'Device access revoked'): number {
+    if (this.warmupRequest?.deviceId === deviceId) this.warmupRequest.abort.abort();
     let count = 0;
-    for (const [id, stream] of this.activeStreams.entries()) {
-      if (stream.deviceId === deviceId) {
+    for (const stream of this.activeStreams.values()) {
+      if (stream.deviceId === deviceId && !stream.abortController.signal.aborted) {
         stream.abortController.abort(new Error(reason));
-        this.activeStreams.delete(id);
         count += 1;
       }
     }
@@ -364,10 +409,9 @@ export class ResourceBudgetManager {
 
   abortStreamsForRoot(rootId: string, reason = 'Shared source removed'): number {
     let count = 0;
-    for (const [id, stream] of this.activeStreams.entries()) {
-      if (stream.rootId === rootId) {
+    for (const stream of this.activeStreams.values()) {
+      if (stream.rootId === rootId && !stream.abortController.signal.aborted) {
         stream.abortController.abort(new Error(reason));
-        this.activeStreams.delete(id);
         count += 1;
       }
     }
@@ -380,10 +424,10 @@ export class ResourceBudgetManager {
   abortAllStreams(reason = 'Host stopping'): number {
     let count = 0;
     for (const stream of this.activeStreams.values()) {
+      if (stream.abortController.signal.aborted) continue;
       stream.abortController.abort(new Error(reason));
       count += 1;
     }
-    this.activeStreams.clear();
     return count;
   }
 
@@ -503,7 +547,7 @@ export class ResourceBudgetManager {
         connectedDeviceCount,
         activePlaybackClients: activeClientIds.length,
         activePlaybackSessions: this.activeStreams.size,
-        activeHttpRequests: this.activeHttpRequests,
+        activeHttpRequests: this.activeHttpRequests + Number(this.warmupRequest !== null),
         totalBytesReadByStreamer: this.totalBytesRead,
         totalBytesTransmitted: this.totalBytesSent,
         currentThroughputBytesPerSec:

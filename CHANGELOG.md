@@ -1,5 +1,18 @@
 # Changelog — DoReMi Desktop (Windows)
 
+## RC9 Phase 6.6.7 UAT-FIX3 — 2026-12-01
+
+- Khôi phục vòng cung Focus Vinyl, đo Lyrics nhiều dòng và gắn rotor/cần kim với trạng thái media.
+- Phục hồi Range đã có header hợp lệ kể cả khi socket ngắt trước byte audio đầu. Xác minh Search tự phát tiếp trên EXE Local và LAN.
+- Ứng viên FIX3 chờ kiểm tra Funnel và Windows DPI trên hai máy. [Báo cáo](docs/phase-6/PHASE_6.6.7_UAT_FIX3_REPORT.md).
+
+## RC9 Phase 6.6.7 UAT-FIX2 — 2026-12-01
+
+- Cấp slot Host có giới hạn và giữ slot đến khi stream đóng. Nối đúng phần Range còn thiếu khi HTTPS reset nếu revision khớp.
+- Gộp probe FLAC cold, sửa Resume và duyệt trang ứng viên Auto Continue cho Search.
+- Xếp Lyrics theo chiều cao thật và để trống vùng cần kim. Thêm trace phát nhạc xuất được JSON cục bộ.
+- Ứng viên chẩn đoán chờ xác nhận trên hai máy. [Báo cáo](docs/phase-6/PHASE_6.6.7_UAT_FIX2_REPORT.md).
+
 ## RC9 Phase 6.6.7 UAT fix — 2026-11-30
 
 - Sửa Auto Continue khi hết Search trên Host và giữ ưu tiên của Play Next và các bài đã thêm vào Queue.

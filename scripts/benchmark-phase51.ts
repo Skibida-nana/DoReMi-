@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { serialize } from 'node:v8';
 import { openLibraryDatabase } from '../src/main/database/connection';
 import { ArtworkRepository } from '../src/main/database/artwork-repository';
 import { LibraryRootRepository } from '../src/main/database/library-root-repository';
@@ -29,6 +30,8 @@ import {
   parseLrcContent,
 } from '../src/shared/utils/lyrics-parser';
 import { naturalCompare } from '../src/shared/utils/natural-sort';
+import { searchLibraryTracks } from '../src/shared/utils/library-search';
+import { albumGrouping } from '../src/shared/utils/library-album-identity';
 
 function formatMs(ms: number): string {
   return Number(ms.toFixed(2)).toString();
@@ -238,6 +241,26 @@ async function runBenchmarks() {
       const sorted = [...rawTracks].sort((a, b) => naturalCompare(a.title, b.title));
       const tSort1 = performance.now();
 
+      const tSerialize0 = performance.now();
+      const serializedSize = serialize(snap).byteLength;
+      const tSerialize1 = performance.now();
+      const ranked = searchLibraryTracks(snap.tracks, 'anh trang', (track) => ({
+        id: track.id, title: track.title, artist: track.artist, album: track.album,
+      }));
+      const tRank1 = performance.now();
+      const albumKeys = new Set(rawTracks.map((track) => {
+        const grouping = albumGrouping(track);
+        return JSON.stringify([grouping.title, grouping.artist, grouping.variant]);
+      }));
+      const tAlbums1 = performance.now();
+      const controller = new PlaybackQueueController();
+      controller.startContext({ context: {
+        contextId: 'scale', label: 'Scale', kind: 'library',
+        trackIds: ranked.map((track) => track.id),
+        libraryScope: { source: 'local', closed: true },
+      } });
+      const tContext1 = performance.now();
+
       libraryScaleMetrics.push({
         count,
         findAllMs: Number(formatMs(tFind1 - tFind0)),
@@ -246,6 +269,13 @@ async function runBenchmarks() {
         vietnameseSearchMs: Number(formatMs(tSearch1 - tSearch0)),
         searchMatches: matched.length,
         naturalSortMs: Number(formatMs(tSort1 - tSort0)),
+        snapshotSerializeMs: Number(formatMs(tSerialize1 - tSerialize0)),
+        snapshotSerializedBytes: serializedSize,
+        rankedSearchMs: Number(formatMs(tRank1 - tSerialize1)),
+        rankedCount: ranked.length,
+        albumEvidenceMs: Number(formatMs(tAlbums1 - tRank1)),
+        albumGroupCount: albumKeys.size,
+        contextConstructMs: Number(formatMs(tContext1 - tAlbums1)),
         sortedCount: sorted.length,
         heapDeltaMb: mb(Math.max(0, memAfter.heapUsed - memBefore.heapUsed)),
         rssMb: mb(memAfter.rss),

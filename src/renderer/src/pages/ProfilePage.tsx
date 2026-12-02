@@ -846,7 +846,7 @@ export function ProfilePage() {
                   {editorial.selectedFontId === null && (
                     <Check className="h-3 w-3" style={{ color: userAccent.activeHex }} />
                   )}
-                  <span>Font mặc định DoReMi</span>
+                  <span>Font mặc định NỐT</span>
                 </button>
 
                 {editorialFonts.map((font) => {

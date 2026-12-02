@@ -96,11 +96,11 @@ export function buildPlaybackErrorDetails(
   } else if (remoteErrCode === 'ERR_REMOTE_ACCESS_REVOKED') {
     code = 'ERR_REMOTE_ACCESS_REVOKED';
     summary = 'Quyền truy cập của thiết bị này đã bị thu hồi trên máy Host.';
-    suggestion = 'Mở mục DoReMi Connect trên Host hoặc ghép nối lại thiết bị.';
+    suggestion = 'Mở mục NỐT Connect trên Host hoặc ghép nối lại thiết bị.';
   } else if (remoteErrCode === 'ERR_REMOTE_AUTH_FAILED' || remoteStatus === 401 || remoteStatus === 403) {
     code = 'ERR_REMOTE_AUTH_FAILED';
     summary = 'Xác thực thiết bị với máy Host thất bại hoặc token không còn hợp lệ.';
-    suggestion = 'Ngắt kết nối và ghép nối lại thiết bị trong mục DoReMi Connect.';
+    suggestion = 'Ngắt kết nối và ghép nối lại thiết bị trong mục NỐT Connect.';
   } else if (remoteErrCode === 'ERR_REMOTE_TRACK_NOT_FOUND' || remoteStatus === 404) {
     code = 'ERR_REMOTE_TRACK_NOT_FOUND';
     summary = 'Bài hát hoặc tệp gốc không còn tồn tại trong thư mục chia sẻ của Host.';
@@ -116,7 +116,7 @@ export function buildPlaybackErrorDetails(
   } else if (remoteErrCode === 'ERR_REMOTE_RESPONSE_INVALID') {
     code = 'ERR_REMOTE_RESPONSE_INVALID';
     summary = 'Máy Host trả về dữ liệu phản hồi không phải luồng âm thanh hợp lệ.';
-    suggestion = 'Mở Chẩn đoán LAN để xem chi tiết phản hồi HTTP và kiểm tra phiên bản DoReMi.';
+    suggestion = 'Mở Chẩn đoán LAN để xem chi tiết phản hồi HTTP và kiểm tra phiên bản NỐT.';
   } else if (remoteErrCode === 'ERR_REMOTE_STREAM_INTERRUPTED') {
     code = 'ERR_REMOTE_STREAM_INTERRUPTED';
     summary = 'Luồng phát nhạc qua LAN từ máy Host bị ngắt giữa chừng.';
@@ -251,7 +251,7 @@ export function formatPlaybackDiagnosticReport(
   err: PlaybackErrorDetails | null,
   recentLogs: readonly DiagnosticLogEntry[] = [],
 ): string {
-  const lines: string[] = ['=== DoReMi Playback Diagnostic Report ==='];
+  const lines: string[] = ['=== NỐT Playback Diagnostic Report ==='];
   if (err) {
     lines.push(`Timestamp : ${err.timestamp}`);
     lines.push(`Code      : ${err.code}`);

@@ -1,11 +1,22 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow } from 'electron';
 
 const moduleDirname = path.dirname(fileURLToPath(import.meta.url));
 
+export function resolveWindowIconPath(): string | undefined {
+  const candidates = [
+    path.resolve(moduleDirname, '../../build/icon.ico'),
+    path.resolve(moduleDirname, '../../build/icon.png'),
+    path.resolve(process.cwd(), 'build/icon.ico'),
+    path.resolve(process.cwd(), 'build/icon.png'),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
 /**
- * Creates the hardened main desktop BrowserWindow for Lossless Player:
+ * Creates the hardened main desktop BrowserWindow for NỐT (appId: com.losslessplayer.desktop):
  * - nodeIntegration: false
  * - contextIsolation: true
  * - sandbox: true
@@ -13,13 +24,15 @@ const moduleDirname = path.dirname(fileURLToPath(import.meta.url));
  */
 export function createMainWindow(): BrowserWindow {
   const preloadPath = path.join(moduleDirname, '../preload/index.cjs');
+  const iconPath = resolveWindowIconPath();
 
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 960,
     minHeight: 620,
-    title: 'DoReMi',
+    title: 'NỐT',
+    ...(iconPath ? { icon: iconPath } : {}),
     backgroundColor: '#09090b',
     show: false,
     autoHideMenuBar: true,

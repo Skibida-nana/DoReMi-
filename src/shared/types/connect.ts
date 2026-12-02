@@ -549,6 +549,10 @@ export interface HostStreamTraceEntry {
   errorCode: string | null;
   bytesSent: number;
   durationMs: number;
+  transport?: ConnectTransportMode;
+  intent?: 'playback' | 'seek' | 'recovery' | 'read-ahead' | 'warmup';
+  admission?: 'accepted' | 'denied';
+  firstByteMs?: number | null;
 }
 
 export interface ClientStreamTraceEntry {
@@ -568,6 +572,8 @@ export interface ClientStreamTraceEntry {
   durationMs: number;
   firstByteMs?: number | null;
   headersMs?: number;
+  recovered?: boolean;
+  speculative?: boolean;
 }
 
 export interface ClientDiagnosticsSnapshot {
@@ -586,6 +592,16 @@ export interface ClientDiagnosticsSnapshot {
   recentSecurityEvents?: SecurityAuditEvent[];
   smartConnection?: SmartConnectionDiagnostics;
   remoteBuffer?: RemoteBufferDiagnostics;
+  artworkRequestsTotal?: number;
+  artworkInflightDedupHits?: number;
+  artworkCacheHits?: number;
+  artworkBytesSaved?: number;
+  warmupRequests?: number;
+  warmupBytesDownloaded?: number;
+  warmupBytesConsumed?: number;
+  warmupMetadataHits?: number;
+  warmupForegroundEvictions?: number;
+  warmupMemoryCapViolations?: number;
 }
 
 export interface RemoteBufferDiagnostics {
@@ -610,6 +626,11 @@ export interface ConnectPlaybackContext {
   hostId: string;
   trackId: string;
   state: 'active' | 'paused' | 'inactive';
+  activity?: import('./player').PlaybackActivity;
+  nextTrackId?: string | null;
+  remainingSeconds?: number | null;
+  intendsToPlay?: boolean;
+  queueGeneration?: number;
 }
 
 export interface ConnectDiagnosticsSnapshot {
@@ -705,6 +726,7 @@ export interface HostProbeResult {
 
 export interface RemoteTrackDto {
   trackId: string;
+  albumKey?: string;
   title: string;
   artist: string;
   album: string | null;
@@ -724,6 +746,16 @@ export interface RemoteTrackDto {
   channels: number | null;
   fileSizeBytes: number | null;
   sourceRevision?: string | null;
+  flacPlanHint?:
+    | { sourceRevision: string; normalized: false }
+    | {
+        sourceRevision: string;
+        normalized: true;
+        diskAudioOffset: number;
+        virtualFileSize: number;
+        strippedId3Header: boolean;
+        strippedPictureBlocks: number;
+      };
   availabilityState: TrackAvailabilityState;
   hasArtwork: boolean;
   artworkHash: string | null;
@@ -732,6 +764,7 @@ export interface RemoteTrackDto {
 
 export interface RemoteAlbumDto {
   albumKey: string;
+  edition?: string;
   title: string;
   artist: string;
   year: number | null;
@@ -763,6 +796,21 @@ export interface RemoteLibraryPage<T> {
   offset: number;
   limit: number;
   hasMore: boolean;
+  catalogRevision?: string;
+}
+
+export interface RemoteBrowsePageOptions {
+  expectedHostId?: string;
+  offset?: number;
+  limit?: number;
+  query?: string;
+}
+
+export interface RemoteBrowseTrackOptions extends RemoteBrowsePageOptions {
+  albumKey?: string;
+  artist?: string;
+  sort?: 'title' | 'artist' | 'album' | 'track_number';
+  descending?: boolean;
 }
 
 export type ClientConnectionStatus =

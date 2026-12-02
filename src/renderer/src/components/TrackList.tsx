@@ -40,7 +40,7 @@ export function TrackList({ tracks }: TrackListProps) {
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-500">
           {isFiltered
             ? 'Thử xóa từ khóa tìm kiếm hoặc chuyển về chế độ "Tất cả bài hát".'
-            : 'Import file FLAC, MP3, WAV hoặc chọn cả thư mục nhạc. DoReMi giữ nguyên file gốc tại vị trí cũ và lưu thông tin trong thư viện cục bộ.'}
+            : 'Import file FLAC, MP3, WAV hoặc chọn cả thư mục nhạc. NỐT giữ nguyên file gốc tại vị trí cũ và lưu thông tin trong thư viện cục bộ.'}
         </p>
         {!isFiltered && isElectronAvailable && (
           <div className="mt-5 flex items-center gap-2.5">
