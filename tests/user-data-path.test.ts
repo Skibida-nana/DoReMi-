@@ -17,7 +17,7 @@ test('dev mode keeps existing lossless-player userData directory untouched', () 
     currentUserDataPath,
   });
 
-  assert.equal(APP_DISPLAY_NAME, 'DoReMi');
+  assert.equal(APP_DISPLAY_NAME, 'NỐT');
   assert.equal(result.shouldOverride, false);
   assert.equal(result.targetUserDataPath, currentUserDataPath);
 });

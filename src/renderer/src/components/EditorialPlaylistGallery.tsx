@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Disc3, Play, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Disc3, ListMusic, Play, Plus } from 'lucide-react';
 import type { PrototypePlaylist } from '../data/prototype-catalog';
 import { uiStore, useUiState } from '../stores/ui-store';
 import {
@@ -82,6 +82,7 @@ export function EditorialPlaylistGallery({
   const ui = useUiState();
   const playlists = ui.playlists;
   const userAccent = uiStore.getUserAccentPalette();
+  const [showQuickJump, setShowQuickJump] = useState(false);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1440,
   );
@@ -317,7 +318,7 @@ export function EditorialPlaylistGallery({
       aria-label="Editorial Playlist Gallery"
       data-testid="editorial-playlist-gallery"
       data-gallery-direction={String(activeDirectionRef.current)}
-      className="relative flex min-h-[calc(100vh-192px)] flex-col justify-between overflow-hidden rounded-[32px] select-none"
+      className="relative flex min-h-[calc(100vh-176px)] flex-col justify-between overflow-hidden rounded-[32px] select-none"
     >
       {/* Layer 3: Dedicated Editorial Background Typography strictly behind Playlist Portrait Cards */}
       <HomeEditorialTypography
@@ -340,15 +341,61 @@ export function EditorialPlaylistGallery({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onRequestCreatePlaylist}
-          data-testid="gallery-create-playlist-btn"
-          className="lp-btn-ghost inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Tạo playlist
-        </button>
+        <div className="relative flex items-center gap-2">
+          {playlists.length > 5 && (
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="gallery-quick-jump-btn"
+                onClick={() => setShowQuickJump((prev) => !prev)}
+                className="lp-btn-ghost inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium"
+              >
+                <ListMusic className="h-3.5 w-3.5" />
+                <span>Chọn nhanh ({playlists.length})</span>
+              </button>
+              {showQuickJump && (
+                <div
+                  data-testid="gallery-quick-jump-menu"
+                  className="lp-glass-pill absolute right-0 z-50 mt-2 max-h-64 w-64 overflow-y-auto rounded-2xl border border-[var(--border-glass)] p-1.5 shadow-2xl"
+                >
+                  {playlists.map((pl, idx) => {
+                    const isCurrent = idx === ui.selectedGalleryIndex;
+                    return (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        onClick={() => {
+                          uiStore.selectGalleryIndex(idx);
+                          setShowQuickJump(false);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12px] transition ${
+                          isCurrent
+                            ? 'bg-[var(--surface-hover)] font-semibold text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span className="truncate">{pl.name}</span>
+                        <span className="font-mono-tabular shrink-0 text-[10.5px] text-[var(--text-muted)]">
+                          {pl.trackIds.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onRequestCreatePlaylist}
+            data-testid="gallery-create-playlist-btn"
+            className="lp-btn-ghost inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Tạo playlist
+          </button>
+        </div>
       </div>
 
       {/* Staggered asymmetric portrait cards stage (GPU-composited transform + opacity only) */}

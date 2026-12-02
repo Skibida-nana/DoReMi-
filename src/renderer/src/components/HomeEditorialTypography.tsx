@@ -166,7 +166,7 @@ export function HomeEditorialTypography({
       }}
     >
       {/* Upper-half editorial display line */}
-      <div className="flex w-full items-start justify-center overflow-x-hidden overflow-y-visible py-1">
+      <div className="flex w-full items-start justify-center overflow-x-clip overflow-y-visible py-1">
         {topLine && (
           <span
             data-testid={isPreview ? 'editorial-preview-top' : 'home-editorial-top-text'}
@@ -185,7 +185,7 @@ export function HomeEditorialTypography({
       </div>
 
       {/* Lower-half editorial display line */}
-      <div className="flex w-full items-end justify-center overflow-x-hidden overflow-y-visible py-1">
+      <div className="flex w-full items-end justify-center overflow-x-clip overflow-y-visible py-1">
         {bottomLine && (
           <span
             data-testid={isPreview ? 'editorial-preview-bottom' : 'home-editorial-bottom-text'}

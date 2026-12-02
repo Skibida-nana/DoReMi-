@@ -1,6 +1,9 @@
 import type { AppReleaseChannel, AppRuntimeInfo } from '../types/library';
 
-export const DOREMI_PRODUCT_NAME = 'DoReMi';
+export const DOREMI_PRODUCT_NAME = 'NỐT';
+export const NOT_WORDMARK = 'nốt.';
+export const NOT_TAGLINE_VI = 'Chạm vào từng nốt nhạc.';
+export const NOT_TAGLINE_EN = 'Every note matters.';
 export const DOREMI_PRODUCT_SUBTITLE = 'Offline Windows Hi-Res Audio Player';
 export const DOREMI_DEVELOPER_HANDLE = 'kamisamao';
 export const DOREMI_DESIGN_SLOGAN = 'Built with passion. Designed for music lovers.';

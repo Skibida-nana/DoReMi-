@@ -1,6 +1,6 @@
-# DoReMi — Tiến độ Phase 7
+# NỐT (DoReMi) — Tiến độ Phase 7
 
-**Cập nhật 02/12/2026** · `PHASE-7.10-ACCESSIBILITY-AND-UI-REFINEMENT`. D01–D15 và F01–F18 đã duyệt. Phân kỳ cấp sản phẩm giữ 07 Advanced Listening Experience & UI Fix, 08 Comprehensive Optimization, 09 Final Release v1.0.0 Stable. Phase 6.7/6.8 `UNKNOWN`, ngoài cổng Windows. FIX4-R3 giữ `PRODUCT_OWNER_UAT_PASS` (SHA-256 không đổi). Ứng viên tích hợp: `release/v1.0.0-rc.9-phase7-integrated-uat-rc1`. [Roadmap](../../.ai-context/ROADMAP.md)
+**Cập nhật 02/12/2026** · `PHASE-7.10-FINAL-PRODUCT-UX-OVERHAUL-RC3`. D01–D15 và F01–F18 đã duyệt. Phân kỳ cấp sản phẩm giữ 07 Advanced Listening Experience & UI Fix, 08 Comprehensive Optimization, 09 Final Release v1.0.0 Stable. Phase 6.7/6.8 `UNKNOWN`, ngoài cổng Windows. FIX4-R3 giữ `PRODUCT_OWNER_UAT_PASS` (SHA-256 không đổi). Ứng viên tích hợp mới: `release/v1.0.0-rc.9-phase7-integrated-uat-rc3` (tên hiển thị **NỐT**, khôi phục nhận diện đĩa than tím cổ điển, giữ nguyên `com.losslessplayer.desktop` và `%APPDATA%\Lossless Player`). [Roadmap](../../.ai-context/ROADMAP.md)
 
 ## Tiến độ thực thi
 
@@ -15,8 +15,8 @@
 | 7.7 | Settings Experience | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W07 | — | Vật lý DPI & theme qua UAT tích hợp | 7 nhóm Settings, `historyPersonalizationEnabled` |
 | 7.8 | Unified Interaction System | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W08 | — | Vật lý & focus/IME qua UAT tích hợp | `keyboard-shortcuts.ts`, Safe Undo toast, menu semantics |
 | 7.9 | Connect Experience | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W09 | Thiếu `ffmpeg.exe` cho 6 ca warmup/transition | Vật lý 2 máy & DPI qua UAT tích hợp | `UI-BACKLOG-03` gauges, `UI-BACKLOG-04` minimalist Connect |
-| 7.10 | Accessibility & UI Refinement | COMPLETE | Electron non-FFmpeg 282/286 PASS (4 SKIP), Visual 19/20 PNG | PENDING | W10 · Focus ring `:focus-visible`, kiểm tra DPI/reduced-motion/Session Restore >200 bài, đóng gói `phase7-integrated-uat-rc1` | Thiếu `ffmpeg.exe` cục bộ (`phase667-fix4-transition-and-warmup` 6 cases chưa chạy) | Combined Phase 7 UAT trên ứng viên mới | Chờ UAT tích hợp |
-| Combined Phase 7 UAT | Cùng một ứng viên Windows sau 7.10 (`phase7-integrated-uat-rc1`) | READY | 2-boot packaged smoke + SHA256SUMS.txt | PENDING | [Checklist UAT](./PHASE7-COMBINED-UAT-CHECKLIST.md) | Chưa chạy UAT thủ công 2 máy | Nghiệm thu hai máy A/B | Windows Stable BLOCKED |
+| 7.10 | Brand Restoration, Full UI/UX Overhaul, Analog Gauges & NỐT Mini (RC3) | COMPLETE | Electron non-FFmpeg 296/300 PASS (4 SKIP), Visual RC3 (`qa/logs/phase710-final-ux-rc3/`) | PENDING | W10 · Sửa RC2-01..RC2-14, khôi phục icon đĩa than tím cổ điển, bỏ toolbar góc trên phải, sửa 2 thanh dọc Editorial Gallery, cải tổ Sidebar/Library/Search/Connect, sửa trong suốt/palette/vòng đời NỐT Mini, đóng gói `phase7-integrated-uat-rc3` | Thiếu `ffmpeg.exe` cục bộ (`phase667-fix4-transition-and-warmup` 6 cases chưa chạy) | Combined Phase 7 UAT trên ứng viên RC3 | Chờ UAT tích hợp |
+| Combined Phase 7 UAT | Cùng một ứng viên Windows sau 7.10 (`phase7-integrated-uat-rc3`) | READY | 2-boot packaged smoke + SHA256SUMS.txt | PENDING | [Checklist UAT](./PHASE7-COMBINED-UAT-CHECKLIST.md) | Chưa chạy UAT thủ công 2 máy | Nghiệm thu hai máy A/B | Windows Stable BLOCKED |
 
 W01–W12 tiếp tục dùng để truy vết. Phase 08 nhận tối ưu toàn diện, xác minh tài nguyên trên laptop đích và các yêu cầu kỹ thuật W11 liên quan. Phase 09 nhận W11 Backup/Restore sản phẩm, dọn release, signing/package/upgrade, cùng W12 nghiệm thu phát hành. W11-B0 đã kiểm trên profile tạm. [Kế hoạch](DOREMI_PHASE7_IMPLEMENTATION_PLAN.md) [Phát hành](DOREMI_RELEASE_READINESS_MATRIX.md)
 

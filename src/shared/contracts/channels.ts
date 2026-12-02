@@ -145,6 +145,16 @@ export const IPC_CHANNELS = {
   SESSION_RESTORE_LOAD: 'session:restore-load',
   SESSION_RESTORE_SAVE: 'session:restore-save',
   SESSION_RESTORE_CLEAR: 'session:restore-clear',
+  MINI_PLAYER_GET_STATE: 'mini-player:get-state',
+  MINI_PLAYER_PUBLISH_STATE: 'mini-player:publish-state',
+  MINI_PLAYER_ON_STATE: 'mini-player:on-state',
+  MINI_PLAYER_DISPATCH_ACTION: 'mini-player:dispatch-action',
+  MINI_PLAYER_ON_ACTION: 'mini-player:on-action',
+  MINI_PLAYER_ENTER: 'mini-player:enter',
+  MINI_PLAYER_RESTORE: 'mini-player:restore',
+  MINI_PLAYER_HIDE: 'mini-player:hide',
+  MINI_PLAYER_SET_MODE: 'mini-player:set-mode',
+  MINI_PLAYER_SET_PIN: 'mini-player:set-pin',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

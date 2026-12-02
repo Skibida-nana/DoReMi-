@@ -852,12 +852,39 @@ class UiStore {
 
   goBack(): void {
     if (this.detailReturns.length > 0) {
+      this.pushForwardSnapshot();
       this.returnFromDetail('albums');
       return;
     }
-    if (this.state.previousRoute && this.state.previousRoute !== this.state.route) {
-      this.navigate(this.state.previousRoute);
+    const prevSnapshot = this.routeBackStack.pop();
+    if (prevSnapshot) {
+      this.pushForwardSnapshot();
+      this.setState(prevSnapshot);
+      return;
     }
+    if (this.state.previousRoute && this.state.previousRoute !== this.state.route) {
+      this.pushForwardSnapshot();
+      this.navigateInternal(this.state.previousRoute, false);
+    }
+  }
+
+  goForward(): void {
+    const nextSnapshot = this.routeForwardStack.pop();
+    if (!nextSnapshot) return;
+    this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+    this.setState(nextSnapshot);
+  }
+
+  canGoBack(): boolean {
+    return (
+      this.detailReturns.length > 0 ||
+      this.routeBackStack.length > 0 ||
+      (Boolean(this.state.previousRoute) && this.state.previousRoute !== this.state.route)
+    );
+  }
+
+  canGoForward(): boolean {
+    return this.routeForwardStack.length > 0;
   }
 
   removeQueueEntryWithUndo(queueEntryId: string): boolean {
@@ -890,13 +917,35 @@ class UiStore {
   private detailReturns: Array<Pick<UiStoreState,
     'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
   >> = [];
+  private routeBackStack: Array<Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  >> = [];
+  private routeForwardStack: Array<Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  >> = [];
+
+  private captureNavSnapshot(): Pick<UiStoreState,
+    'route' | 'previousRoute' | 'selectedAlbumId' | 'selectedArtistName' | 'selectedPlaylistId' | 'libraryTab' | 'librarySourceId'
+  > {
+    const { route, previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, libraryTab, librarySourceId } = this.state;
+    return {
+      route: route === 'now-playing' ? previousRoute : route,
+      previousRoute,
+      selectedAlbumId,
+      selectedArtistName,
+      selectedPlaylistId,
+      libraryTab,
+      librarySourceId,
+    };
+  }
+
+  private pushForwardSnapshot(): void {
+    this.routeForwardStack = [...this.routeForwardStack.slice(-24), this.captureNavSnapshot()];
+  }
 
   private rememberDetailReturn(): void {
-    const { route, previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, libraryTab, librarySourceId } = this.state;
-    this.detailReturns = [...this.detailReturns.slice(-15), {
-      route: route === 'now-playing' ? previousRoute : route,
-      previousRoute, selectedAlbumId, selectedArtistName, selectedPlaylistId, libraryTab, librarySourceId,
-    }];
+    this.routeForwardStack = [];
+    this.detailReturns = [...this.detailReturns.slice(-15), this.captureNavSnapshot()];
   }
 
   returnFromDetail(fallback: 'albums' | 'artists' | 'playlists'): void {
@@ -906,8 +955,16 @@ class UiStore {
   }
 
   navigate(route: AppRoute): void {
+    this.navigateInternal(route, true);
+  }
+
+  private navigateInternal(route: AppRoute, recordHistory: boolean): void {
     if (route === this.state.route) {
       return;
+    }
+    if (recordHistory && this.state.route !== 'now-playing') {
+      this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+      this.routeForwardStack = [];
     }
     if (route !== 'now-playing') this.detailReturns = [];
     const previousRoute =
@@ -984,6 +1041,11 @@ class UiStore {
   }
 
   openLibraryTab(tab: UiStoreState['libraryTab']): void {
+    const changed = this.state.route !== 'library' || this.state.libraryTab !== tab || this.state.librarySourceId !== 'local';
+    if (changed && this.state.route !== 'now-playing') {
+      this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
+      this.routeForwardStack = [];
+    }
     if (this.state.route !== 'library') this.detailReturns = [];
     if (this.state.librarySourceId !== 'local') safeWriteJson('doremi_library_source_v1', 'local');
     this.setState({
@@ -1376,7 +1438,7 @@ class UiStore {
         const loaded = await ensureEditorialFontLoaded(result.font);
         if (loaded.failed) {
           this.showToast(
-            `Không thể tải font "${result.font.name}". Đã chuyển về font mặc định DoReMi.`,
+            `Không thể tải font "${result.font.name}". Đã chuyển về font mặc định NỐT.`,
           );
           this.selectEditorialFont(null);
           return;

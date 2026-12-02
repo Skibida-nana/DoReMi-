@@ -169,14 +169,33 @@ function LocalSearchPage({ sourcePicker }: { sourcePicker: ReactNode }) {
       </div>
 
       {!hasQuery ? (
-        <div className="lp-glass-panel flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
-          <Search className="h-10 w-10 text-[var(--text-muted)]/55" />
-          <p className="mt-4 text-[16px] font-medium text-[var(--text-primary)]">
-            Tìm kiếm hoàn toàn offline — hỗ trợ tiếng Việt không dấu & Unicode CJK
-          </p>
-          <p className="mt-1.5 max-w-[460px] text-[13px] text-[var(--text-muted)]">
-            Hỗ trợ tìm tên bài hát, nghệ sĩ, album, định dạng FLAC / ALAC / WAV và chữ tiếng Việt có dấu hoặc không dấu.
-          </p>
+        <div className="space-y-6">
+          <div className="lp-glass-panel rounded-[26px] p-6">
+            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
+              Khám phá nhanh từ thư viện của bạn
+            </h2>
+            <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+              Mở nhanh các bộ sưu tập thông minh hoặc gõ tên bài hát, nghệ sĩ, album (hỗ trợ tiếng Việt không dấu &amp; CJK).
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: 'Nghe gần đây', desc: 'Tiếp tục dòng nhạc vừa nghe', tab: 'songs' as const },
+                { label: 'Mới thêm', desc: 'Bản thu vừa nhập vào thư viện', tab: 'songs' as const },
+                { label: 'Album', desc: `${allAlbums.length} album trong bộ sưu tập`, tab: 'albums' as const },
+                { label: 'Nghệ sĩ', desc: `${artists.length} nghệ sĩ đã lưu`, tab: 'artists' as const },
+              ].map((card) => (
+                <button
+                  key={card.label}
+                  type="button"
+                  onClick={() => uiStore.openLibraryTab(card.tab)}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                >
+                  <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">{card.label}</p>
+                  <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">{card.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       ) : totalCount === 0 ? (
         <div className="lp-glass-panel flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
@@ -190,6 +209,47 @@ function LocalSearchPage({ sourcePicker }: { sourcePicker: ReactNode }) {
         </div>
       ) : (
         <div className="space-y-8">
+          {/* Strongest Match Hero (evidence-based top ranked song) */}
+          {results.songs[0] && (
+            <section className="space-y-2.5" data-testid="search-top-match">
+              <h2 className="font-display text-[14px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Khớp nhất
+              </h2>
+              <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] p-4">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <img
+                    src={results.songs[0].coverUrl}
+                    alt={results.songs[0].albumTitle}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== DEFAULT_DOREMI_ARTWORK_URL) {
+                        e.currentTarget.src = DEFAULT_DOREMI_ARTWORK_URL;
+                      }
+                    }}
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover shadow-md"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
+                      {results.songs[0].title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-secondary)]">
+                      {results.songs[0].artist} · {results.songs[0].albumTitle}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={results.songs[0].status !== 'available'}
+                  onClick={() => playSearchTrack(results.songs[0])}
+                  style={{ backgroundColor: accent.activeHex, color: accent.onAccentText }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110 disabled:opacity-45"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Phát ngay</span>
+                </button>
+              </div>
+            </section>
+          )}
+
           {/* Grouped Results: Songs */}
           {results.songs.length > 0 && (
             <section className="space-y-3">

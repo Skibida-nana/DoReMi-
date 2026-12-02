@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, powerMonitor, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, session, Tray } from 'electron';
 import { ArtworkRepository } from './database/artwork-repository';
 import { openLibraryDatabase, type DatabaseConnection } from './database/connection';
 import { ExclusionRepository } from './database/exclusion-repository';
@@ -36,7 +36,9 @@ import {
 } from './utils/runtime-resilience';
 import { resolveSafeUserDataPath } from './utils/user-data-path';
 import { registerQuitCleanup } from './utils/quit-cleanup';
+import { DEFAULT_MINI_PLAYER_PREFERENCES } from '../shared/types/mini-player';
 import { createMainWindow } from './windows/main-window';
+import { MiniPlayerWindowManager } from './windows/mini-player-window';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
 // so renaming the packaged display/productName to "DoReMi" never creates an empty data directory.
@@ -80,6 +82,8 @@ let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
 const connectWork = new ConnectWorkBarrier();
 let mainWindow: BrowserWindow | null = null;
+let miniPlayerManager: MiniPlayerWindowManager | null = null;
+let appTray: Tray | null = null;
 const rendererRecoveryLimiter = createCrashRecoveryLimiter(15_000);
 
 function registerGlobalMainSafetyHandlers(): void {
@@ -191,7 +195,7 @@ function initializeApplication(): void {
   diagnosticsService.record({
     level: 'info',
     scope: 'app',
-    message: `Khởi tạo DoReMi v${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch})`,
+    message: `Khởi tạo NỐT v${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch})`,
   });
   if (!dbConnection.integrity.ok) {
     diagnosticsService.record({
@@ -274,6 +278,7 @@ function initializeApplication(): void {
   });
   powerMonitor.on('resume', () => {
     activeConnectClientService?.handleSystemResume();
+    miniPlayerManager?.revalidateBounds();
   });
 
   // Enforce strict offline CSP header on all loaded renderer documents
@@ -314,6 +319,24 @@ function initializeApplication(): void {
     },
   });
 
+  miniPlayerManager = new MiniPlayerWindowManager({
+    getMainWindow: () => mainWindow,
+    getPreferences: () => ({
+      ...DEFAULT_MINI_PLAYER_PREFERENCES,
+      ...(profileService.getPreferences().miniPlayer ?? {}),
+    }),
+    savePreferences: (patch) => {
+      const current = profileService.getPreferences().miniPlayer ?? DEFAULT_MINI_PLAYER_PREFERENCES;
+      profileService.updatePreferences({
+        miniPlayer: {
+          ...DEFAULT_MINI_PLAYER_PREFERENCES,
+          ...current,
+          ...patch,
+        },
+      });
+    },
+  });
+
   registerIpcHandlers({
     libraryService,
     artworkService,
@@ -331,9 +354,77 @@ function initializeApplication(): void {
     userDataDir,
     diagnosticProfileMode: isolatedDiagnosticProfile ? 'isolated' : 'normal',
     gpuDisabledDiagnostic,
+    miniPlayerManager,
   });
 
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.losslessplayer.desktop');
+  }
+
   mainWindow = createMainWindow();
+  mainWindow.on('minimize', () => {
+    miniPlayerManager?.handleMainWindowMinimize();
+  });
+  mainWindow.on('restore', () => {
+    miniPlayerManager?.handleMainWindowRestore();
+  });
+  mainWindow.on('closed', () => {
+    miniPlayerManager?.destroyOnQuit();
+    mainWindow = null;
+  });
+
+  if (!isSmokeTest && !isolatedDiagnosticProfile) {
+    try {
+      const trayCandidates = [
+        path.join(process.resourcesPath, 'tray', 'tray.ico'),
+        path.join(process.resourcesPath, 'tray', 'tray.png'),
+        path.resolve(process.cwd(), 'build/tray.ico'),
+        path.resolve(process.cwd(), 'build/tray.png'),
+      ];
+      const trayPath = trayCandidates.find((p) => fs.existsSync(p));
+      if (trayPath) {
+        const trayImg = nativeImage.createFromPath(trayPath);
+        if (!trayImg.isEmpty()) {
+          appTray = new Tray(trayImg);
+          appTray.setToolTip('NỐT — Chạm vào từng nốt nhạc.');
+          appTray.setContextMenu(
+            Menu.buildFromTemplate([
+              {
+                label: 'Mở NỐT',
+                click: () => {
+                  miniPlayerManager?.restoreMain();
+                },
+              },
+              {
+                label: 'Mở NỐT Mini',
+                click: () => {
+                  void miniPlayerManager?.enter({ minimizeMain: true });
+                },
+              },
+              {
+                label: 'Phát / Tạm dừng',
+                click: () => {
+                  miniPlayerManager?.forwardActionToMain({ type: 'toggle-play' });
+                },
+              },
+              { type: 'separator' },
+              {
+                label: 'Thoát NỐT',
+                click: () => {
+                  app.quit();
+                },
+              },
+            ]),
+          );
+          appTray.on('double-click', () => {
+            miniPlayerManager?.restoreMain();
+          });
+        }
+      }
+    } catch {
+      // Ignore tray creation failure in headless/restricted environments
+    }
+  }
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') {
       return;
@@ -368,7 +459,7 @@ function initializeApplication(): void {
     }
     void dialog.showMessageBox(mainWindow, {
       type: 'error',
-      title: 'DoReMi - Khôi phục giao diện',
+      title: 'NỐT - Khôi phục giao diện',
       message: 'Giao diện ứng dụng vừa gặp sự cố bất ngờ nhiều lần liên tiếp.',
       detail: `Nguyên nhân: ${details.reason} (exit=${details.exitCode}). Dữ liệu thư viện SQLite vẫn được bảo toàn an toàn.`,
       buttons: ['Thử tải lại', 'Đóng'],
@@ -767,6 +858,12 @@ app.on('window-all-closed', () => {
 });
 
 registerQuitCleanup(app, async () => {
+  miniPlayerManager?.destroyOnQuit();
+  miniPlayerManager = null;
+  if (appTray) {
+    appTray.destroy();
+    appTray = null;
+  }
   connectWork.close();
   activeLibraryService?.cancelActiveScan();
   activeLibraryService = null;

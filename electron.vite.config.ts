@@ -32,6 +32,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: path.resolve(configDirname, 'src/preload/index.ts'),
+          'mini-player': path.resolve(configDirname, 'src/preload/mini-player.ts'),
         },
         output: {
           format: 'cjs',
@@ -59,6 +60,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: path.resolve(configDirname, 'src/renderer/index.html'),
+          'mini-player': path.resolve(configDirname, 'src/renderer/mini-player.html'),
         },
       },
     },

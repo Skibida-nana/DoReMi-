@@ -10,7 +10,7 @@ export function renderUserGuideMarkdown(
   chapters: readonly UserGuideChapter[] = USER_GUIDE_CHAPTERS,
 ): string {
   const lines: string[] = [
-    '# DoReMi Desktop (Windows) — Hướng Dẫn Sử Dụng',
+    '# NỐT Desktop (Windows) — Hướng Dẫn Sử Dụng',
     '',
     `> **Phiên bản tài liệu:** ${versionLabel} · **Nhà phát triển:** kamisamao`,
     `> ${USER_GUIDE_VERSION_NOTE}`,

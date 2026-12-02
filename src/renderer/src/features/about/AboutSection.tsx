@@ -138,15 +138,17 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
       <div className="relative overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <img
-              src={DEFAULT_DOREMI_ARTWORK_URL}
-              alt="Biểu tượng DoReMi"
-              className="h-20 w-20 shrink-0 rounded-2xl border border-[var(--border-glass)] object-cover shadow-lg"
-            />
+            <div
+              className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-glass)] bg-[#14151D] shadow-lg"
+              role="img"
+              aria-label="Biểu tượng NỐT"
+            >
+              <img src={DEFAULT_DOREMI_ARTWORK_URL} alt="NỐT" className="h-full w-full object-cover" />
+            </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="font-display text-[24px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-                  {appInfo?.appName ?? DOREMI_PRODUCT_NAME}
+                  {appInfo?.appName && appInfo.appName !== 'DoReMi' ? appInfo.appName : DOREMI_PRODUCT_NAME}
                 </h2>
                 <span
                   data-testid="about-version-badge"
@@ -226,10 +228,10 @@ export function AboutSection({ onOpenGuide }: AboutSectionProps) {
           </div>
           <div className="mt-3 space-y-2.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
             <p>
-              DoReMi ra đời từ niềm đam mê với âm nhạc chất lượng cao và mong muốn tạo nên một không gian nghe nhạc hoàn toàn offline ngay trên Windows — nơi bạn có thể lắng nghe trọn vẹn từng chi tiết của bản thu FLAC, ALAC hay WAV mà không bị quảng cáo, thuật toán gợi ý hay kết nối mạng làm gián đoạn.
+              NỐT ra đời từ niềm đam mê với âm nhạc chất lượng cao và mong muốn tạo nên một không gian nghe nhạc hoàn toàn offline ngay trên Windows — nơi bạn có thể lắng nghe trọn vẹn từng chi tiết của bản thu FLAC, ALAC hay WAV mà không bị quảng cáo, thuật toán gợi ý hay kết nối mạng làm gián đoạn.
             </p>
             <p>
-              Được thiết kế và hoàn thiện bởi <strong className="text-[var(--text-primary)]">{DOREMI_DEVELOPER_HANDLE}</strong>, DoReMi kết hợp cảm hứng từ mâm đĩa than cổ điển, phòng trưng bày bìa album tinh gọn cùng kiến trúc lưu trữ SQLite bền vững để đồng hành lâu dài cùng bộ sưu tập nhạc cá nhân của bạn.
+              Được thiết kế và hoàn thiện bởi <strong className="text-[var(--text-primary)]">{DOREMI_DEVELOPER_HANDLE}</strong>, NỐT kết hợp cảm hứng từ mâm đĩa than cổ điển, phòng trưng bày bìa album tinh gọn cùng kiến trúc lưu trữ SQLite bền vững để đồng hành lâu dài cùng bộ sưu tập nhạc cá nhân của bạn.
             </p>
           </div>
           <p

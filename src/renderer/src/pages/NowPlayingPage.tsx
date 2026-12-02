@@ -108,7 +108,7 @@ function formatArtworkSourceLabel(source: 'custom' | 'embedded' | 'folder' | 'de
     case 'folder':
       return 'Ảnh thư mục';
     default:
-      return 'Ảnh mặc định DoReMi';
+      return 'Ảnh mặc định NỐT';
   }
 }
 

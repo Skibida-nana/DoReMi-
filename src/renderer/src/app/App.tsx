@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type CSSProperties } from 'react';
+import { mountMiniPlayerBridge } from '../player/mini-player-bridge';
 import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { MiniPlayer } from '../components/MiniPlayer';
 import { OVERLAY_Z_INDEX, OverlayHostProvider } from '../components/OverlayLayer';
@@ -68,7 +69,9 @@ export function App() {
     void libraryStore.initialize();
     void uiStore.hydrateFromDesktop();
     void connectStore.initialize();
+    const unmountMiniBridge = mountMiniPlayerBridge();
     return () => {
+      unmountMiniBridge();
       libraryStore.dispose();
       connectStore.dispose();
     };

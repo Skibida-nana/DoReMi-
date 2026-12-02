@@ -91,6 +91,7 @@ export interface PersonalizationPreferences {
   resumePlaybackOnStartup?: boolean;
   autoContinueEnabled?: boolean;
   historyPersonalizationEnabled?: boolean;
+  miniPlayer?: import('./mini-player').MiniPlayerPreferences;
   editorialTypography: EditorialTypographySettings;
   editorialFonts: CustomEditorialFontRecord[];
 }

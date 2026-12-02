@@ -331,6 +331,35 @@ const losslessApi: LosslessDesktopApi = {
   sessionRestoreSave: (snapshot: unknown) =>
     ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESTORE_SAVE, snapshot),
   sessionRestoreClear: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESTORE_CLEAR),
+  miniPlayerGetState: () => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_GET_STATE),
+  miniPlayerPublishState: (snapshot) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_PUBLISH_STATE, snapshot),
+  onMiniPlayerState: (callback) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: import('../shared/types/mini-player').MiniPlayerSnapshot) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.MINI_PLAYER_ON_STATE, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.MINI_PLAYER_ON_STATE, listener);
+    };
+  },
+  miniPlayerDispatchAction: (action) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_DISPATCH_ACTION, action),
+  onMiniPlayerAction: (callback) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: import('../shared/types/mini-player').MiniPlayerActionPayload) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.MINI_PLAYER_ON_ACTION, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.MINI_PLAYER_ON_ACTION, listener);
+    };
+  },
+  miniPlayerEnter: (options) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_ENTER, options),
+  miniPlayerRestore: () => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_RESTORE),
+  miniPlayerHide: () => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_HIDE),
+  miniPlayerSetMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_MODE, mode),
+  miniPlayerSetPin: (alwaysOnTop) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_PIN, alwaysOnTop),
 };
 
 contextBridge.exposeInMainWorld('losslessApi', losslessApi);

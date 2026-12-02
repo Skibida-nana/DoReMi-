@@ -56,6 +56,17 @@ export const sleepTimerActions = {
   },
 };
 
+export function getSleepTimerSnapshot(): SleepTimerState {
+  return controller.getState();
+}
+
+export function subscribeSleepTimer(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function useSleepTimerState(): SleepTimerState {
   return useSyncExternalStore(
     (onStoreChange) => {

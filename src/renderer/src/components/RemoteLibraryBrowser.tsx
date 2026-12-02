@@ -178,7 +178,7 @@ export function RemoteLibraryBrowser({ source, snapshot, search = false }: {
           <button type="button" className={BUTTON} onClick={() => {
             connectStore.setServerPageTab('connect');
             uiStore.navigate('server');
-          }}>Mở DoReMi Connect</button>
+          }}>Mở NỐT Connect</button>
         </div>
       ) : (
         <>

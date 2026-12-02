@@ -185,13 +185,13 @@ interface TrackMetadataModalProps {
 function artworkSourceText(src: TrackArtworkSource): string {
   switch (src) {
     case 'custom':
-      return 'Ảnh bìa tùy chỉnh (DoReMi)';
+      return 'Ảnh bìa tùy chỉnh (NỐT)';
     case 'embedded':
       return 'Ảnh bìa nhúng trong file';
     case 'folder':
       return 'Ảnh cover.jpg / folder.jpg';
     default:
-      return 'Ảnh mặc định DoReMi';
+      return 'Ảnh mặc định NỐT';
   }
 }
 
@@ -378,7 +378,7 @@ export function TrackMetadataModal({
               Chỉnh sửa thông tin bài hát
             </h2>
             <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-              Chỉnh sửa được lưu riêng trong thư viện DoReMi (không thay đổi file gốc).
+              Chỉnh sửa được lưu riêng trong thư viện NỐT (không thay đổi file gốc).
             </p>
           </div>
           <button

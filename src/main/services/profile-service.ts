@@ -228,9 +228,52 @@ export const DEFAULT_PERSONALIZATION_PREFERENCES: PersonalizationPreferences = {
   playbackControls: { ...DEFAULT_PLAYBACK_CONTROLS },
   autoContinueEnabled: true,
   historyPersonalizationEnabled: true,
+  miniPlayer: { ...DEFAULT_MINI_PLAYER_PREFERENCES },
   editorialTypography: { ...DEFAULT_EDITORIAL_TYPOGRAPHY },
   editorialFonts: [],
 };
+
+import {
+  DEFAULT_MINI_PLAYER_PREFERENCES,
+  type MiniPlayerPreferences,
+} from '../../shared/types/mini-player';
+
+function normalizeMiniPlayerPreferences(raw: unknown): MiniPlayerPreferences {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_MINI_PLAYER_PREFERENCES };
+  }
+  const obj = raw as Partial<MiniPlayerPreferences>;
+  const bounds =
+    obj.bounds &&
+    typeof obj.bounds === 'object' &&
+    typeof obj.bounds.x === 'number' &&
+    Number.isFinite(obj.bounds.x) &&
+    typeof obj.bounds.y === 'number' &&
+    Number.isFinite(obj.bounds.y)
+      ? { x: Math.round(obj.bounds.x), y: Math.round(obj.bounds.y) }
+      : null;
+
+  return {
+    enabled: typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_MINI_PLAYER_PREFERENCES.enabled,
+    autoOnMinimize:
+      typeof obj.autoOnMinimize === 'boolean'
+        ? obj.autoOnMinimize
+        : DEFAULT_MINI_PLAYER_PREFERENCES.autoOnMinimize,
+    alwaysOnTop:
+      typeof obj.alwaysOnTop === 'boolean'
+        ? obj.alwaysOnTop
+        : DEFAULT_MINI_PLAYER_PREFERENCES.alwaysOnTop,
+    snapToEdges:
+      typeof obj.snapToEdges === 'boolean'
+        ? obj.snapToEdges
+        : DEFAULT_MINI_PLAYER_PREFERENCES.snapToEdges,
+    preferredMode:
+      obj.preferredMode === 'compact' || obj.preferredMode === 'standard'
+        ? obj.preferredMode
+        : DEFAULT_MINI_PLAYER_PREFERENCES.preferredMode,
+    bounds,
+  };
+}
 
 const VALID_FADE_DURATIONS = new Set<FadeDurationSec>([0.5, 1, 2, 3]);
 const VALID_QUALITY_PRESETS = new Set<'high' | 'balanced' | 'power-saver'>([
@@ -571,6 +614,7 @@ export class ProfileService {
         typeof stored.historyPersonalizationEnabled === 'boolean'
           ? stored.historyPersonalizationEnabled
           : DEFAULT_PERSONALIZATION_PREFERENCES.historyPersonalizationEnabled,
+      miniPlayer: normalizeMiniPlayerPreferences(stored.miniPlayer),
       editorialTypography: normalizeEditorialTypographySettings(
         stored.editorialTypography,
         validFontIds,
@@ -636,6 +680,9 @@ export class ProfileService {
     if (typeof merged.historyPersonalizationEnabled !== 'boolean') {
       merged.historyPersonalizationEnabled = current.historyPersonalizationEnabled ?? true;
     }
+    merged.miniPlayer = normalizeMiniPlayerPreferences(
+      partial.miniPlayer ? { ...(current.miniPlayer ?? DEFAULT_MINI_PLAYER_PREFERENCES), ...partial.miniPlayer } : current.miniPlayer,
+    );
 
     this.writePreferenceJson('personalization', merged);
     return this.getPreferences();

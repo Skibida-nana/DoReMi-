@@ -177,6 +177,13 @@ export function Sidebar() {
       onClick: () => uiStore.navigate('home'),
     },
     {
+      id: 'search',
+      label: 'Tìm kiếm nhạc (Ctrl+F)',
+      icon: Search,
+      isActive: (route) => route === 'search',
+      onClick: () => uiStore.navigate('search'),
+    },
+    {
       id: 'library',
       label: 'Thư viện nhạc',
       icon: Library,
@@ -187,26 +194,15 @@ export function Sidebar() {
       onClick: () => uiStore.openLibraryTab('songs'),
     },
     {
-      id: 'search',
-      label: 'Tìm kiếm nhạc',
-      icon: Search,
-      isActive: (route) => route === 'search',
-      onClick: () => uiStore.navigate('search'),
-    },
-    {
       id: 'favorites',
       label: 'Yêu thích',
       icon: Heart,
       isActive: (route, tab) => route === 'library' && tab === 'favorites',
       onClick: () => uiStore.openLibraryTab('favorites'),
     },
-    {
-      id: 'statistics',
-      label: 'Thống kê nghe nhạc',
-      icon: BarChart3,
-      isActive: (route) => route === 'statistics',
-      onClick: () => uiStore.navigate('statistics'),
-    },
+  ];
+
+  const secondaryItems: NavItem[] = [
     {
       id: 'audio-lab',
       label: 'Audio Lab — Equalizer & DSP',
@@ -216,10 +212,17 @@ export function Sidebar() {
     },
     {
       id: 'server',
-      label: 'DoReMi Connect — Máy chủ cá nhân & LAN',
+      label: 'Kết nối (NỐT Connect)',
       icon: Server,
       isActive: (route) => route === 'server',
       onClick: () => uiStore.navigate('server'),
+    },
+    {
+      id: 'statistics',
+      label: 'Thống kê nghe nhạc',
+      icon: BarChart3,
+      isActive: (route) => route === 'statistics',
+      onClick: () => uiStore.navigate('statistics'),
     },
   ];
 
@@ -367,8 +370,8 @@ export function Sidebar() {
           />
         </button>
 
-        {/* Primary Navigation Icons */}
-        <nav className="flex flex-1 flex-col items-center gap-2.5">
+        {/* Primary Navigation Icons (Listening & Exploring) */}
+        <nav className="flex flex-1 flex-col items-center gap-2">
           {primaryItems.map((item) => {
             const Icon = item.icon;
             const active = item.isActive(ui.route, ui.libraryTab);
@@ -395,6 +398,38 @@ export function Sidebar() {
                   />
                 )}
                 <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.1 : 1.75} />
+              </button>
+            );
+          })}
+
+          <div className="my-1.5 h-px w-7 bg-[var(--border-subtle)]" aria-hidden="true" />
+
+          {secondaryItems.map((item) => {
+            const Icon = item.icon;
+            const active = item.isActive(ui.route, ui.libraryTab);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                title={item.label}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
+                tabIndex={isVisible ? 0 : -1}
+                data-testid={`sidebar-nav-${item.id}`}
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-2xl transition-all duration-200 ${
+                  active
+                    ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)] shadow-sm'
+                    : 'border border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {active && (
+                  <span
+                    className="absolute -left-[17px] h-5 w-1 rounded-r-full transition-colors duration-300"
+                    style={{ backgroundColor: userAccent.activeHex }}
+                  />
+                )}
+                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.1 : 1.75} />
               </button>
             );
           })}

@@ -18,6 +18,10 @@ import {
   Square,
   Wifi,
 } from 'lucide-react';
+import {
+  DEFAULT_MINI_PLAYER_PREFERENCES,
+  type MiniPlayerDisplayMode,
+} from '../../../shared/types/mini-player';
 import type { PlaybackDiagnosticScope } from '../../../shared/types/diagnostics';
 import type { FadeDurationSec } from '../../../shared/types/stage5';
 import type { ReplayGainMode } from '../../../shared/types/stage6';
@@ -295,6 +299,148 @@ export function SettingsPage() {
                   />
                 </div>
               </div>
+
+              {/* NỐT Mini Desktop Floating Player Preferences */}
+              {(() => {
+                const miniPrefs = {
+                  ...DEFAULT_MINI_PLAYER_PREFERENCES,
+                  ...(ui.preferences.miniPlayer ?? {}),
+                };
+                const updateMini = (patch: Partial<typeof miniPrefs>) => {
+                  uiStore.updatePreferences({
+                    miniPlayer: {
+                      ...miniPrefs,
+                      ...patch,
+                    },
+                  });
+                };
+                return (
+                  <div
+                    data-testid="settings-mini-player-section"
+                    className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                          Trình phát thu nhỏ trên Desktop (NỐT Mini)
+                        </h3>
+                        <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                          Điều khiển nhạc qua cửa sổ nổi gọn nhẹ ngay cả khi thu nhỏ cửa sổ chính. Dùng chung một AudioEngine, không ngắt quãng.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="settings-open-mini-player-btn"
+                        disabled={!miniPrefs.enabled}
+                        onClick={() => {
+                          void window.losslessApi?.miniPlayerEnter?.({ minimizeMain: false });
+                        }}
+                        className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                      >
+                        Mở thử NỐT Mini
+                      </button>
+                    </div>
+
+                    <SettingToggleRow
+                      variant="compact"
+                      label="Bật NỐT Mini trên Desktop"
+                      description="Cho phép mở cửa sổ trình phát thu nhỏ từ thanh phát nhạc hoặc khay hệ thống."
+                      checked={miniPrefs.enabled}
+                      onChange={(next) => updateMini({ enabled: next })}
+                      accentHex={userAccent.activeHex}
+                      testId="settings-mini-enabled-toggle"
+                    />
+
+                    <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                      <SettingToggleRow
+                        variant="compact"
+                        label="Tự hiện NỐT Mini khi thu nhỏ cửa sổ chính"
+                        description="Mặc định tắt để giữ hành vi thu nhỏ Windows quen thuộc; bật nếu bạn muốn chuyển nhanh sang cửa sổ nổi."
+                        checked={miniPrefs.autoOnMinimize}
+                        disabled={!miniPrefs.enabled}
+                        onChange={(next) => updateMini({ autoOnMinimize: next })}
+                        accentHex={userAccent.activeHex}
+                        testId="settings-mini-auto-minimize-toggle"
+                      />
+                    </div>
+
+                    <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                      <SettingToggleRow
+                        variant="compact"
+                        label="Luôn nổi trên cùng (Always on top)"
+                        description="Giữ NỐT Mini nổi phía trên các cửa sổ ứng dụng khác."
+                        checked={miniPrefs.alwaysOnTop}
+                        disabled={!miniPrefs.enabled}
+                        onChange={(next) => {
+                          updateMini({ alwaysOnTop: next });
+                          void window.losslessApi?.miniPlayerSetPin?.(next);
+                        }}
+                        accentHex={userAccent.activeHex}
+                        testId="settings-mini-pin-toggle"
+                      />
+                    </div>
+
+                    <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                      <SettingToggleRow
+                        variant="compact"
+                        label="Hít cạnh màn hình (Edge Snapping)"
+                        description="Tự căn sát mép vùng làm việc khi kéo NỐT Mini gần cạnh màn hình."
+                        checked={miniPrefs.snapToEdges}
+                        disabled={!miniPrefs.enabled}
+                        onChange={(next) => updateMini({ snapToEdges: next })}
+                        accentHex={userAccent.activeHex}
+                        testId="settings-mini-snap-toggle"
+                      />
+                    </div>
+
+                    <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
+                          Kiểu hiển thị mặc định
+                        </span>
+                        <div className="flex gap-2">
+                          {(
+                            [
+                              { id: 'standard', label: 'Chuẩn (đầy đủ)' },
+                              { id: 'compact', label: 'Siêu gọn (Ultra Compact)' },
+                            ] as const
+                          ).map((opt) => {
+                            const active = miniPrefs.preferredMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={!miniPrefs.enabled}
+                                data-testid={`settings-mini-mode-${opt.id}`}
+                                onClick={() => {
+                                  updateMini({ preferredMode: opt.id as MiniPlayerDisplayMode });
+                                  void window.losslessApi?.miniPlayerSetMode?.(opt.id as MiniPlayerDisplayMode);
+                                }}
+                                style={
+                                  active
+                                    ? {
+                                        backgroundColor: `rgba(${userAccent.glowRgb}, 0.18)`,
+                                        borderColor: userAccent.activeHex,
+                                        color: userAccent.activeHex,
+                                      }
+                                    : undefined
+                                }
+                                className={`rounded-xl border px-3 py-1.5 text-[12px] font-medium transition ${
+                                  active
+                                    ? ''
+                                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -462,7 +608,7 @@ export function SettingsPage() {
                   <SettingToggleRow
                     variant="compact"
                     label="Tự động chuyển bài (Auto Next)"
-                    description="Khi bật, DoReMi tự động chuyển sang bài kế tiếp trong hàng đợi. Khi tắt, phát hết bài hiện tại (và các lượt lặp 1/2 lần nếu có) rồi dừng."
+                    description="Khi bật, NỐT tự động chuyển sang bài kế tiếp trong hàng đợi. Khi tắt, phát hết bài hiện tại (và các lượt lặp 1/2 lần nếu có) rồi dừng."
                     checked={ui.autoNext}
                     onChange={(next) => uiStore.setAutoNext(next)}
                     accentHex={userAccent.activeHex}
@@ -486,7 +632,7 @@ export function SettingsPage() {
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px] text-[var(--text-secondary)]">
                 <p className="font-semibold text-[var(--text-primary)]">Khôi phục phiên phát (Session Restore)</p>
                 <p className="mt-1">
-                  DoReMi lưu vị trí phát, hàng đợi thủ công và chế độ phát khi đóng ứng dụng, và luôn khởi động lại ở trạng thái <strong>tạm dừng</strong> để không tự phát âm thanh ngoài ý muốn.
+                  NỐT lưu vị trí phát, hàng đợi thủ công và chế độ phát khi đóng ứng dụng, và luôn khởi động lại ở trạng thái <strong>tạm dừng</strong> để không tự phát âm thanh ngoài ý muốn.
                 </p>
               </div>
             </div>
@@ -700,7 +846,7 @@ export function SettingsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
-                    Kết nối (DoReMi Connect)
+                    Kết nối (NỐT Connect)
                   </h2>
                   <p className="mt-1 text-[13px] text-[var(--text-muted)]">
                     Phát nhạc nguyên bản từ máy tính Host qua mạng LAN hoặc Remote HTTPS. Mặc định luôn tắt cho đến khi bạn chủ động bật.
@@ -716,7 +862,7 @@ export function SettingsPage() {
                   }}
                   className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:brightness-110"
                 >
-                  <span>Mở DoReMi Connect</span>
+                  <span>Mở NỐT Connect</span>
                   <ArrowUpRight className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
                 </button>
               </div>
@@ -759,7 +905,7 @@ export function SettingsPage() {
                 <SettingToggleRow
                   variant="compact"
                   label="Cá nhân hóa gợi ý từ lịch sử nghe"
-                  description="Cho phép DoReMi dùng lịch sử nghe và Yêu thích trên máy này để xếp hạng gợi ý & Tự động phát tiếp. Khi tắt, gợi ý chỉ dựa trên metadata bài hát và lịch sử nghe vẫn được giữ nguyên."
+                  description="Cho phép NỐT dùng lịch sử nghe và Yêu thích trên máy này để xếp hạng gợi ý & Tự động phát tiếp. Khi tắt, gợi ý chỉ dựa trên metadata bài hát và lịch sử nghe vẫn được giữ nguyên."
                   checked={ui.preferences.historyPersonalizationEnabled !== false}
                   onChange={(next) => void uiStore.setHistoryPersonalizationEnabled(next)}
                   accentHex={userAccent.activeHex}
@@ -1241,7 +1387,7 @@ function PlaybackDiagnosticsPanel({
         <p className="font-mono-tabular mt-1 text-[11.5px] text-[var(--text-muted)]">
           Animation đĩa than: <strong className="text-[var(--text-primary)]">{ui.preferences.vinylAnimation ? 'Bật' : 'Tắt'}</strong>
           {' · '}
-          Reduced Motion (DoReMi): <strong className="text-[var(--text-primary)]">{ui.preferences.reducedMotion ? 'Bật' : 'Tắt'}</strong>
+          Reduced Motion (NỐT): <strong className="text-[var(--text-primary)]">{ui.preferences.reducedMotion ? 'Bật' : 'Tắt'}</strong>
           {' · '}
           Windows Reduced Motion (OS): <strong className="text-[var(--text-primary)]">{osReducedMotion ? 'Đang bật (chặn quay đĩa)' : 'Tắt'}</strong>
           {' · '}
@@ -1254,13 +1400,13 @@ function PlaybackDiagnosticsPanel({
           Hoạt động độc lập với Server &amp; Bảo vệ quyền riêng tư
         </p>
         <p className="mt-1">
-          Công cụ này hoạt động hoàn toàn offline kể cả khi chỉ nghe nhạc cục bộ (không cần bật Host hay kết nối DoReMi Connect) và tiếp tục ghi khi bạn rời trang Cài đặt sang Thư viện hoặc Focus Vinyl. Để kiểm tra riêng kết nối mạng LAN/Remote, xem mục{' '}
+          Công cụ này hoạt động hoàn toàn offline kể cả khi chỉ nghe nhạc cục bộ (không cần bật Host hay kết nối NỐT Connect) và tiếp tục ghi khi bạn rời trang Cài đặt sang Thư viện hoặc Focus Vinyl. Để kiểm tra riêng kết nối mạng LAN/Remote, xem mục{' '}
           <button
             type="button"
             onClick={() => uiStore.navigate('server')}
             className="font-medium underline hover:text-[var(--text-primary)]"
           >
-            DoReMi Connect → Chẩn đoán kết nối
+            NỐT Connect → Chẩn đoán kết nối
           </button>
           . Tệp JSON chỉ lưu trên máy khi bạn chọn Xuất JSON; không chứa token, mã ghép nối, đường dẫn cá nhân hay tên bài hát.
         </p>

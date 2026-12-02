@@ -36,6 +36,11 @@
     --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
     --editorial-watermark: rgba(245, 246, 248, 0.18);
 
+    --brand-vinyl-black: #252523;
+    --brand-warm-ivory: #EAE4D8;
+    --brand-warm-stone: #A69B87;
+    --brand-paper-white: #F7F5F0;
+
     /* Hi-Fi Editorial Now Playing surface tokens (Dark) */
     --np-bg: #101114;
     --np-surface-bar: rgba(21, 22, 26, 0.92);
@@ -100,6 +105,13 @@
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  html:has(#mini-player-root),
+  body:has(#mini-player-root),
+  #mini-player-root {
+    background: transparent !important;
+    background-color: transparent !important;
   }
 }
 

@@ -411,7 +411,7 @@ export function StatisticsPage() {
             Chưa có dữ liệu nghe trong khoảng thời gian này
           </h2>
           <p className="mt-1.5 max-w-[460px] text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            Thống kê của DoReMi được ghi nhận hoàn toàn từ lịch sử phát nhạc thực tế trên thiết bị
+            Thống kê của NỐT được ghi nhận hoàn toàn từ lịch sử phát nhạc thực tế trên thiết bị
             của bạn. Hãy phát một bài hát từ thư viện để bắt đầu ghi nhận.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">

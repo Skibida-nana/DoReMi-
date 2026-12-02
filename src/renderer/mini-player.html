@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob: lossless-media:; media-src 'self' lossless-media: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self';"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NỐT Mini</title>
+    <style>
+      html,
+      body,
+      #mini-player-root {
+        background: transparent !important;
+        background-color: transparent !important;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body class="bg-transparent text-zinc-100 antialiased selection:bg-violet-500/30">
+    <div id="mini-player-root"></div>
+    <script type="module" src="/src/mini-player-main.tsx"></script>
+  </body>
+</html>

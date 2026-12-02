@@ -160,6 +160,8 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
   // Sources & Missing management modal
   const [sourcesModalTab, setSourcesModalTab] = useState<SourcesModalTab | null>(null);
   const [confirmDeletePlaylistId, setConfirmDeletePlaylistId] = useState<string | null>(null);
+  const [showManageMenu, setShowManageMenu] = useState(false);
+  const [showFilterBar, setShowFilterBar] = useState(false);
 
   const pageRootRef = useRef<HTMLDivElement | null>(null);
   const trackListContainerRef = useRef<HTMLDivElement | null>(null);
@@ -552,11 +554,11 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
 
   return (
     <div ref={pageRootRef} className="mx-auto w-full max-w-[1360px] space-y-5 pb-36">
-      {/* Header + Local Import Toolbar */}
+      {/* Header + Collection-First Primary Actions */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
-            Thư viện âm nhạc cục bộ
+            Bộ sưu tập âm nhạc
           </p>
           <h1 data-browse-heading tabIndex={-1} className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
             Thư viện nhạc
@@ -565,66 +567,144 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
 
         <div className="flex flex-wrap items-center gap-2">
           {sourcePicker}
-          <button type="button" title="Đọc lại danh mục hiện có"
-            className="lp-btn-ghost flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px]"
-            onClick={() => void libraryStore.refreshSnapshot()}>
-            <RefreshCw className="h-3.5 w-3.5" /> Làm mới
-          </button>
+
           <button
             type="button"
-            data-testid="library-import-files-btn"
-            onClick={() => void handleElectronAction('files')}
-            disabled={library.isScanning}
-            className="flex h-10 items-center gap-2 rounded-full bg-[var(--text-primary)] px-4 text-[12.5px] font-semibold text-[var(--bg-deep)] transition hover:opacity-90 disabled:opacity-50"
+            data-testid="library-play-all-btn"
+            disabled={!filteredTracks.some((t) => t.status === 'available')}
+            onClick={() => {
+              const firstAvailable = filteredTracks.find((t) => t.status === 'available');
+              if (firstAvailable) {
+                handlePlayTrack(firstAvailable);
+              }
+            }}
+            style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+            className="flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <FilePlus2 className="h-4 w-4" />
-            Thêm file nhạc
+            <Play className="h-3.5 w-3.5 fill-current" />
+            <span>Phát tất cả</span>
           </button>
+
           <button
             type="button"
-            data-testid="library-import-folder-btn"
-            onClick={() => void handleElectronAction('folder')}
-            disabled={library.isScanning}
-            className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-[var(--text-primary)] disabled:opacity-50"
+            data-testid="library-toolbar-play-random-btn"
+            title={
+              playableTrackCount > 0
+                ? 'Phát ngẫu nhiên từ toàn bộ Thư viện nhạc'
+                : 'Chưa có bài hát khả dụng để phát ngẫu nhiên'
+            }
+            disabled={playableTrackCount === 0}
+            onClick={() => uiStore.playRandomFromLibrary()}
+            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <FolderPlus className="h-4 w-4" />
-            Thêm thư mục
+            <Shuffle className="h-3.5 w-3.5" />
+            <span>Ngẫu nhiên</span>
           </button>
+
           {library.isScanning ? (
             <button
               type="button"
               data-testid="library-cancel-scan-btn"
               onClick={() => void libraryStore.cancelRescan()}
-              className="flex h-10 items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/15 px-4 text-[12.5px] font-semibold text-amber-600 dark:text-amber-200"
+              className="flex h-9 items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 text-[12.5px] font-semibold text-amber-600 dark:text-amber-200"
             >
               <X className="h-3.5 w-3.5" />
               Hủy quét
             </button>
           ) : (
-            <button
-              type="button"
-              data-testid="library-rescan-btn"
-              onClick={() => void handleElectronAction('rescan')}
-              className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Quét lại
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                data-testid="library-manage-menu-btn"
+                onClick={() => setShowManageMenu((prev) => !prev)}
+                className="lp-btn-ghost flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-[var(--text-primary)]"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                <span>Thêm &amp; Quản lý</span>
+                {issueTracksCount > 0 && (
+                  <span className="font-mono-tabular rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                    {issueTracksCount}
+                  </span>
+                )}
+              </button>
+
+              {showManageMenu && (
+                <div
+                  data-testid="library-manage-menu"
+                  className="lp-glass-pill absolute right-0 z-40 mt-2 w-56 rounded-2xl border border-[var(--border-glass)] p-1.5 shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    data-testid="library-import-folder-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('folder');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Thêm thư mục nhạc</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-import-files-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('files');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <FilePlus2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Thêm file nhạc lẻ</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-rescan-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void handleElectronAction('rescan');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Quét lại thư viện</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="library-refresh-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      void libraryStore.refreshSnapshot();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span>Làm mới danh sách</span>
+                  </button>
+                  <div className="my-1 h-px bg-[var(--border-subtle)]" />
+                  <button
+                    type="button"
+                    data-testid="library-manage-sources-btn"
+                    onClick={() => {
+                      setShowManageMenu(false);
+                      setSourcesModalTab(issueTracksCount > 0 ? 'missing' : 'folders');
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Settings2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                      <span>Nguồn &amp; File lỗi</span>
+                    </span>
+                    {issueTracksCount > 0 && (
+                      <span className="font-mono-tabular rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                        {issueTracksCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
           )}
-          <button
-            type="button"
-            data-testid="library-manage-sources-btn"
-            onClick={() => setSourcesModalTab(issueTracksCount > 0 ? 'missing' : 'folders')}
-            className="lp-btn-ghost flex h-10 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>Nguồn & File lỗi</span>
-            {issueTracksCount > 0 && (
-              <span className="font-mono-tabular rounded-full bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-semibold text-amber-600 dark:text-amber-300">
-                {issueTracksCount}
-              </span>
-            )}
-          </button>
         </div>
       </div>
 
@@ -690,191 +770,251 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
         </div>
       )}
 
-      {/* Tabs + Search / Sort / Filter Controls */}
-      <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[22px] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-1">
-          {tabs.map((tab) => {
-            const active = ui.libraryTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                data-testid={`library-tab-${tab.id}`}
-                onClick={() => uiStore.openLibraryTab(tab.id)}
-                className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium transition ${
-                  active
-                    ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="font-mono-tabular text-[11px] opacity-70">{tab.count}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Tabs + Contextual Adaptive Toolbar */}
+      {(() => {
+        const activeFilterCount =
+          (statusFilter !== 'all' ? 1 : 0) +
+          (smartCollection !== 'all' ? 1 : 0) +
+          (sortMode !== 'recent' || descending ? 1 : 0) +
+          (facet ? 1 : 0);
+        const filtersExpanded = showFilterBar || activeFilterCount > 0;
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={query}
-              maxLength={120}
-              aria-label="Lọc trong mục hiện tại"
-              onChange={(e) => updateBrowse({ query: e.target.value })}
-              placeholder="Lọc nhanh (Việt, CJK, FLAC)..."
-              className="lp-surface-input h-9 w-[210px] rounded-full pr-3.5 pl-9 text-[12.5px] focus:outline-none"
-            />
-          </div>
+        return (
+          <div className="lp-glass-panel space-y-3 rounded-[22px] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1">
+                {tabs.map((tab) => {
+                  const active = ui.libraryTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`library-tab-${tab.id}`}
+                      onClick={() => uiStore.openLibraryTab(tab.id)}
+                      className={`flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium transition ${
+                        active
+                          ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="font-mono-tabular text-[11px] opacity-70">{tab.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {isTrackTableTab && (
-            <>
-              <select
-                value={statusFilter}
-                onChange={(e) => updateBrowse({ status: e.target.value })}
-                aria-label="Lọc trạng thái file"
-                className="lp-surface-input h-9 rounded-full px-3 text-[12px] focus:outline-none"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="available">Sẵn sàng phát</option>
-                <option value="missing">Tất cả bài lỗi / thiếu</option>
-                <option value="source_unavailable">Nguồn không khả dụng</option>
-                <option value="access_error">Lỗi truy cập</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={query}
+                    maxLength={120}
+                    aria-label="Lọc trong mục hiện tại"
+                    onChange={(e) => updateBrowse({ query: e.target.value })}
+                    placeholder="Lọc nhanh (Việt, CJK, FLAC)..."
+                    className="lp-surface-input h-9 w-[220px] rounded-full pr-3.5 pl-9 text-[12.5px] focus:outline-none"
+                  />
+                </div>
 
-              {ui.libraryTab === 'songs' && (
-                <select
-                  aria-label="Bộ sưu tập thông minh"
-                  data-testid="library-smart-collection-select"
-                  value={smartCollection}
-                  className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
-                  onChange={(event) => setSmartCollection(event.target.value as SmartCollectionKind)}
-                >
-                  <option value="all">Tất cả bài hát</option>
-                  <option value="recently-played">Nghe gần đây</option>
-                  <option value="recently-added">Mới thêm gần đây</option>
-                  <option value="frequently-played">Nghe nhiều nhất</option>
-                  <option value="rediscover">Nghe lại (Rediscover)</option>
-                  <option value="unplayed">Chưa nghe trong DoReMi</option>
-                </select>
-              )}
-              <select
-                value={sortMode}
-                onChange={(e) => updateBrowse({ sort: e.target.value })}
-                aria-label="Sắp xếp bài hát"
-                className="lp-surface-input h-9 rounded-full px-3 text-[12px] focus:outline-none"
-              >
-                <option value="recent">Mới thêm gần đây</option>
-                <option value="title">Tên bài</option>
-                <option value="artist">Nghệ sĩ</option>
-                <option value="album">Theo Album</option>
-                <option value="folder">Theo thư mục</option>
-                <option value="filename">Theo tên file</option>
-                <option value="track_number">Theo Track #</option>
-                <option value="duration">Thời lượng dài nhất</option>
-                <option value="year">Năm phát hành</option>
-              </select>
-              <button type="button" aria-label="Đảo chiều sắp xếp" aria-pressed={descending}
-                className="lp-btn-ghost h-9 rounded-full px-3 text-[12px]"
-                onClick={() => updateBrowse({ descending: !descending })}>{descending ? 'Đảo chiều' : 'Thứ tự mặc định'}</button>
-              <select aria-label="Lọc theo thông tin bài hát" value={facet}
-                className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
-                onChange={(event) => updateBrowse({ facet: event.target.value, facetValue: '' })}>
-                <option value="">Thông tin bài hát</option>
-                {Object.entries(FACETS).map(([key, field]) => <option key={key} value={key}>{field.label}</option>)}
-              </select>
-              {facet && (
-                <input value={facetValue} maxLength={120} aria-label={FACETS[facet as keyof typeof FACETS]?.label}
-                  placeholder="Giá trị hoặc Không rõ" className="lp-surface-input h-9 w-40 rounded-full px-3 text-[12px]"
-                  onChange={(event) => updateBrowse({ facetValue: event.target.value })} />
-              )}
-              {facet === 'genre' && facetValue.trim() && (
+                {isTrackTableTab && (
+                  <button
+                    type="button"
+                    data-testid="library-filter-toggle-btn"
+                    onClick={() => setShowFilterBar((prev) => !prev)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition ${
+                      filtersExpanded
+                        ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                        : 'lp-btn-ghost'
+                    }`}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>Bộ lọc &amp; Sắp xếp</span>
+                    {activeFilterCount > 0 && (
+                      <span
+                        className="font-mono-tabular rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+                      >
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {isTrackTableTab && filteredTracks.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="library-multiselect-toggle-btn"
+                    onClick={() => {
+                      setMultiSelectMode((prev) => {
+                        if (prev) {
+                          setSelectedIds(new Set());
+                          lastClickedIndexRef.current = null;
+                        }
+                        return !prev;
+                      });
+                    }}
+                    style={
+                      multiSelectMode
+                        ? { backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }
+                        : undefined
+                    }
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition ${
+                      multiSelectMode ? '' : 'lp-btn-ghost'
+                    }`}
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                    <span>{multiSelectMode ? 'Thoát chọn' : 'Chọn nhiều'}</span>
+                  </button>
+                )}
+
+                {ui.libraryTab === 'albums' && (
+                  <select
+                    aria-label="Cách hiển thị Album"
+                    value={browse.view}
+                    className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
+                    onChange={(event) => updateBrowse({ view: event.target.value })}
+                  >
+                    <option value="">Coverflow và lưới</option>
+                    <option value="grid">Lưới</option>
+                  </select>
+                )}
+
                 <button
                   type="button"
-                  data-testid="library-genre-mix-btn"
-                  onClick={() => void uiStore.playGenreMix(facetValue.trim())}
-                  className="lp-btn-ghost inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Mix thể loại</span>
-                </button>
-              )}
-
-              {filteredTracks.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="library-multiselect-toggle-btn"
+                  data-testid="library-toolbar-create-playlist-btn"
+                  title="Tạo danh sách phát mới"
                   onClick={() => {
-                    setMultiSelectMode((prev) => {
-                      if (prev) {
-                        setSelectedIds(new Set());
-                        lastClickedIndexRef.current = null;
-                      }
-                      return !prev;
+                    const hasSelection = multiSelectMode && selectedTracks.length > 0;
+                    setPickerState({
+                      trackIds: hasSelection ? selectedTracks.map(({ id }) => id) : [],
+                      title: hasSelection
+                        ? 'Tạo playlist mới từ các bài đã chọn'
+                        : 'Tạo playlist mới',
+                      initialMode: 'create',
+                      allowToggleSelection: hasSelection,
                     });
                   }}
-                  style={
-                    multiSelectMode
-                      ? { backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }
-                      : undefined
-                  }
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition ${
-                    multiSelectMode ? '' : 'lp-btn-ghost'
-                  }`}
+                  className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110"
                 >
-                  <CheckSquare className="h-3.5 w-3.5" />
-                  <span>{multiSelectMode ? 'Thoát chọn' : 'Chọn nhiều'}</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tạo playlist</span>
                 </button>
-              )}
-            </>
-          )}
-          {ui.libraryTab === 'albums' && (
-            <select aria-label="Cách hiển thị Album" value={browse.view} className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
-              onChange={(event) => updateBrowse({ view: event.target.value })}>
-              <option value="">Coverflow và lưới</option>
-              <option value="grid">Lưới</option>
-            </select>
-          )}
+              </div>
+            </div>
 
-          <button
-            type="button"
-            data-testid="library-toolbar-play-random-btn"
-            title={
-              playableTrackCount > 0
-                ? 'Phát ngẫu nhiên từ toàn bộ Thư viện nhạc'
-                : 'Chưa có bài hát khả dụng để phát ngẫu nhiên'
-            }
-            disabled={playableTrackCount === 0}
-            onClick={() => uiStore.playRandomFromLibrary()}
-            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Shuffle className="h-3.5 w-3.5" />
-            <span>Phát ngẫu nhiên</span>
-          </button>
+            {isTrackTableTab && filtersExpanded && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                {ui.libraryTab === 'songs' && (
+                  <select
+                    aria-label="Bộ sưu tập thông minh"
+                    data-testid="library-smart-collection-select"
+                    value={smartCollection}
+                    className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
+                    onChange={(event) => setSmartCollection(event.target.value as SmartCollectionKind)}
+                  >
+                    <option value="all">Tất cả bài hát</option>
+                    <option value="recently-played">Nghe gần đây</option>
+                    <option value="recently-added">Mới thêm gần đây</option>
+                    <option value="frequently-played">Nghe nhiều nhất</option>
+                    <option value="rediscover">Nghe lại (Rediscover)</option>
+                    <option value="unplayed">Chưa nghe trong NỐT</option>
+                  </select>
+                )}
 
-          <button
-            type="button"
-            data-testid="library-toolbar-create-playlist-btn"
-            title="Tạo danh sách phát mới"
-            onClick={() => {
-              const hasSelection = multiSelectMode && selectedTracks.length > 0;
-              setPickerState({
-                trackIds: hasSelection ? selectedTracks.map(({ id }) => id) : [],
-                title: hasSelection
-                  ? 'Tạo playlist mới từ các bài đã chọn'
-                  : 'Tạo playlist mới',
-                initialMode: 'create',
-                allowToggleSelection: hasSelection,
-              });
-            }}
-            className="lp-btn-ghost inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold whitespace-nowrap transition hover:brightness-110"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Tạo playlist</span>
-          </button>
-        </div>
-      </div>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => updateBrowse({ status: e.target.value })}
+                  aria-label="Lọc trạng thái file"
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="available">Sẵn sàng phát</option>
+                  <option value="missing">Tất cả bài lỗi / thiếu</option>
+                  <option value="source_unavailable">Nguồn không khả dụng</option>
+                  <option value="access_error">Lỗi truy cập</option>
+                </select>
+
+                <select
+                  value={sortMode}
+                  onChange={(e) => updateBrowse({ sort: e.target.value })}
+                  aria-label="Sắp xếp bài hát"
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
+                >
+                  <option value="recent">Mới thêm gần đây</option>
+                  <option value="title">Tên bài</option>
+                  <option value="artist">Nghệ sĩ</option>
+                  <option value="album">Theo Album</option>
+                  <option value="folder">Theo thư mục</option>
+                  <option value="filename">Theo tên file</option>
+                  <option value="track_number">Theo Track #</option>
+                  <option value="duration">Thời lượng dài nhất</option>
+                  <option value="year">Năm phát hành</option>
+                </select>
+
+                <button
+                  type="button"
+                  aria-label="Đảo chiều sắp xếp"
+                  aria-pressed={descending}
+                  className="lp-btn-ghost h-8 rounded-full px-3 text-[12px]"
+                  onClick={() => updateBrowse({ descending: !descending })}
+                >
+                  {descending ? 'Đảo chiều' : 'Thứ tự mặc định'}
+                </button>
+
+                <select
+                  aria-label="Lọc theo thông tin bài hát"
+                  value={facet}
+                  className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
+                  onChange={(event) => updateBrowse({ facet: event.target.value, facetValue: '' })}
+                >
+                  <option value="">Thông tin bài hát</option>
+                  {Object.entries(FACETS).map(([key, field]) => (
+                    <option key={key} value={key}>{field.label}</option>
+                  ))}
+                </select>
+
+                {facet && (
+                  <input
+                    value={facetValue}
+                    maxLength={120}
+                    aria-label={FACETS[facet as keyof typeof FACETS]?.label}
+                    placeholder="Giá trị hoặc Không rõ"
+                    className="lp-surface-input h-8 w-40 rounded-full px-3 text-[12px]"
+                    onChange={(event) => updateBrowse({ facetValue: event.target.value })}
+                  />
+                )}
+
+                {facet === 'genre' && facetValue.trim() && (
+                  <button
+                    type="button"
+                    data-testid="library-genre-mix-btn"
+                    onClick={() => void uiStore.playGenreMix(facetValue.trim())}
+                    className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Mix thể loại</span>
+                  </button>
+                )}
+
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartCollection('all');
+                      updateBrowse({ status: 'all', sort: 'recent', descending: false, facet: '', facetValue: '' });
+                    }}
+                    className="ml-auto text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    Đặt lại bộ lọc
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Multi-Select Batch Action Toolbar */}
       {isTrackTableTab && multiSelectMode && (
@@ -1574,7 +1714,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
               Xóa {pendingDeleteTracks.length} bài hát khỏi Thư viện?
             </h2>
             <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              File nhạc gốc trên máy tính vẫn được giữ nguyên. Bài hát sẽ được gỡ khỏi Thư viện và các Playlist liên quan trong DoReMi (thống kê lịch sử nghe vẫn được giữ).
+              File nhạc gốc trên máy tính vẫn được giữ nguyên. Bài hát sẽ được gỡ khỏi Thư viện và các Playlist liên quan trong NỐT (thống kê lịch sử nghe vẫn được giữ).
             </p>
 
             <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3 text-[12px] text-[var(--text-secondary)]">

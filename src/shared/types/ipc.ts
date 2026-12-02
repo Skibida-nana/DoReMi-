@@ -347,4 +347,29 @@ export interface LosslessDesktopApi {
   sessionRestoreLoad?(): Promise<import('./session-restore').SessionRestoreLoadResult>;
   sessionRestoreSave?(snapshot: unknown): Promise<{ ok: boolean; reason?: string }>;
   sessionRestoreClear?(): Promise<void>;
+
+  // Phase 7.10: NỐT Mini (Independent Desktop Floating Mini Player)
+  miniPlayerGetState?(): Promise<import('./mini-player').MiniPlayerSnapshot>;
+  miniPlayerPublishState?(snapshot: import('./mini-player').MiniPlayerSnapshot): Promise<void>;
+  onMiniPlayerState?(
+    callback: (snapshot: import('./mini-player').MiniPlayerSnapshot) => void,
+  ): () => void;
+  miniPlayerDispatchAction?(
+    action: import('./mini-player').MiniPlayerActionPayload,
+  ): Promise<{ ok: boolean }>;
+  onMiniPlayerAction?(
+    callback: (action: import('./mini-player').MiniPlayerActionPayload) => void,
+  ): () => void;
+  miniPlayerEnter?(options?: {
+    mode?: import('./mini-player').MiniPlayerDisplayMode;
+    minimizeMain?: boolean;
+  }): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerRestore?(): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerHide?(): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerSetMode?(
+    mode: import('./mini-player').MiniPlayerDisplayMode,
+  ): Promise<import('./mini-player').MiniPlayerWindowState>;
+  miniPlayerSetPin?(
+    alwaysOnTop: boolean,
+  ): Promise<import('./mini-player').MiniPlayerWindowState>;
 }

@@ -56,6 +56,12 @@ import type { PlaylistService } from '../services/playlist-service';
 import type { ProfileService } from '../services/profile-service';
 import { SessionRestoreService } from '../services/session-restore-service';
 import type { StatisticsService } from '../services/statistics-service';
+import {
+  INITIAL_MINI_PLAYER_SNAPSHOT,
+  validateMiniPlayerAction,
+  type MiniPlayerSnapshot,
+} from '../../shared/types/mini-player';
+import type { MiniPlayerWindowManager } from '../windows/mini-player-window';
 import { APP_DISPLAY_NAME } from '../utils/user-data-path';
 import { assertValidTrackId, assertValidUuid, assertValidUuidList } from './validators';
 
@@ -63,6 +69,7 @@ export interface RegisterIpcOptions {
   libraryService: LibraryService;
   artworkService: ArtworkService;
   lyricsService: LyricsService;
+  miniPlayerManager?: MiniPlayerWindowManager;
   playlistService?: PlaylistService;
   profileService: ProfileService;
   statisticsService: StatisticsService;
@@ -328,7 +335,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     const parentWindow = BrowserWindow.fromWebContents(event.sender);
     const extensionsWithoutDot = SUPPORTED_AUDIO_EXTENSIONS.map((ext) => ext.slice(1));
     const dialogOptions: Electron.OpenDialogOptions = {
-      title: 'Chọn file nhạc để import vào DoReMi',
+      title: 'Chọn file nhạc để import vào NỐT',
       properties: ['openFile', 'multiSelections'],
       filters: [
         {
@@ -367,7 +374,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   ipcMain.handle(IPC_CHANNELS.LIBRARY_IMPORT_FOLDER, async (event) => {
     const parentWindow = BrowserWindow.fromWebContents(event.sender);
     const dialogOptions: Electron.OpenDialogOptions = {
-      title: 'Chọn thư mục nhạc để quét vào DoReMi',
+      title: 'Chọn thư mục nhạc để quét vào NỐT',
       properties: ['openDirectory'],
     };
 
@@ -1473,4 +1480,144 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     );
     ipcMain.handle(IPC_CHANNELS.SESSION_RESTORE_CLEAR, () => sessionRestoreService.clear());
   }
+
+  // Phase 7.10: NỐT Mini (allowlisted, sender-validated IPC)
+  const miniPlayer = options.miniPlayerManager;
+  const isAuthorizedMiniSender = (event: Electron.IpcMainInvokeEvent): boolean => {
+    const miniWin = miniPlayer?.getWindow();
+    const mainWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.id !== miniWin?.id,
+    );
+    if (miniWin && !miniWin.isDestroyed() && event.sender.id === miniWin.webContents.id) {
+      return event.senderFrame === miniWin.webContents.mainFrame;
+    }
+    if (mainWin && !mainWin.isDestroyed() && event.sender.id === mainWin.webContents.id) {
+      return event.senderFrame === mainWin.webContents.mainFrame;
+    }
+    return false;
+  };
+  const isMainRendererSender = (event: Electron.IpcMainInvokeEvent): boolean => {
+    const miniWin = miniPlayer?.getWindow();
+    const mainWin = BrowserWindow.getAllWindows().find(
+      (w) => !w.isDestroyed() && w.id !== miniWin?.id,
+    );
+    return Boolean(
+      mainWin &&
+        event.sender.id === mainWin.webContents.id &&
+        event.senderFrame === mainWin.webContents.mainFrame,
+    );
+  };
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_GET_STATE, (event) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { ...INITIAL_MINI_PLAYER_SNAPSHOT };
+    }
+    return miniPlayer.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_PUBLISH_STATE, (event, rawSnapshot: unknown) => {
+    if (!miniPlayer || !isMainRendererSender(event)) {
+      return;
+    }
+    if (!rawSnapshot || typeof rawSnapshot !== 'object') {
+      return;
+    }
+    const s = rawSnapshot as Partial<MiniPlayerSnapshot>;
+    miniPlayer.publishSnapshot({
+      ...INITIAL_MINI_PLAYER_SNAPSHOT,
+      trackId: typeof s.trackId === 'string' ? s.trackId : null,
+      title: typeof s.title === 'string' ? s.title.slice(0, 300) : 'Chưa phát bài hát',
+      artist: typeof s.artist === 'string' ? s.artist.slice(0, 200) : 'Chọn nhạc từ Thư viện',
+      artworkUrl: typeof s.artworkUrl === 'string' ? s.artworkUrl : null,
+      positionSec: typeof s.positionSec === 'number' && Number.isFinite(s.positionSec) ? Math.max(0, s.positionSec) : 0,
+      durationSec: typeof s.durationSec === 'number' && Number.isFinite(s.durationSec) ? Math.max(0, s.durationSec) : 0,
+      isPlaying: Boolean(s.isPlaying),
+      activity:
+        s.activity === 'loading' || s.activity === 'playing' || s.activity === 'paused' || s.activity === 'error'
+          ? s.activity
+          : 'idle',
+      intendsToPlay: Boolean(s.intendsToPlay),
+      volume: typeof s.volume === 'number' && Number.isFinite(s.volume) ? Math.max(0, Math.min(1, s.volume)) : 0.85,
+      isMuted: Boolean(s.isMuted),
+      repeatMode:
+        s.repeatMode === 'once' || s.repeatMode === 'twice' || s.repeatMode === 'one' || s.repeatMode === 'all'
+          ? s.repeatMode
+          : 'off',
+      isShuffled: Boolean(s.isShuffled),
+      sleepTimerRemainingSec:
+        typeof s.sleepTimerRemainingSec === 'number' && Number.isFinite(s.sleepTimerRemainingSec)
+          ? Math.max(0, s.sleepTimerRemainingSec)
+          : null,
+      sleepTimerMode:
+        s.sleepTimerMode === 'duration' || s.sleepTimerMode === 'end-of-track'
+          ? s.sleepTimerMode
+          : 'off',
+      sourceType:
+        s.sourceType === 'lan' || s.sourceType === 'remote' || s.sourceType === 'local'
+          ? s.sourceType
+          : 'unknown',
+      sourceAvailable: s.sourceAvailable !== false,
+      theme: s.theme === 'light' ? 'light' : 'dark',
+      accentHex: typeof s.accentHex === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(s.accentHex) ? s.accentHex : INITIAL_MINI_PLAYER_SNAPSHOT.accentHex,
+      secondaryHex: typeof s.secondaryHex === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(s.secondaryHex) ? s.secondaryHex : INITIAL_MINI_PLAYER_SNAPSHOT.secondaryHex,
+      glowRgb: typeof s.glowRgb === 'string' && /^\d{1,3},\s*\d{1,3},\s*\d{1,3}$/.test(s.glowRgb) ? s.glowRgb : INITIAL_MINI_PLAYER_SNAPSHOT.glowRgb,
+      dynamicColorsEnabled: typeof s.dynamicColorsEnabled === 'boolean' ? s.dynamicColorsEnabled : true,
+      mode: s.mode === 'compact' ? 'compact' : 'standard',
+      alwaysOnTop: Boolean(s.alwaysOnTop),
+      visible: Boolean(s.visible),
+      generation: typeof s.generation === 'number' && Number.isFinite(s.generation) ? s.generation : 0,
+    });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_DISPATCH_ACTION, (event, rawAction: unknown) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { ok: false };
+    }
+    const validated = validateMiniPlayerAction(rawAction);
+    if (!validated) {
+      return { ok: false };
+    }
+    return { ok: miniPlayer.forwardActionToMain(validated) };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_ENTER, (event, rawOptions?: unknown) => {
+    if (!miniPlayer || !isMainRendererSender(event)) {
+      return { visible: false, mode: 'standard', alwaysOnTop: true };
+    }
+    const opts = rawOptions && typeof rawOptions === 'object' ? (rawOptions as Record<string, unknown>) : {};
+    const mode = opts.mode === 'compact' || opts.mode === 'standard' ? opts.mode : undefined;
+    const minimizeMain = opts.minimizeMain === true;
+    return miniPlayer.enter({ mode, minimizeMain });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_RESTORE, (event) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { visible: false, mode: 'standard', alwaysOnTop: true };
+    }
+    return miniPlayer.restoreMain();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_HIDE, (event) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { visible: false, mode: 'standard', alwaysOnTop: true };
+    }
+    return miniPlayer.hide();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_SET_MODE, (event, rawMode: unknown) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { visible: false, mode: 'standard', alwaysOnTop: true };
+    }
+    if (rawMode !== 'standard' && rawMode !== 'compact') {
+      return miniPlayer.getWindowState();
+    }
+    return miniPlayer.setMode(rawMode);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_SET_PIN, (event, rawPin: unknown) => {
+    if (!miniPlayer || !isAuthorizedMiniSender(event)) {
+      return { visible: false, mode: 'standard', alwaysOnTop: true };
+    }
+    return miniPlayer.setPin(Boolean(rawPin));
+  });
 }

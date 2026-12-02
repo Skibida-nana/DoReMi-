@@ -26,7 +26,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col pb-36">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col pb-24">
       <EditorialPlaylistGallery
         onRequestCreatePlaylist={() => setShowCreateModal(true)}
       />

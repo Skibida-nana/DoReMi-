@@ -1,27 +1,29 @@
-# DoReMi — Checklist Nghiệm Thu Tích Hợp Phase 7 (Combined Phase 7 UAT)
+# NỐT — Checklist Nghiệm Thu Tích Hợp Phase 7 (Combined Phase 7 UAT)
 
-**Ứng viên kiểm thử**: `phase7-integrated-uat-rc1` (`1.0.0-rc.9`, SQLite `v10`, `appId: com.losslessplayer.desktop`, `%APPDATA%\Lossless Player`)  
-**Thư mục ứng viên**: `release/v1.0.0-rc.9-phase7-integrated-uat-rc1/`  
+**Ứng viên kiểm thử**: `phase7-integrated-uat-rc3` (`1.0.0-rc.9`, tên hiển thị **NỐT**, khôi phục nhận diện đĩa than tím cổ điển, SQLite `v10`, `appId: com.losslessplayer.desktop`, `%APPDATA%\Lossless Player`)
+**Thư mục ứng viên**: `release/v1.0.0-rc.9-phase7-integrated-uat-rc3/`
 **Trạng thái hiện tại**: `PENDING` (chờ chủ dự án nghiệm thu thực tế trên 2 máy Windows) · **Windows Stable Gate**: `BLOCKED`
 
 > **Lưu ý an toàn trước khi thử nghiệm:**
 > - Sao lưu thủ công `%APPDATA%\Lossless Player` ra một thư mục riêng trước khi cài/nâng cấp nếu thử trên máy chính. (Tính năng Backup/Restore sản phẩm thuộc Phase 09; W11-B0 hiện mới xác minh trên fixture).
-> - Không sửa hoặc xóa thư mục ứng viên nền đã nghiệm thu `release/v1.0.0-rc.9-phase66-uat-fix.4-r3/`.
+> - Không sửa hoặc xóa thư mục ứng viên nền đã nghiệm thu `release/v1.0.0-rc.9-phase66-uat-fix.4-r3/`, `release/v1.0.0-rc.9-phase7-integrated-uat-rc1/` hoặc `release/v1.0.0-rc.9-phase7-integrated-uat-rc2/`.
 > - Để kiểm tra mã SHA-256 ứng viên trước khi chạy:
->   `Get-FileHash release/v1.0.0-rc.9-phase7-integrated-uat-rc1/*.exe, release/v1.0.0-rc.9-phase7-integrated-uat-rc1/*.zip -Algorithm SHA256`
+>   `Get-FileHash release/v1.0.0-rc.9-phase7-integrated-uat-rc3/*.exe, release/v1.0.0-rc.9-phase7-integrated-uat-rc3/*.zip -Algorithm SHA256`
 
 ---
 
 ## Trình tự thực hiện khuyến nghị trên 2 máy (Máy A: Host · Máy B: Client)
 
-1. Đối chiếu danh tính build (`1.0.0-rc.9`) và SHA-256 của ứng viên `phase7-integrated-uat-rc1`.
-2. Kiểm tra bảo toàn dữ liệu nâng cấp từ `FIX4-R3` (playlists, Favorites, lịch sử nghe, metadata overrides, font/theme/Profile).
-3. Kiểm tra toàn bộ tính năng cục bộ (Thư viện, Tìm kiếm, Smart Collections, Playback/Queue, Session Restore, Sleep Timer, Settings 7 nhóm, tương tác/IME/Undo).
-4. Bật Host trên Máy A, ghép nối QR/mã mời với Máy B qua LAN.
-5. Kiểm tra phát nhạc LAN trên Máy B, chuyển nguồn Local ↔ Host trong Thư viện, kiểm tra gauges tài nguyên (`UI-BACKLOG-03`) & giao diện tối giản (`UI-BACKLOG-04`).
-6. Bật Remote HTTPS trên Máy A (có xác nhận phơi bày công khai), đồng bộ endpoint sang Máy B, chuyển Máy B sang Hotspot 4G/5G (tắt Tailscale trên Máy B) và phát FLAC/ALAC từ xa.
-7. Kiểm tra handover LAN ↔ Remote khi đang phát & khi đang tạm dừng.
-8. Kiểm tra thu hồi quyền thiết bị từ Máy A, tắt Host & dọn sạch Funnel.
+1. Đối chiếu danh tính build (`1.0.0-rc.9`) và SHA-256 của ứng viên `phase7-integrated-uat-rc2`.
+2. Sao lưu an toàn `%APPDATA%\Lossless Player` và kiểm tra nâng cấp từ DoReMi (`FIX4-R3` / `RC1`) sang **NỐT** (giữ nguyên `library.db` v10, playlists, Favorites, history, overrides, lyrics, font/theme/Profile, thiết bị ghép nối).
+3. Kiểm tra nhận diện **NỐT** (`nốt.`, biểu tượng chữ **Ố** + đĩa than trên Desktop, Start Menu, Taskbar, System Tray, Cửa sổ, Giới thiệu).
+4. Kiểm tra toàn bộ tính năng cục bộ (Thư viện tinh gọn, Tìm kiếm, Smart Collections, Playback/Queue, Session Restore, Sleep Timer, Settings 7 nhóm, tương tác/IME/Undo).
+5. Kiểm tra **NỐT Mini** (Chế độ Chuẩn & Siêu gọn, ghim trên cùng, kéo/hít cạnh, đa màn hình/DPI, mở lại cửa sổ chính, ẩn/thoát, phát liên tục không gián đoạn).
+6. Bật Host trên Máy A, ghép nối QR/mã mời với Máy B qua LAN (bao gồm tương thích chéo DoReMi ↔ NỐT nếu có).
+7. Kiểm tra phát nhạc LAN trên Máy B, chuyển nguồn Local ↔ Host trong Thư viện, kiểm tra **Đồng hồ tài nguyên Analog** (CPU Main, RAM RSS, Upload LAN/Remote, Thiết bị) & giao diện tối giản NỐT Connect.
+8. Bật Remote HTTPS trên Máy A (có xác nhận phơi bày công khai), đồng bộ endpoint sang Máy B, chuyển Máy B sang Hotspot 4G/5G (tắt Tailscale trên Máy B) và phát FLAC/ALAC từ xa + dùng **NỐT Mini** khi phát Remote.
+9. Kiểm tra handover LAN ↔ Remote khi đang phát, khi đang tạm dừng và khi mở **NỐT Mini**.
+10. Kiểm tra bảo toàn 3 màn hình chữ ký (Editorial Playlist Gallery, Dual-Tone Now Playing, Immersive Focus Vinyl), thu hồi quyền thiết bị từ Máy A, tắt Host & dọn sạch Funnel, và nghe ổn định dài hạn.
 
 ---
 
@@ -29,7 +31,8 @@
 
 | Test ID | Nhóm & Tính năng | Máy | Điều kiện trước | Thao tác người dùng | Kết quả kỳ vọng | Thực tế | Trạng thái | Ghi chú / Lỗi |
 |---|---|---|---|---|---|---|---|---|
-| `UAT-A01` | Cài mới & Nâng cấp từ FIX4-R3 | A/B | Đã sao lưu `%APPDATA%\Lossless Player` | Cài/chạy `DoReMi-1.0.0-rc.9-x64-setup.exe` hoặc bản portable | Mở app thành công, giữ nguyên `library.db` v10, playlists, Favorites, font/theme/Profile | — | `PENDING` | — |
+| `UAT-A01` | Cài mới & Nâng cấp từ DoReMi sang NỐT | A/B | Đã sao lưu `%APPDATA%\Lossless Player` | Cài/chạy `NOT-1.0.0-rc.9-x64-setup.exe` hoặc bản portable | Mở app thành công dưới tên **NỐT**, giữ nguyên `library.db` v10, playlists, Favorites, font/theme/Profile, không tạo thư mục dữ liệu trùng lặp | — | `PENDING` | — |
+| `UAT-A02` | Nhận diện thương hiệu NỐT trên Windows | A/B | Đã cài `NOT-1.0.0-rc.9-x64-setup.exe` | Kiểm tra tiêu đề cửa sổ, wordmark `nốt.`, biểu tượng chữ **Ố** + đĩa than trên Desktop, Start Menu, Taskbar, System Tray, Trình cài đặt | Dấu tiếng Việt chính xác, biểu tượng sắc nét ở mọi kích thước, tương thích Light/Dark mode | — | `PENDING` | — |
 | `UAT-B01` | Thư viện hợp nhất & Chọn nguồn (D01) | B | Đã ghép nối Host A | Mở Thư viện, chuyển giữa `Máy tính này` và Host A | Chỉ hiển thị 1 nguồn mỗi lần; không chép catalog Host vào Local SQLite; Local vẫn chạy khi Host tắt | — | `PENDING` | — |
 | `UAT-B02` | Tìm kiếm tiếng Việt & Unicode | A/B | Thư viện có bài tiếng Việt/CJK | Gõ tìm kiếm không dấu (`duong dai`, `den`), kiểm tra Global Search vs lọc Thư viện | Khớp `đ`/`d` & dấu thanh chính xác; Global Search phát 1 bài được chọn và giữ Manual Queue | — | `PENDING` | — |
 | `UAT-B03` | Album grouping, Folder & Đa chọn | A | Có album Deluxe/Remastered/2CD và nhiều thư mục | Xem Album Detail, lọc Folder, chọn nhiều (`Ctrl`/`Shift`/`Ctrl+A`) và thêm hàng đợi | Tách edition đúng theo bằng chứng, không mất Track ID; thao tác batch báo đúng số thành công/bỏ qua | — | `PENDING` | — |
@@ -46,6 +49,14 @@
 | `UAT-G02` | Connect Handover, Gauges & Thu hồi | A+B | B đang nghe từ A | Chuyển LAN ↔ Hotspot; xem CPU/RAM/Upload trên A; thu hồi quyền B từ A; tắt Host A | Handover giữ vị trí & intent (Pause vẫn Pause); thu hồi chặn tức thì; tắt Host dọn Funnel | — | `PENDING` | — |
 | `UAT-H01` | Bảo toàn Protected UI, Vinyl & Lyrics | A+B | Bài có LRC đa dòng & tiếng Việt/CJK | Mở Home Editorial 7 thẻ, Playlist, Now Playing Dual-Tone, Focus Vinyl | Giao diện Editorial/Playlist/Focus Vinyl giữ nguyên bản sắc; đĩa xoay đúng, lời không chồng dòng | — | `PENDING` | — |
 | `UAT-I01` | Tài nguyên laptop & Nghe dài | A/B | Laptop dòng U / 8 GB RAM | Nghe liên tục 30–60 phút, chuyển tab/nguồn nhiều lần | Không giật lag, không rò rỉ RAM/handle bất thường | — | `PENDING` | — |
+| `UAT-J01` | NỐT Mini — Chuẩn & Siêu gọn (Desktop) | A/B | Đang phát nhạc Local/LAN/Remote | Bấm nút mở NỐT Mini trên thanh phát nhạc; thử chế độ Chuẩn & Siêu gọn, ghim trên cùng, kéo/hít cạnh, tua/âm lượng, mở lại cửa sổ chính, ẩn & thoát từ Tray | Đổi chế độ không ngắt nhạc, không tạo AudioEngine thứ 2; tên bài tiếng Việt dài rõ ràng; ẩn không dừng nhạc; thoát sạch tiến trình | — | `PENDING` | — |
+| `UAT-J02` | NỐT Mini — Tự động thu nhỏ, Đa màn hình & DPI | A/B | Bật/tắt tùy chọn `Tự hiện NỐT Mini khi thu nhỏ` trong Cài đặt → Giao diện | Thu nhỏ cửa sổ chính khi tắt và khi bật tùy chọn; thử ở nhiều DPI / ngắt màn hình phụ | Khi tắt: thu nhỏ Windows bình thường; khi bật: hiện NỐT Mini không cướp focus; luôn nằm trong vùng nhìn thấy của màn hình | — | `PENDING` | — |
+| `UAT-K01` | Đồng hồ tài nguyên Analog (NỐT Host) | A | NỐT Connect ở trạng thái STOPPED, STANDBY và ACTIVE | Quan sát 4 đồng hồ bán nguyệt (CPU Main, RAM RSS, Upload LAN/Remote, Thiết bị & Stream) | Hiển thị kim & cung tiến trình mượt, đúng phạm vi đo, phân biệt LAN vs Remote, không đo khi ẩn tab | — | `PENDING` | — |
+| `UAT-L01` | Khôi phục nhận diện thương hiệu đĩa than tím cổ điển (RC2-12) | A/B | Cài đặt/chạy ứng viên RC3 | Kiểm tra biểu tượng Desktop, Taskbar, System Tray, đầu trang và mục Giới thiệu | Khôi phục icon đĩa than tím cổ điển, giữ nguyên tên hiển thị `NỐT` và dữ liệu người dùng `%APPDATA%\Lossless Player` | — | `PENDING` | — |
+| `UAT-L02` | Điều khiển cửa sổ Windows gốc & bỏ toolbar góc trên phải (RC2-14) | A/B | Mở cửa sổ chính | Kiểm tra thanh tiêu đề Windows gốc (Thu nhỏ, Phóng to, Đóng, Windows Snap, Alt+Tab, Alt+F4) và xác nhận không còn toolbar/nút cửa sổ giả ở góc trên bên phải | Không có 2 hàng nút điều khiển; Tìm kiếm, Hàng đợi, Cài đặt vẫn truy cập thuận tiện | — | `PENDING` | — |
+| `UAT-L03` | Editorial Playlist Gallery không có 2 thanh dọc (RC2-11) | A/B | Mở Trang chủ | Quan sát vùng bên phải chữ `YOUR MUSIC / YOUR WORLD` và mũi tên chuyển trang ở cả Dark/Light mode và khi resize | Không có 2 thanh dọc xám; chuyển carousel mượt bằng chuột, bàn phím và nút Chọn nhanh | — | `PENDING` | — |
+| `UAT-L04` | Mini Player trong suốt, Dynamic Palette & Siêu gọn bền bỉ (RC2-01/08/09/10) | A/B | Đang phát nhiều bài có màu bìa khác nhau | Mở NỐT Mini ở Chuẩn và Siêu gọn trên nền Desktop sáng/tối; chuyển sang app khác và để chạy >10 phút | Không có nền đen chữ nhật ngoài góc bo; nền kính mờ trong suốt dễ đọc; màu nút Play/thanh tiến trình đổi theo Now Playing; Siêu gọn không tự biến mất | — | `PENDING` | — |
+| `UAT-L05` | Cải tổ UX toàn ứng dụng (RC2-03/04/05/06/13) | A/B | Thư viện có nhạc, đang dùng hàng ngày | Thử điều hướng Sidebar theo nhóm ý định, nút Quay lại/Tiến tới, Library toolbar thích ứng, Tìm kiếm khám phá nhanh và Connect theo trạng thái | Thao tác mượt, ít nút thừa, hành trình nghe nhạc và kết nối tự nhiên hơn | — | `PENDING` | — |
 
 ---
 
