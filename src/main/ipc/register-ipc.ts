@@ -54,6 +54,7 @@ import type { LibraryService } from '../services/library-service';
 import type { LyricsService } from '../services/lyrics-service';
 import type { PlaylistService } from '../services/playlist-service';
 import type { ProfileService } from '../services/profile-service';
+import { SessionRestoreService } from '../services/session-restore-service';
 import type { StatisticsService } from '../services/statistics-service';
 import { APP_DISPLAY_NAME } from '../utils/user-data-path';
 import { assertValidTrackId, assertValidUuid, assertValidUuidList } from './validators';
@@ -1416,17 +1417,22 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_TRACKS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteTracks({
+        expectedHostId: obj.expectedHostId === undefined ? undefined : assertValidUuid(obj.expectedHostId, 'hostId'),
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
         limit: typeof obj.limit === 'number' ? obj.limit : undefined,
         query: typeof obj.query === 'string' ? obj.query : undefined,
         albumKey: typeof obj.albumKey === 'string' ? obj.albumKey : undefined,
         artist: typeof obj.artist === 'string' ? obj.artist : undefined,
+        sort: obj.sort === 'title' || obj.sort === 'artist' || obj.sort === 'album' || obj.sort === 'track_number'
+          ? obj.sort : undefined,
+        descending: obj.descending === true,
       });
     });
 
     handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteAlbums({
+        expectedHostId: obj.expectedHostId === undefined ? undefined : assertValidUuid(obj.expectedHostId, 'hostId'),
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
         limit: typeof obj.limit === 'number' ? obj.limit : undefined,
         query: typeof obj.query === 'string' ? obj.query : undefined,
@@ -1436,6 +1442,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_ARTISTS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteArtists({
+        expectedHostId: obj.expectedHostId === undefined ? undefined : assertValidUuid(obj.expectedHostId, 'hostId'),
         offset: typeof obj.offset === 'number' ? obj.offset : undefined,
         limit: typeof obj.limit === 'number' ? obj.limit : undefined,
         query: typeof obj.query === 'string' ? obj.query : undefined,
@@ -1454,5 +1461,16 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     handleConnect(IPC_CHANNELS.CONNECT_CLIENT_GET_DIAGNOSTICS, () => {
       return connectClientService.getClientDiagnosticsSnapshot();
     });
+  }
+
+  const sessionRestoreDir =
+    options.userDataDir ?? (typeof app.getPath === 'function' ? app.getPath('userData') : undefined);
+  if (sessionRestoreDir) {
+    const sessionRestoreService = new SessionRestoreService(sessionRestoreDir);
+    ipcMain.handle(IPC_CHANNELS.SESSION_RESTORE_LOAD, () => sessionRestoreService.load());
+    ipcMain.handle(IPC_CHANNELS.SESSION_RESTORE_SAVE, (_event, rawSnapshot: unknown) =>
+      sessionRestoreService.save(rawSnapshot),
+    );
+    ipcMain.handle(IPC_CHANNELS.SESSION_RESTORE_CLEAR, () => sessionRestoreService.clear());
   }
 }

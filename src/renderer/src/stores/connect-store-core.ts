@@ -5,6 +5,7 @@ import {
   parseRemoteTrackId,
 } from '../../../shared/contracts/connect-api';
 import { buildRemoteArtworkMediaUrl } from '../../../shared/contracts/media-protocol';
+import { hostLibraryStatus } from '../../../shared/contracts/library-source';
 import type {
   ClientDiagnosticsSnapshot,
   ConnectClientSnapshot,
@@ -17,6 +18,8 @@ import type {
   HostSnapshot,
   RemoteAlbumDto,
   RemoteArtistDto,
+  RemoteBrowseTrackOptions,
+  RemoteLibraryPage,
   RemoteTrackDto,
   ScopedHostResourceBreakdown,
   SmartConnectionState,
@@ -1349,11 +1352,36 @@ export class ConnectStore {
     }
   }
 
+  async browseLibraryPage(
+    hostId: string,
+    view: RemoteLibraryViewTab,
+    options: RemoteBrowseTrackOptions,
+  ): Promise<RemoteLibraryPage<RemoteTrackDto | RemoteAlbumDto | RemoteArtistDto>> {
+    const api = this.getApi();
+    const snapshot = this.state.clientSnapshot;
+    const fetchPage = view === 'tracks' ? api?.connectListRemoteTracks
+      : view === 'albums' ? api?.connectListRemoteAlbums : api?.connectListRemoteArtists;
+    if (!fetchPage || hostLibraryStatus(snapshot, hostId) !== 'ready') throw new Error('Source unavailable');
+    const page = await fetchPage({ ...options, expectedHostId: hostId });
+    const current = this.state.clientSnapshot;
+    if (hostLibraryStatus(current, hostId) !== 'ready' ||
+        current?.connectionGeneration !== snapshot?.connectionGeneration) throw new Error('Source changed');
+    return page;
+  }
+
+  registerLibraryTracks(hostId: string, tracks: readonly RemoteTrackDto[]): string[] {
+    if (hostLibraryStatus(this.state.clientSnapshot, hostId) !== 'ready') return [];
+    this.cacheRemoteTrackDtos(hostId, tracks);
+    return tracks.map((track) => buildRemoteTrackId(hostId, track.trackId));
+  }
+
   // ---------------------------------------------------------------------------
   // Remote Playback Source Adapter Helpers
   // ---------------------------------------------------------------------------
 
   getRemoteTrackRecord(compositeId: string): TrackRecord | null {
+    const parsed = parseRemoteTrackId(compositeId);
+    if (!parsed || hostLibraryStatus(this.state.clientSnapshot, parsed.hostId) === 'revoked') return null;
     return this.remoteTrackCache.get(compositeId) ?? null;
   }
 
@@ -1366,6 +1394,7 @@ export class ConnectStore {
     if (!parsed) {
       return false;
     }
+    if (hostLibraryStatus(snap, parsed.hostId) === 'revoked') return false;
     const logicalHostId = this.getLogicalHostId(snap);
     const isSameConnectedHost =
       snap.status === 'connected' && snap.activeHost?.hostId === parsed.hostId;
@@ -1481,7 +1510,8 @@ export class ConnectStore {
         this.cacheRemoteTrackDtos(host.hostId, page.items);
         for (const track of [...page.items].sort((a, b) => score(b) - score(a))) {
           const id = buildRemoteTrackId(host.hostId, track.trackId);
-          if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id)) {
+          if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id) &&
+              (!request.lastContext?.libraryScope || score(track) > 0)) {
             candidates.add(id);
             if (candidates.size === 64) break;
           }

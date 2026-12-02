@@ -7,8 +7,10 @@ import { TopHeader } from '../components/TopHeader';
 import { HomePage } from '../pages/HomePage';
 import { ConnectPlaybackLifecycle, connectStore } from '../stores/connect-store';
 import { libraryStore } from '../stores/library-store';
+import { playerActions } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { useForegroundResumeState, useUiAnimationPolicy } from '../utils/animation-policy';
+import { resolveGlobalAppShortcut } from '../utils/keyboard-shortcuts';
 
 const QueueDrawer = lazy(() =>
   import('../components/QueueDrawer').then((m) => ({ default: m.QueueDrawer })),
@@ -70,6 +72,23 @@ export function App() {
       libraryStore.dispose();
       connectStore.dispose();
     };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const cmd = resolveGlobalAppShortcut(event);
+      if (!cmd) return;
+      event.preventDefault();
+      if (cmd === 'toggle-play-pause') {
+        void playerActions.togglePlayPause();
+      } else if (cmd === 'focus-search') {
+        uiStore.navigate('search');
+      } else if (cmd === 'navigate-back') {
+        uiStore.goBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -161,6 +180,23 @@ export function App() {
         `;
   })();
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const cmd = resolveGlobalAppShortcut(event);
+      if (!cmd) return;
+      event.preventDefault();
+      if (cmd === 'toggle-play-pause') {
+        void playerActions.togglePlayPause();
+      } else if (cmd === 'focus-search') {
+        uiStore.navigate('search');
+      } else if (cmd === 'navigate-back') {
+        uiStore.goBack();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <OverlayHostProvider>
       <ConnectPlaybackLifecycle />
@@ -240,11 +276,25 @@ export function App() {
             role="status"
             data-testid="app-toast"
             style={{ zIndex: OVERLAY_Z_INDEX.toast }}
-            className={`lp-glass-pill fixed max-w-[420px] rounded-2xl px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] ${
+            className={`lp-glass-pill fixed flex max-w-[440px] items-center gap-3 rounded-2xl px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] ${
               isNowPlaying ? 'bottom-[96px] left-1/2 -translate-x-1/2' : 'top-20 right-8'
             }`}
           >
-            {ui.toastMessage}
+            <span>{ui.toastMessage}</span>
+            {ui.toastAction && (
+              <button
+                type="button"
+                data-testid="app-toast-undo-btn"
+                onClick={() => {
+                  const action = ui.toastAction;
+                  uiStore.dismissToast();
+                  action?.run();
+                }}
+                className="shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-[var(--text-primary)] ring-1 ring-[var(--border-glass)] transition hover:bg-[var(--surface-hover)]"
+              >
+                {ui.toastAction.label}
+              </button>
+            )}
           </div>
         )}
       </div>

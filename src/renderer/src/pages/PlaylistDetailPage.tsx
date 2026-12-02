@@ -241,15 +241,11 @@ export function PlaylistDetailPage() {
 
       <button
         type="button"
-        onClick={() =>
-          ui.previousRoute === 'library'
-            ? uiStore.openLibraryTab('playlists')
-            : uiStore.navigate('home')
-        }
+        onClick={() => uiStore.returnFromDetail('playlists')}
         className="lp-btn-ghost inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium"
       >
         <ArrowLeft className="h-4 w-4" />
-        {ui.previousRoute === 'library' ? 'Quay lại Thư viện Playlist' : 'Quay lại Trang chủ'}
+        {ui.previousRoute === 'library' ? 'Quay lại Thư viện Playlist' : ui.previousRoute === 'home' ? 'Quay lại Trang chủ' : 'Quay lại'}
       </button>
 
       {/* Hero Header */}

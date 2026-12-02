@@ -803,6 +803,7 @@ export interface AdaptiveMultilineLyricSlotPosition {
   widthPx: number;
   fontSizePx: number;
   opacity: number;
+  clipsOverflow?: boolean;
 }
 
 export interface AdaptiveMultilineLyricLayoutResult {
@@ -925,6 +926,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
   const buildVerticalAndArcPass = (
     deltas: readonly number[],
     widthsByDelta: ReadonlyMap<number, number>,
+    singleSlot: boolean,
   ): {
     aboveHeight: number;
     totalNeeded: number;
@@ -940,6 +942,8 @@ export function computeAdaptiveMultilineLyricLayout(input: {
 
     const centerMetric = slotMetrics.get(0);
     if (!centerMetric) return null;
+    const clipsOverflow = singleSlot && centerMetric.height > maxWindowHeightPx;
+    if (clipsOverflow) centerMetric.height = maxWindowHeightPx;
 
     let aboveHeight = 0;
     const negDeltas = deltas.filter((d) => d < 0).sort((a, b) => b - a); // -1, -2, -3...
@@ -1028,6 +1032,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
         widthPx,
         fontSizePx: item.fontSizePx,
         opacity: opacityForDist(Math.abs(d)),
+        ...(clipsOverflow ? { clipsOverflow } : {}),
       });
     }
 
@@ -1036,7 +1041,9 @@ export function computeAdaptiveMultilineLyricLayout(input: {
       totalNeeded,
       positionsByDelta,
       centerY: centerTop,
-      stageHeight: Math.max(totalNeeded, centerMetric.height + 16),
+      stageHeight: singleSlot
+        ? Math.min(maxWindowHeightPx, centerMetric.height + 16)
+        : Math.max(totalNeeded, centerMetric.height + 16),
     };
   };
 
@@ -1058,7 +1065,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
 
     let widths = initialWidths;
     for (let passIndex = 0; passIndex < 3; passIndex += 1) {
-      const pass = buildVerticalAndArcPass(deltas, widths);
+      const pass = buildVerticalAndArcPass(deltas, widths, count === 1);
       if (!pass) return null;
 
       const nextWidths = new Map<number, number>();
@@ -1079,7 +1086,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
       const maxDx = Math.max(maxSafeDx, d === 0 ? 0 : 34);
       widths.set(d, Math.min(widths.get(d)!, quantizeLyricSlotWidthPx(maxWidthPx - maxDx)));
     }
-    return buildVerticalAndArcPass(deltas, widths);
+    return buildVerticalAndArcPass(deltas, widths, count === 1);
   };
 
   const candidates = ([9, 7, 5, 3, 1] as const).filter(
@@ -1101,7 +1108,7 @@ export function computeAdaptiveMultilineLyricLayout(input: {
       chosenSolved = solved;
       break;
     }
-    if (count === 3 && solved.totalNeeded <= maxWindowHeightPx + 12) {
+    if (count === 3 && solved.positionsByDelta.size > 1 && solved.totalNeeded <= maxWindowHeightPx + 12) {
       chosenCount = 3;
       chosenSolved = solved;
       break;

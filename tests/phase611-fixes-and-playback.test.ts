@@ -542,6 +542,40 @@ test('FIX2 natural ending continues after a user resumes a stopped Search track'
   assert.equal(engine.getPlaybackState().currentTrackId, next);
 });
 
+test('Captured Library scope stops exhaustion and manual Next/Previous preserve Pause', async () => {
+  const audio = new FakeAudioElement();
+  const first = '11111111-1111-4111-8111-000000000041';
+  const second = '11111111-1111-4111-8111-000000000042';
+  const outside = '11111111-1111-4111-8111-000000000043';
+  let continuationRequests = 0;
+  const engine = new AudioEngine({
+    createAudioElement: () => audio, createAudioContext: null,
+    autoContinueResolver: () => {
+      continuationRequests += 1;
+      return { context: { contextId: 'outside', label: 'Outside', kind: 'library', trackIds: [outside] } };
+    },
+  });
+  engine.syncTrackCatalog([makeTrack(first), makeTrack(second), makeTrack(outside)]);
+  await engine.playFromContext({
+    contextId: 'filtered', label: 'Folder filter', kind: 'folder', trackIds: [first, second],
+    libraryScope: { source: 'local', closed: true },
+  });
+  engine.pause();
+  await engine.next();
+  assert.equal(engine.getPlaybackState().currentTrackId, second);
+  assert.equal(engine.getPlaybackState().status, 'paused');
+  assert.equal(engine.getPlaybackState().intendsToPlay, false);
+  await engine.previous();
+  assert.equal(engine.getPlaybackState().currentTrackId, first);
+  assert.equal(engine.getPlaybackState().status, 'paused');
+  await engine.resume();
+  await engine.next();
+  audio.emit('ended');
+  await Promise.resolve();
+  assert.equal(continuationRequests, 0);
+  assert.equal(engine.getPlaybackState().status, 'ended');
+});
+
 test('Phase 6.6.7 remote continuation loses to Pause, queue edits and a newer selection', async () => {
   const audio = new FakeAudioElement();
   const engine = new AudioEngine({ createAudioElement: () => audio, createAudioContext: null });

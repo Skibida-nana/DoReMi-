@@ -47,6 +47,12 @@ export function useConnectState(): ConnectStoreState {
   return useSyncExternalStore(connectStore.subscribe, connectStore.getSnapshot);
 }
 
+const getClientSnapshot = () => connectStore.getSnapshot().clientSnapshot;
+
+export function useConnectClientSnapshot() {
+  return useSyncExternalStore(connectStore.subscribe, getClientSnapshot);
+}
+
 // Leaf observer so playback updates do not re-render the application shell.
 export function ConnectPlaybackLifecycle(): null {
   const { currentTrackId, status, activity, intendsToPlay, playbackGeneration, durationSeconds } = usePlaybackCoreState();

@@ -18,7 +18,9 @@ import {
   TAILSCALE_WINDOWS_DOWNLOAD_URL,
 } from '../../../shared/contracts/connect-remote';
 import { isValidTrackUuid } from '../../../shared/contracts/media-protocol';
-import { sortAlbumTracksCanonical } from '../../../shared/utils/album-sort';
+import { compareAlbumTracksCanonical } from '../../../shared/utils/album-sort';
+import { normalizeVietnameseText, matchesNormalizedVietnameseQuery, searchLibraryTracks } from '../../../shared/utils/library-search';
+import { naturalCompare } from '../../../shared/utils/natural-sort';
 import type {
   ConnectDiagnosticsSnapshot,
   ConnectTransportMode,
@@ -110,6 +112,7 @@ interface CachedLibraryView {
   summary: RemoteLibrarySummaryDto;
   tracks: RemoteTrackDto[];
   albums: RemoteAlbumDto[];
+  albumByTrackId: Map<string, string>;
   artists: RemoteArtistDto[];
 }
 
@@ -2249,35 +2252,33 @@ export class ConnectHostService {
 
     if (req.method === 'GET' && subPath === '/library/tracks') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const albumKey = (url.searchParams.get('albumKey') ?? '').trim();
-      const artist = (url.searchParams.get('artist') ?? '').trim().toLowerCase();
+      const artist = (url.searchParams.get('artist') ?? '').trim().normalize('NFC').toLowerCase();
+      const sort = url.searchParams.get('sort');
 
       let filtered = view.tracks;
-      if (q) {
-        filtered = filtered.filter(
-          (t) =>
-            t.title.toLowerCase().includes(q) ||
-            t.artist.toLowerCase().includes(q) ||
-            (t.album ?? '').toLowerCase().includes(q),
-        );
-      }
       if (albumKey) {
-        const album = view.albums.find((a) => a.albumKey === albumKey);
-        if (album) {
-          filtered = sortAlbumTracksCanonical(
-            filtered.filter(
-              (t) =>
-                (t.album || 'Không rõ Album') === album.title &&
-                (t.albumArtist || t.artist || 'Unknown Artist') === album.artist,
-            ),
-          );
-        } else {
-          filtered = [];
-        }
+        filtered = filtered.filter((t) => view.albumByTrackId.get(t.trackId) === albumKey);
       }
       if (artist) {
-        filtered = filtered.filter((t) => t.artist.toLowerCase() === artist);
+        filtered = filtered.filter((t) => t.artist.normalize('NFC').toLowerCase() === artist);
+      }
+      if (q) {
+        filtered = searchLibraryTracks(filtered, q, (t) => ({
+          id: t.trackId, title: t.title, artist: t.artist, album: t.album,
+          extra: `${t.codec ?? ''} ${t.container ?? ''} ${t.genre ?? ''} ${t.year ?? ''} ${t.bitDepth ? `${t.bitDepth}-bit` : ''}`,
+        }));
+      }
+      if (sort === 'title' || sort === 'artist' || sort === 'album' || sort === 'track_number' || albumKey) {
+        const direction = url.searchParams.get('desc') === '1' ? -1 : 1;
+        filtered = [...filtered].sort((a, b) => {
+          const cmp = sort === 'title' ? naturalCompare(a.title, b.title)
+            : sort === 'artist' ? naturalCompare(a.artist, b.artist)
+            : sort === 'album' ? naturalCompare(a.album ?? '', b.album ?? '') || compareAlbumTracksCanonical(a, b)
+            : compareAlbumTracksCanonical(a, b);
+          return direction * cmp || naturalCompare(a.trackId, b.trackId);
+        });
       }
 
       const page = paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit'));
@@ -2287,36 +2288,36 @@ export class ConnectHostService {
           page.items[index] = await this.withLiveTrackMetadata(dto, undefined, { catalogBrowse: true });
         }
       }
-      if (!res.destroyed) sendJson(res, 200, page);
+      if (!res.destroyed) sendJson(res, 200, { ...page, catalogRevision: view.summary.updatedAt });
       return;
     }
 
     if (req.method === 'GET' && subPath === '/library/albums') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const filtered = q
         ? view.albums.filter(
-            (a) => a.title.toLowerCase().includes(q) || a.artist.toLowerCase().includes(q),
+            (a) => [a.title, a.artist, a.edition].some((text) => matchesNormalizedVietnameseQuery(text, q)),
           )
         : view.albums;
       sendJson(
         res,
         200,
-        paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')),
+        { ...paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')), catalogRevision: view.summary.updatedAt },
       );
       return;
     }
 
     if (req.method === 'GET' && subPath === '/library/artists') {
       const view = this.getOrBuildLibraryView();
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const q = normalizeVietnameseText((url.searchParams.get('q') ?? '').slice(0, 120));
       const filtered = q
-        ? view.artists.filter((a) => a.name.toLowerCase().includes(q))
+        ? view.artists.filter((a) => matchesNormalizedVietnameseQuery(a.name, q))
         : view.artists;
       sendJson(
         res,
         200,
-        paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')),
+        { ...paginateItems(filtered, url.searchParams.get('offset'), url.searchParams.get('limit')), catalogRevision: view.summary.updatedAt },
       );
       return;
     }

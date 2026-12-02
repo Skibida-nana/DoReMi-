@@ -26,6 +26,10 @@ import {
   type AutoContinueResolver,
   type ExternalTrackResolver,
 } from '../player/audio-engine';
+import {
+  SessionRestoreCoordinator,
+  type SessionRestoreHostBridge,
+} from '../player/session-restore-coordinator';
 
 let externalSessionListener: ((session: ListeningSessionInput) => void) | null = null;
 let externalEntryActivatedListener:
@@ -69,6 +73,28 @@ const engine = getAudioEngine({
 });
 
 export const playbackQueueController = engine.queueController;
+
+let sessionCoordinator: SessionRestoreCoordinator | null = null;
+
+export async function initializeDurableSessionRestore(
+  bridge: SessionRestoreHostBridge,
+): Promise<{ restored: boolean; message: string | null }> {
+  if (!sessionCoordinator) {
+    sessionCoordinator = new SessionRestoreCoordinator(engine, bridge);
+    engine.subscribe(() => {
+      sessionCoordinator?.scheduleSave(false);
+    });
+    engine.queueController.subscribe(() => {
+      sessionCoordinator?.scheduleSave(false);
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => {
+        sessionCoordinator?.scheduleSave(true);
+      });
+    }
+  }
+  return sessionCoordinator.restoreOnStartup();
+}
 
 export function syncEngineQueue(tracks: TrackRecord[]): void {
   engine.syncTrackCatalog(tracks);

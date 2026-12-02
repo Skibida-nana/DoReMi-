@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from 'react';
-import { Check, Repeat, Repeat1, SlidersHorizontal } from 'lucide-react';
+import { Check, Moon, Repeat, Repeat1, SlidersHorizontal } from 'lucide-react';
 import type { RepeatMode } from '../../../shared/types/player';
+import type { SleepTimerPreset } from '../../../shared/types/stage6';
 import { REPEAT_MODE_LABELS } from '../../../shared/utils/playback-controls';
+import { sleepTimerActions, useSleepTimerState } from '../stores/sleep-timer-store';
 import { AnchoredPopover } from './OverlayLayer';
 
 function pickContrastTextOnHex(hex: string): string {
@@ -47,6 +49,23 @@ const REPEAT_OPTIONS: readonly RepeatOptionItem[] = [
   { id: 'all', label: 'Lặp toàn bộ danh sách', subtitle: 'Quay lại từ đầu khi hết danh sách' },
 ];
 
+const SLEEP_TIMER_OPTIONS: ReadonlyArray<{ id: SleepTimerPreset; label: string }> = [
+  { id: 'off', label: 'Tắt' },
+  { id: '15m', label: '15p' },
+  { id: '30m', label: '30p' },
+  { id: '45m', label: '45p' },
+  { id: '60m', label: '60p' },
+  { id: '90m', label: '90p' },
+  { id: 'end-of-track', label: 'Cuối bài' },
+];
+
+function formatSleepCountdown(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds)) return '';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.max(0, Math.floor(seconds % 60));
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export function PlaybackOptionsPopover({
   repeatMode,
   autoNextEnabled,
@@ -63,8 +82,9 @@ export function PlaybackOptionsPopover({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuId = useId();
+  const sleepTimer = useSleepTimerState();
 
-  const isModifiedFromDefault = repeatMode !== 'off' || !autoNextEnabled;
+  const isModifiedFromDefault = repeatMode !== 'off' || !autoNextEnabled || sleepTimer.active;
   const sizeClass = size === 'sm' ? 'h-8 w-8 sm:h-9 sm:w-9' : 'h-9 w-9';
   const iconClass = size === 'sm' ? 'h-[16px] w-[16px]' : 'h-[17px] w-[17px]';
   const tooltipText = `Tùy chọn phát · ${REPEAT_MODE_LABELS[repeatMode]} · Tự động chuyển bài: ${
@@ -259,6 +279,59 @@ export function PlaybackOptionsPopover({
             />
           </span>
         </button>
+
+        <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+
+        <div className="px-1">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.1em] text-[var(--text-muted)] uppercase">
+              <Moon className="h-3 w-3" />
+              Hẹn giờ tắt
+            </span>
+            {sleepTimer.active && (
+              <span
+                data-testid="sleep-timer-active-badge"
+                className="font-mono-tabular rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--surface-hover)',
+                  color: accentColor,
+                }}
+              >
+                {sleepTimer.preset === 'end-of-track'
+                  ? 'Hết bài hiện tại'
+                  : formatSleepCountdown(sleepTimer.remainingSeconds)}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Hẹn giờ tắt nhạc">
+            {SLEEP_TIMER_OPTIONS.map((opt) => {
+              const selected = sleepTimer.preset === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`sleep-timer-preset-${opt.id}`}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    if (opt.id === 'off') {
+                      sleepTimerActions.cancel();
+                    } else {
+                      sleepTimerActions.start(opt.id);
+                    }
+                  }}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                    selected
+                      ? 'bg-[var(--surface-hover)] text-[var(--text-primary)] ring-1'
+                      : 'bg-[var(--surface-glass-light)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                  style={selected ? { color: accentColor, borderColor: accentColor } : undefined}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </AnchoredPopover>
     </div>
   );

@@ -1,4 +1,26 @@
-# TASK_1_COORDINATION.md — Shared Hybrid Agent Handoff (`PHASE-6.6.7-UAT-FIX4`)
+# TASK_1_COORDINATION.md — Shared Hybrid Agent Handoff
+
+> **02/12/2026 · Trạng thái hiện hành:** `PRODUCT_OWNER_UAT_PASS` cho `phase66.7-uat-fix4-r3-20261202`; trạng thái chờ trong các giai đoạn dưới là lịch sử. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)
+
+## Bàn giao hiện hành · `PHASE-6.6.7-UAT-FIX4-R3`
+
+| Hạng mục | Trạng thái |
+|---|---|
+| Triển khai | `IMPLEMENTATION=COMPLETED` |
+| Visual Review · Antigravity | `VISUAL_APPROVED` |
+| Technical Cross-Review · Codex CLI | `APPROVED_WITH_NOTES` sau khi xử lý các blocker của Round 1 và Round 2 |
+| UAT vật lý | `PRODUCT_OWNER_UAT_PASS` |
+| Nghiệm thu cuối | `PRODUCT_OWNER_UAT_PASS` |
+| Sleep | `SKIPPED` trước nghiệm thu; W03 không thực hiện Sleep |
+| Task 2 · Intelligent Music Recommendation | `TASK_2=NOT_STARTED` · `CODEX_ONLY` |
+| Task 3 · Phase 7 Backlog Completion | `TASK_3=NOT_STARTED` · `HYBRID` |
+
+- **Ứng viên** `release/v1.0.0-rc.9-phase66-uat-fix.4-r3/` · `buildId: phase66.7-uat-fix4-r3-20261202`. [SHA256SUMS.txt](../release/v1.0.0-rc.9-phase66-uat-fix.4-r3/SHA256SUMS.txt).
+- **Recovery checkpoint** `backups/phase-6.6.7-pre-uat-fix4-r3-checkpoint/` (`20` tệp đã được băm).
+- **Bàn giao cho chủ dự án** Chạy A–D trên Máy B ở DPI Windows thực tế rồi kiểm tra nhanh E trên Máy A. `UI-BACKLOG-01` đã được người dùng xác nhận xử lý xong qua thiết lập Windows. UAT còn lại xác nhận `UI-BACKLOG-06` và kiểm tra hồi quy của ứng viên. [Checklist A–E](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_WINDOWS_UAT.md).
+- **Tài liệu** [Báo cáo FIX4-R3](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md), [bất biến thiết kế Focus Vinyl](./DECISIONS.md#focus_vinyl_design_invariants), [TEST_MATRIX](./TEST_MATRIX.md).
+
+## Bàn giao lịch sử · `PHASE-6.6.7-UAT-FIX4`
 
 ```yaml
 task_id: PHASE-6.6.7-UAT-FIX4

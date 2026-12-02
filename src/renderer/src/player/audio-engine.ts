@@ -1,4 +1,5 @@
 import { buildTrackMediaUrl } from '../../../shared/contracts/media-protocol';
+import { trackLibrarySource } from '../../../shared/contracts/library-source';
 import type {
   AudioDspRuntimeSnapshot,
   AudioLabSettings,
@@ -814,7 +815,7 @@ export class AudioEngine implements AudioEngineController {
 
   async playQueueEntry(
     entry: PlaybackQueueEntry,
-    options: { fromAutoAdvance?: boolean; traceAction?: TraceActionStart } = {},
+    options: { fromAutoAdvance?: boolean; traceAction?: TraceActionStart; startPaused?: boolean } = {},
   ): Promise<void> {
     const fromAutoAdvance = Boolean(options.fromAutoAdvance);
     const traceAction = options.traceAction ?? this.captureTraceAction(fromAutoAdvance ? 'natural-end' : 'play');
@@ -824,7 +825,7 @@ export class AudioEngine implements AudioEngineController {
       automatic: fromAutoAdvance,
     });
     this.explicitStopped = false;
-    this.playIntent = true;
+    this.playIntent = !options.startPaused;
     const requestToken = ++this.playRequestSeq;
     this.playbackGeneration += 1;
     const generation = this.playbackGeneration;
@@ -1042,6 +1043,13 @@ export class AudioEngine implements AudioEngineController {
     this.attachTraceMedia();
     this.audio.load();
 
+    if (options.startPaused) {
+      this.setFadeMultiplier(1);
+      this.status = 'paused';
+      this.emitState();
+      return;
+    }
+
     this.inAudioPlayCall = true;
     try {
       await this.audio.play();
@@ -1181,8 +1189,20 @@ export class AudioEngine implements AudioEngineController {
 
     if (!this.activeAudioSrc) {
       const entry = this.queueController.getState().currentEntry;
-      if (entry?.trackId === this.currentTrackId && this.isLocalTrackPlayable(entry.trackId)) {
+      const canPlayRestored =
+        entry?.trackId === this.currentTrackId &&
+        (this.isLocalTrackPlayable(entry.trackId) ||
+          Boolean(this.externalTrackResolver?.ownsTrackId(entry.trackId)));
+      if (canPlayRestored && entry) {
+        const resumeAtSeconds = this.currentTimeSeconds;
         await this.playQueueEntry(entry, { fromAutoAdvance: false });
+        if (
+          resumeAtSeconds > 0 &&
+          this.currentTrackId === entry.trackId &&
+          (this.status === 'playing' || this.status === 'paused')
+        ) {
+          this.seek(resumeAtSeconds);
+        }
       }
       return;
     }
@@ -1293,9 +1313,10 @@ export class AudioEngine implements AudioEngineController {
   async next(): Promise<void> {
     const traceAction = this.captureTraceAction('next');
     playbackTrace.add('transport-action', { action: 'next', generation: this.playbackGeneration });
+    const startPaused = this.status === 'paused' || (!this.playIntent && this.status !== 'playing');
     const advanced = this.queueController.advanceManualNext();
     if (advanced.status === 'ok') {
-      await this.playQueueEntry(advanced.entry, { fromAutoAdvance: false, traceAction });
+      await this.playQueueEntry(advanced.entry, { traceAction, startPaused });
     }
   }
 
@@ -1308,15 +1329,77 @@ export class AudioEngine implements AudioEngineController {
       return;
     }
 
+    const startPaused = this.status === 'paused' || (!this.playIntent && this.status !== 'playing');
     const prevEntry = this.queueController.advanceManualPrevious();
     if (prevEntry) {
-      await this.playQueueEntry(prevEntry, { fromAutoAdvance: false, traceAction });
+      await this.playQueueEntry(prevEntry, { traceAction, startPaused });
       return;
     }
 
     if (this.currentTrackId && this.currentTimeSeconds > 0) {
       this.seek(0);
     }
+  }
+
+  /**
+   * Restores a durable listening session in paused state without starting playback,
+   * creating network streams, or recording fake listening statistics.
+   */
+  restorePausedSession(options: {
+    track: TrackRecord | null;
+    positionSeconds: number;
+    durationSeconds: number;
+    unavailableMessage?: string | null;
+  }): void {
+    this.explicitStopped = false;
+    this.playIntent = false;
+    this.mediaRunning = false;
+    this.playRequestSeq += 1;
+    this.playbackGeneration += 1;
+    this.cancelActiveFade(true);
+    this.switchingTrack = true;
+    this.audio.pause();
+    this.switchingTrack = false;
+    this.activeAudioSrc = null;
+
+    const queueCurrent = this.queueController.getState().currentEntry;
+    const targetTrackId = options.track?.id ?? queueCurrent?.trackId ?? null;
+    if (!targetTrackId) {
+      this.currentTrackId = null;
+      this.currentTrackSnapshot = null;
+      this.status = 'idle';
+      this.currentTimeSeconds = 0;
+      this.durationSeconds = 0;
+      this.errorMessage = options.unavailableMessage ?? null;
+      this.playbackError = null;
+      this.emitState();
+      return;
+    }
+
+    const trackDuration = options.track?.duration_ms ? options.track.duration_ms / 1000 : 0;
+    const effectiveDuration =
+      Number.isFinite(options.durationSeconds) && options.durationSeconds > 0
+        ? options.durationSeconds
+        : trackDuration;
+    const safePos =
+      Number.isFinite(options.positionSeconds) && options.positionSeconds >= 0
+        ? effectiveDuration > 0
+          ? Math.min(options.positionSeconds, effectiveDuration)
+          : 0
+        : 0;
+
+    this.currentTrackId = targetTrackId;
+    this.currentTrackSnapshot = options.track;
+    this.currentTimeSeconds = safePos;
+    this.durationSeconds = effectiveDuration;
+    this.status = 'paused';
+    this.errorMessage = options.unavailableMessage ?? null;
+    this.playbackError = null;
+    if (options.track) {
+      this.recomputeTrackReplayGain(options.track, false);
+    }
+    this.emitState();
+    this.emitDspState();
   }
 
   setVolume(value: number): void {
@@ -2139,6 +2222,10 @@ export class AudioEngine implements AudioEngineController {
       controlsAfterEnd.repeatMode !== 'all' &&
       !this.explicitStopped &&
       !endedFromError &&
+      !this.queueController.isClearUpcomingSuppressed() &&
+      !lastContext?.autoContinueSuppressed &&
+      !lastContext?.libraryScope?.closed &&
+      (!lastContext?.libraryScope || !endedTrackId || trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
       !this.shouldBlockAutoContinueFn?.()
     ) {
       const exhaustedQueue = this.queueController.getState();
@@ -2159,7 +2246,7 @@ export class AudioEngine implements AudioEngineController {
         return;
       }
       const nextEntry = this.queueController.startAutoContinueContext(
-        plan.context,
+        { ...plan.context, libraryScope: lastContext?.libraryScope ?? plan.context.libraryScope },
         plan.startTrackId,
       );
       if (nextEntry) {

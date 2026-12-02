@@ -1,0 +1,60 @@
+# DoReMi — Tiến độ Phase 7
+
+**Cập nhật 02/12/2026** · `PHASE-7.10-ACCESSIBILITY-AND-UI-REFINEMENT`. D01–D15 và F01–F18 đã duyệt. Phân kỳ cấp sản phẩm giữ 07 Advanced Listening Experience & UI Fix, 08 Comprehensive Optimization, 09 Final Release v1.0.0 Stable. Phase 6.7/6.8 `UNKNOWN`, ngoài cổng Windows. FIX4-R3 giữ `PRODUCT_OWNER_UAT_PASS` (SHA-256 không đổi). Ứng viên tích hợp: `release/v1.0.0-rc.9-phase7-integrated-uat-rc1`. [Roadmap](../../.ai-context/ROADMAP.md)
+
+## Tiến độ thực thi
+
+| Phase | Phạm vi | Triển khai | Xác minh tự động | UAT tích hợp | Tác vụ hiện tại | Blocker | Việc còn lại | Checkpoint |
+|---|---|---|---|---|---|---|---|---|
+| 7.1 | Product Experience Architecture Audit | COMPLETE | Hồ sơ audit | — | W01 | — | — | 144 ID / 40 nhóm được giữ |
+| 7.2 | Research Consolidation & Product Decisions | COMPLETE | Đối chiếu tài liệu | — | W02 | — | — | D01–D15 và F01–F18 đã duyệt |
+| 7.3 | Information Architecture & Foundation Implementation | COMPLETE | Targeted PASS | PENDING | W03, W11-B0, W05-F01 và W09-F01 trong phạm vi Library | — | Vật lý qua UAT tích hợp | Source/queue foundation, SQLite v10 |
+| 7.4 | Library, Search & User Flow Intelligence | COMPLETE | Electron và GUI fixture PASS; 8 ca native codec SKIP | PENDING | W04 | — | Vật lý và đo laptop trong UAT tích hợp | Local/Connect Library, Search, browse state |
+| 7.5 | Playback Intelligence | COMPLETE | Targeted 5/5 PASS; non-FFmpeg Electron PASS | PENDING | W05 | Thiếu `ffmpeg.exe` cho 6 ca warmup/transition | Vật lý qua UAT tích hợp + chạy lại với FFmpeg fixture | Clear latch, Session Restore v1 sidecar, Sleep Timer |
+| 7.6 | Discovery & Personalization | COMPLETE | Targeted 6/6 PASS; non-FFmpeg Electron PASS | PENDING | W06 | — | Vật lý qua UAT tích hợp | `discovery-engine.ts`, Smart Collections, Similar Music, Mixes |
+| 7.7 | Settings Experience | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W07 | — | Vật lý DPI & theme qua UAT tích hợp | 7 nhóm Settings, `historyPersonalizationEnabled` |
+| 7.8 | Unified Interaction System | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W08 | — | Vật lý & focus/IME qua UAT tích hợp | `keyboard-shortcuts.ts`, Safe Undo toast, menu semantics |
+| 7.9 | Connect Experience | COMPLETE | Targeted PASS; non-FFmpeg Electron PASS | PENDING | W09 | Thiếu `ffmpeg.exe` cho 6 ca warmup/transition | Vật lý 2 máy & DPI qua UAT tích hợp | `UI-BACKLOG-03` gauges, `UI-BACKLOG-04` minimalist Connect |
+| 7.10 | Accessibility & UI Refinement | COMPLETE | Electron non-FFmpeg 282/286 PASS (4 SKIP), Visual 19/20 PNG | PENDING | W10 · Focus ring `:focus-visible`, kiểm tra DPI/reduced-motion/Session Restore >200 bài, đóng gói `phase7-integrated-uat-rc1` | Thiếu `ffmpeg.exe` cục bộ (`phase667-fix4-transition-and-warmup` 6 cases chưa chạy) | Combined Phase 7 UAT trên ứng viên mới | Chờ UAT tích hợp |
+| Combined Phase 7 UAT | Cùng một ứng viên Windows sau 7.10 (`phase7-integrated-uat-rc1`) | READY | 2-boot packaged smoke + SHA256SUMS.txt | PENDING | [Checklist UAT](./PHASE7-COMBINED-UAT-CHECKLIST.md) | Chưa chạy UAT thủ công 2 máy | Nghiệm thu hai máy A/B | Windows Stable BLOCKED |
+
+W01–W12 tiếp tục dùng để truy vết. Phase 08 nhận tối ưu toàn diện, xác minh tài nguyên trên laptop đích và các yêu cầu kỹ thuật W11 liên quan. Phase 09 nhận W11 Backup/Restore sản phẩm, dọn release, signing/package/upgrade, cùng W12 nghiệm thu phát hành. W11-B0 đã kiểm trên profile tạm. [Kế hoạch](DOREMI_PHASE7_IMPLEMENTATION_PLAN.md) [Phát hành](DOREMI_RELEASE_READINESS_MATRIX.md)
+
+## Baseline và checkpoint
+
+- Branch `feature/phase-6.5-resource-power-management`, HEAD `1d46f31a4f0d07a74e2b895f8e3b9023264acfb9` (ahead 1 lúc bắt đầu), app `1.0.0-rc.9`, SQLite v10. Index đã chứa FIX4-R2 và chẩn đoán. Working tree đã chứa FIX4-R3, tài liệu Phase 7 và các thay đổi song song ở Lyrics, Settings, Server và IPC đã ghi trước nhiệm vụ. Mốc triển khai gần nhất là FIX4-R3. W03 trước đó đã hoàn tất thiết kế. W11-B0 mới bắt đầu với primitive snapshot/restore SQLite có sẵn.
+- Ứng viên được nghiệm thu `phase66.7-uat-fix4-r3-20261202` và checkpoint recovery 20 tệp giữ nguyên. Không đổi appId, đường dẫn userData, schema hoặc cấu hình streaming. [FIX4-R3](../phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)
+- W11-B0 dùng SQLite Online Backup, bundle manifest v1 và tài sản có tham chiếu, lọc thông tin Connect, kiểm SHA-256, FK, integrity, staging và phục hồi/rollback sau lỗi hoặc ngắt tiến trình. Phạm vi fixture trên Windows. [Hợp đồng Backup](DOREMI_BACKUP_RESTORE_CONTRACT.md)
+- 7.3 sử dụng Source ID bền vững Local/Host, capability và trạng thái truy cập riêng, bắt buộc expected Host ở IPC, cách ly kết quả theo generation. Back trả về route, detail và tab nguồn. Queue giữ mục chèn thủ công với nguồn gốc, Play Next theo LIFO, Play/Shuffle dùng controller hiện tại. [Kiến trúc](DOREMI_INFORMATION_ARCHITECTURE.md) [Playback](DOREMI_PLAYBACK_BEHAVIOR_CONTRACT.md)
+- 7.4 dùng Library/Search chung cho Local và Connect. Host chỉ đọc và tải 100 mục cho mỗi trang, mỗi lần phát theo trang đã hiển thị; Global Search phát một bản thu, sau đó dùng nhạc cùng nguồn có liên hệ. Local có filter theo metadata và trạng thái tệp, sort và hướng độc lập, Folder trực tiếp/đệ quy, Play/Shuffle Folder, duyệt Album/Artist và thao tác theo phần lựa chọn đang hiển thị. [Hợp đồng Library](DOREMI_LIBRARY_EXPERIENCE_CONTRACT.md)
+
+## Kết quả kiểm thử và giới hạn
+
+- `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run smoke:electron`, `node scripts/sync-user-guide.mjs --check`, `node scripts/verify-codecs.mjs`, `git diff --check` và `git diff --cached --check` đều exit 0. Hash ứng viên FIX4-R3 khớp 5/5 mục.
+- `npm.cmd run test:electron` dùng FFmpeg fixture có sẵn. **296 ca, 288 PASS, 0 FAIL, 0 CANCELLED, 8 SKIP**. Skip do thiếu encoder pack native đã cấu hình hoặc QAAC. Suite chạy SQLite v10, ACL/TLS, LAN/Remote HTTPS mô phỏng, chỉnh quyền, stream và handover. [Log Electron](../../qa/logs/phase73-74-electron.log)
+- `electron.exe scripts/capture-rc9-ui-baseline.cjs qa/logs/phase73-74-ui-final` trong profile tạm, bật `DOREMI_PHASE7_UI=1`, `DOREMI_PHASE667_UI=1`, `DOREMI_PHASE667_COMPACT=1`. Kiểm query và focus khi Back, tách state theo tab, phát LAN liên tục khi đổi nguồn. 13 ảnh và 2 luồng Playback Local/LAN. [Manifest GUI](../../qa/logs/phase73-74-ui-final/manifest.json)
+- `node scripts/run-benchmark-phase51.mjs` dùng catalog tổng hợp 100/1.000/5.000/10.000/50.000 bài trên Windows i5-14600K, 31,65 GB. Đo SQLite, snapshot, tuần tự hóa bằng V8, xếp hạng Search, nhóm Album, tạo context, heap và xử lý ảnh. Chi phí snapshot Local vẫn tăng theo catalog. Tuần tự hóa V8 là phép đo gần đúng cho IPC; chưa có số đo heap Chromium, laptop 8 GB hoặc mạng thật. [Benchmark](../../qa/logs/phase73-74-library-benchmark.json)
+- Host cũ dùng paging theo hợp đồng hiện có. Sắp xếp yêu cầu phía Host, album key theo bài và cảnh báo catalog revision có khi Host hỗ trợ mở rộng. Release ID và credits có cấu trúc phụ thuộc tag đã được lưu. Thay file tại cùng path tiếp tục dùng ID catalog cũ và cập nhật size/mtime; test xác nhận refs còn nguyên. Chưa phân biệt được hai bản thu cùng path nếu dữ liệu hiện có thiếu bằng chứng.
+- Tự review Codex theo ownership, source/generation, truy cập đọc và migration. Rà soát diff xác nhận khối streaming/protocol, schema và UI Home/Editorial/Now Playing/Focus Vinyl giữ baseline công việc. Một lần chạy trước ghi nhận test catalog FLAC lỗi vì mock chưa cung cấp summary cho trường revision mới. Fixture đã sửa và suite cuối ghi nhận PASS.
+
+## Tệp thực thi và checkpoint
+
+- Backup Safety · `src/main/database/backup-safety.ts`, `tests/phase73-backup-safety.test.ts`.
+- Nguồn và phân trang · `src/shared/contracts/library-source.ts`, `src/shared/types/connect.ts`, `src/shared/types/ipc.ts`, `src/main/ipc/register-ipc.ts`, `src/main/services/connect/connect-client.ts`, `connect-repository.ts`, `host-service.ts`, `src/renderer/src/stores/connect-store-core.ts`, `connect-store.ts`.
+- State và Playback · `src/shared/types/player.ts`, `src/renderer/src/player/audio-engine.ts`, `playback-queue.ts`, `src/renderer/src/stores/ui-store.ts`, `library-browse-memory.ts`, `src/renderer/src/utils/use-library-browse.ts`.
+- Thư viện · `src/shared/utils/library-search.ts`, `library-album-identity.ts`, `src/renderer/src/utils/vietnamese-search.ts`, `src/renderer/src/data/prototype-catalog.ts`, `src/renderer/src/pages/LibraryPage.tsx`, `SearchPage.tsx`, `ServerPage.tsx`, `AlbumDetailPage.tsx`, `ArtistDetailPage.tsx`, `PlaylistDetailPage.tsx`, `src/renderer/src/components/LibraryFoldersTab.tsx`, `LibrarySourcePicker.tsx`, `LibraryTrackMenu.tsx`, `RemoteLibraryBrowser.tsx`, `PlaylistPickerModal.tsx`.
+- Kiểm thử · `tests/phase73-library-foundation.test.ts`, `tests/phase74-library.test.ts`, `tests/phase611-fixes-and-playback.test.ts`, `tests/phase613-remote-search-state.test.ts`, `tests/phase667-fix4-transition-and-warmup.test.ts`, `scripts/capture-rc9-ui-baseline.cjs`, `scripts/benchmark-phase51.ts`.
+- Tài liệu · `AGENTS.md`, các hồ sơ trong `.ai-context/`, hợp đồng Phase 7 liên kết ở trên, `src/shared/user-guide/guide-content.ts` và `docs/USER_GUIDE.md`. [Test Matrix](../../.ai-context/TEST_MATRIX.md) [Checkpoint](../../.ai-context/NEXT_TASK.md)
+
+## Ledger UAT tích hợp · PENDING
+
+- Cài lần đầu và upgrade profile Windows hiện có. Kiểm playlists, Favorites, history, metadata overrides, artwork và Lyrics, font/theme/Profile và quyền Connect. Lặp lại smoke với profile fixture.
+- Khi đang nghe, chuyển nguồn, tab, lọc/sort và quay lại từ Album/Artist/Playlist. Kiểm scroll/focus và Folder trực tiếp/đệ quy, Play/Shuffle, chọn theo Ctrl/Shift/Ctrl+A/Esc, batch và lỗi file thiếu/relink.
+- So sánh Search tiếng Việt không dấu/có dấu và Unicode trên Local, LAN và Remote HTTPS. Kiểm Global Search phát một bản thu, Manual Queue, LIFO, Auto Continue giữ nguồn/filter, Previous 3 giây và trạng thái Pause.
+- Hai máy Windows và Hotspot 4G/5G với Client tắt Tailscale. Kiểm nguồn không khả dụng, Host offline, thu hồi quyền, đổi LAN↔Remote, sleep/resume, kết nối lại và listening session dài. Đối chiếu CPU/RAM/GPU, socket/handle và latency tải Library trên laptop U-series 8 GB.
+- Giữ Home Editorial bảy thẻ, Playlist, Album Coverflow, Now Playing Dual-Tone, Focus Vinyl/tonearm và Lyrics ở các DPI. Thử Settings, Audio Lab, personalization, các bề mặt tương tác và accessibility theo phần đã triển khai tại thời điểm chọn ứng viên.
+- Session Restore paused, Sleep Timer, phát hành và Backup/Restore sản phẩm thuộc nghiệm thu sau khi các phạm vi tương ứng đi vào bản ứng viên. [Acceptance](DOREMI_UX_ACCEPTANCE_CHECKLIST.md)
+- **Phase 7.5 Ledger**: Đóng/mở lại khi đang nghe (khôi phục Local/Remote ở trạng thái `paused`, giữ queue/position/repeat/shuffle, không tự phát); xử lý nguồn offline/missing/revoked; Next/Previous (`>3s`) khi đang `paused`; Clear Upcoming chặn Repeat All/Auto Continue; Sleep Timer (15/30/45/60/90p & cuối bài), qua Windows Sleep/Resume; Remote handover giữ intent.
+- **Phase 7.6 & 7.7 Ledger**: Chất lượng gợi ý bài liên quan, Auto Continue sau Search và khi bật filter (FLAC-only/Folder), Similar Music, Smart Collections (Recently Played/Added, Frequently Played, Rediscover, Unplayed), Mix nghệ sĩ/thể loại, thư viện nhỏ và giới hạn Remote; 7 nhóm Settings (Giao diện, Phát nhạc, Âm thanh, Thư viện, Kết nối, Dữ liệu & quyền riêng tư, Giới thiệu & trợ giúp), bật/tắt `historyPersonalizationEnabled`, link Profile/Audio Lab/Connect/User Guide/Diagnostics, giữ nguyên nhạc đang phát khi đổi mục Settings, light/dark và DPI nhỏ/lớn.
+- **Phase 7.8 & 7.9 Ledger**: Menu ngữ cảnh theo nguồn, phím tắt (`Space`, `Ctrl+F`, `Alt+Left`) và bộ gõ tiếng Việt IME, đa chọn & thao tác hàng loạt, Toast + Safe Undo (hàng đợi & Yêu thích), dialog/focus restore, trạng thái loading/trống/lỗi; Connect bật/tắt Host, ghép nối QR/code, quyền thiết bị, LAN/Remote HTTPS, chế độ Tự động/Chỉ LAN/Chỉ Remote, đồng bộ endpoint, Host offline, thu hồi quyền, handover, sleep/resume, gauges tài nguyên (`UI-BACKLOG-03`) và giao diện tối giản (`UI-BACKLOG-04`).
+

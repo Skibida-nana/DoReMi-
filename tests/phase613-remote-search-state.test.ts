@@ -711,6 +711,21 @@ test('Phase 6.1.3 Real Host + Client Loopback: ConnectStore search -> play -> cl
     assert.equal(store.getSnapshot().remoteSearchQuery, '');
     assert.ok(playbackRef.trackId?.startsWith('remote::'));
 
+    const hostId = client.getSnapshot().activeHost!.hostId;
+    const vietnamese = await store.browseLibraryPage(hostId, 'tracks', { query: '  CO   THE ', limit: 1 });
+    const match = vietnamese.items[0];
+    assert.ok(match && 'title' in match);
+    assert.equal(match.title, 'Có Thể (102112 Version)');
+    assert.ok(vietnamese.catalogRevision);
+    const first = await store.browseLibraryPage(hostId, 'tracks', { sort: 'title', limit: 1 });
+    const second = await store.browseLibraryPage(hostId, 'tracks', { sort: 'title', limit: 1, offset: 1 });
+    assert.equal(first.hasMore, true);
+    assert.equal(second.hasMore, false);
+    assert.equal(first.catalogRevision, second.catalogRevision);
+    assert.notDeepEqual(first.items, second.items);
+    await assert.rejects(client.listRemoteTracks({ expectedHostId: 'ea111111-1111-4111-8111-111111111111' }));
+    assert.ok(playbackRef.trackId?.startsWith('remote::'));
+
     store.dispose();
   } finally {
     await client?.disconnect().catch(() => {});

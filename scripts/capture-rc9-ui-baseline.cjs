@@ -11,6 +11,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'doremi-visual-'));
 const music = path.join(temp, 'fixtures');
 const driver = path.resolve(process.env.DOREMI_UI_BASELINE_DRIVER || 'out/main/index.js');
 const playbackProfile = process.env.DOREMI_PHASE667_UI === '1';
+const phase7Profile = process.env.DOREMI_PHASE7_UI === '1';
 const compactProfile = process.env.DOREMI_PHASE667_COMPACT === '1';
 const fixTwoVisual = process.env.DOREMI_FIX2_VISUAL === '1';
 const fixThreeVisual = process.env.DOREMI_FIX3_VISUAL === '1';
@@ -18,6 +19,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const screens = [];
 const unavailable = [];
 const playbackChecks = [];
+const libraryChecks = [];
 let fix3Verification = null;
 let exitCode = 1;
 
@@ -264,6 +266,31 @@ async function main() {
       playbackChecks.push({ source, moving, rotorContinued, paused, duration: playing.duration,
         preFirstHighlight, activeText, sought, endingTrigger, continued, staleAfterContinue, compactLayout, geometry });
     }
+    if (phase7Profile) {
+      await click('[aria-label="Thư viện nhạc"]');
+      const queryInput = '[aria-label="Lọc trong mục hiện tại"]';
+      await fill(queryInput, 'Baseline D');
+      await waitFor(() => run('document.querySelectorAll(\'[data-testid^="library-track-row-"]\').length === 2'), 'filtered Local rows');
+      const focusedAlbum = await run(`(() => {
+        const row = document.querySelector('[data-testid^="library-track-row-"]');
+        const link = [...row.querySelectorAll('button')].find((button) => button.title === 'Visual Baseline');
+        if (!link) return null;
+        link.focus();
+        const ref = row.dataset.testid;
+        link.click();
+        return ref;
+      })()`);
+      if (!focusedAlbum) throw new Error('Library album drill-down is unavailable');
+      await click('[data-testid="album-detail-page"] button');
+      await waitFor(() => run(`document.querySelector('${queryInput}')?.value === 'Baseline D' &&
+        document.activeElement?.dataset?.testid === ${JSON.stringify(focusedAlbum)}`), 'Library query and focus after Back');
+      await click(selector('library-tab-favorites'));
+      await waitFor(() => run(`document.querySelector('${queryInput}')?.value === ''`), 'separate favorites query');
+      await click(selector('library-tab-songs'));
+      await waitFor(() => run(`document.querySelector('${queryInput}')?.value === 'Baseline D'`), 'songs remembers filter');
+      await fill(queryInput, '');
+      libraryChecks.push('Local filter, Back focus and independent view state');
+    }
     try {
       await click('[aria-label="Tìm kiếm nhạc"]');
       await fill('input[placeholder^="Tìm bài hát"]', 'Baseline Dawn');
@@ -291,15 +318,40 @@ async function main() {
       })()`);
       await click(selector('sidebar-nav-server'));
       await click(selector('server-tab-connect'));
+      const unifiedLibrary = await run(`Boolean(document.querySelector('${selector('server-open-library-btn')}'))`);
+      if (unifiedLibrary) {
+        await click(selector('server-open-library-btn'));
+        await click('[aria-label="Tìm kiếm nhạc"]');
+      }
       await fill(selector('remote-search-input'), 'Baseline Dawn');
-      await click(selector('remote-search-submit-btn'));
+      if (!unifiedLibrary) await click(selector('remote-search-submit-btn'));
       await waitFor(() => run(`(() => {
         const row = [...document.querySelectorAll('[data-testid^="remote-track-row-"]')]
           .find((el) => el.textContent.includes('Baseline Dawn'));
-        const play = [...(row?.querySelectorAll('button') ?? [])].find((el) => el.textContent.trim() === 'Phát');
+        const play = [...(row?.querySelectorAll('button') ?? [])].find((el) =>
+          el.getAttribute('aria-label') === 'Phát' || el.textContent.trim() === 'Phát');
         play?.click();
         return !!play;
       })()`), 'LAN Search result');
+      if (phase7Profile && unifiedLibrary) {
+        await waitFor(() => run(`Boolean(document.querySelector('[aria-label="Tạm dừng"]'))`), 'LAN playing');
+        await run(`(() => {
+          const select = document.querySelector('[aria-label="Nguồn nhạc"]');
+          window.phase7HostSource = select.value;
+          select.value = 'local';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await waitFor(() => run(`Boolean(document.querySelector('[aria-label="Tìm trong thư viện cục bộ"]')
+          && document.querySelector('[aria-label="Tạm dừng"]'))`), 'Local source does not interrupt LAN playback');
+        await run(`(() => {
+          const select = document.querySelector('[aria-label="Nguồn nhạc"]');
+          select.value = window.phase7HostSource;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await waitFor(() => run(`document.querySelector('[data-testid="remote-search-input"]')?.value === 'Baseline Dawn'
+          && Boolean(document.querySelector('[aria-label="Tạm dừng"]'))`), 'Host query and playback survive source switch');
+        libraryChecks.push('LAN playback remains active through Local and Host Search source switches');
+      }
       await enterFocus();
       await samplePlaying('lan');
     } catch (error) {
@@ -551,7 +603,8 @@ void main().catch((error) => {
     mainSha256: createHash('sha256').update(fs.readFileSync(driver)).digest('hex'),
     captureMethod: 'Electron webContents.capturePage with isolated userData and three synthetic FLAC tracks',
     capturedAt: new Date().toISOString(),
-    screens, unavailable, ...(playbackProfile ? { playbackChecks } : {}), ...(fix3Verification ? { fix3Verification } : {}),
+    screens, unavailable, ...(playbackProfile ? { playbackChecks } : {}), ...(phase7Profile ? { libraryChecks } : {}),
+    ...(fix3Verification ? { fix3Verification } : {}),
   }, null, 2));
   exitCode = screens.length ? 0 : 1;
   app.quit();

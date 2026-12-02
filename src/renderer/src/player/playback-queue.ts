@@ -88,6 +88,7 @@ export class PlaybackQueueController {
   private currentDeletedDuringPlayback = false;
   private remainingReplays: number | null = 0;
   private autoErrorSkipsInChain = 0;
+  private clearUpcomingSuppressed = false;
   private cachedSnapshot: PlaybackQueueState;
 
   constructor(options: PlaybackQueueControllerOptions = {}) {
@@ -209,6 +210,10 @@ export class PlaybackQueueController {
     this.autoErrorSkipsInChain = 0;
   }
 
+  isClearUpcomingSuppressed(): boolean {
+    return this.clearUpcomingSuppressed;
+  }
+
   // ---------------------------------------------------------------------------
   // Context Playback Initialization & Replacement
   // ---------------------------------------------------------------------------
@@ -219,12 +224,11 @@ export class PlaybackQueueController {
    */
   startContext(options: StartContextOptions): PlaybackQueueEntry | null {
     const trackIds = [...options.context.trackIds];
-    const explicitEntries = options.context.kind === 'search'
-      ? this.upcoming.filter((entry) => entry.origin !== 'context')
-      : [];
+    const explicitEntries = this.upcoming.filter((entry) => entry.origin !== 'context');
     const nextContext: PlaybackContextDescriptor = {
       ...options.context,
       trackIds,
+      ...(options.context.libraryScope ? { libraryScope: { ...options.context.libraryScope } } : {}),
     };
 
     if (typeof options.shuffle === 'boolean') {
@@ -243,13 +247,14 @@ export class PlaybackQueueController {
     this.context = nextContext;
     this.removedContextIndices.clear();
     this.playedIndicesInRound.clear();
+    this.clearUpcomingSuppressed = false;
     this.currentEntryStarted = false;
     this.currentEntryFailed = false;
     this.autoErrorSkipsInChain = 0;
 
     if (trackIds.length === 0) {
       this.currentEntry = null;
-      this.upcoming = [];
+      this.upcoming = explicitEntries;
       this.resetRepeatRuntimeForCurrent();
       this.emit();
       return null;
@@ -355,6 +360,7 @@ export class PlaybackQueueController {
     this.context = nextContext;
     this.removedContextIndices.clear();
     this.playedIndicesInRound.clear();
+    this.clearUpcomingSuppressed = false;
     this.currentEntryStarted = false;
     this.currentEntryFailed = false;
     this.autoErrorSkipsInChain = 0;
@@ -399,6 +405,7 @@ export class PlaybackQueueController {
     };
     this.removedContextIndices.clear();
     this.playedIndicesInRound.clear();
+    this.clearUpcomingSuppressed = false;
     this.history = [];
     this.currentEntry = null;
     this.resetRepeatRuntimeForCurrent();
@@ -756,6 +763,17 @@ export class PlaybackQueueController {
     return entry;
   }
 
+  enqueueBatch(trackIds: readonly string[], origin: 'manual' | 'play-next'): { added: number; skipped: number } {
+    const entries = trackIds
+      .filter(this.isTrackPlayableFn)
+      .map((trackId) => this.createEntry(trackId, origin, this.context?.contextId));
+    if (entries.length > 0) {
+      this.upcoming = origin === 'play-next' ? [...entries, ...this.upcoming] : [...this.upcoming, ...entries];
+      this.emit();
+    }
+    return { added: entries.length, skipped: trackIds.length - entries.length };
+  }
+
   /**
    * Promotes an existing upcoming entry (from Queue context menu) to the top of Upcoming.
    */
@@ -967,12 +985,15 @@ export class PlaybackQueueController {
     this.upcoming = [];
     this.removedContextIndices.clear();
     this.playedIndicesInRound.clear();
+    this.clearUpcomingSuppressed = true;
     if (this.currentEntry) {
       this.context = {
         contextId: this.context?.contextId ?? `cleared-${this.currentEntry.trackId}`,
         label: this.context?.label ?? 'Hàng đợi hiện tại',
         kind: this.context?.kind ?? 'custom',
         trackIds: [this.currentEntry.trackId],
+        libraryScope: this.context?.libraryScope,
+        autoContinueSuppressed: true,
       };
       this.currentEntry = {
         ...this.currentEntry,
@@ -1280,5 +1301,76 @@ export class PlaybackQueueController {
     for (const listener of this.listeners) {
       listener(this.cachedSnapshot);
     }
+  }
+
+  exportSessionState() {
+    return {
+      currentEntry: this.currentEntry ? { ...this.currentEntry } : null,
+      history: this.history.map((e) => ({ ...e })),
+      upcoming: this.upcoming.map((e) => ({ ...e })),
+      controls: { ...this.controls },
+      context: this.context
+        ? {
+            ...this.context,
+            trackIds: [...this.context.trackIds],
+            ...(this.context.libraryScope ? { libraryScope: { ...this.context.libraryScope } } : {}),
+          }
+        : null,
+      remainingReplays: this.remainingReplays,
+      clearUpcomingSuppressed: this.clearUpcomingSuppressed,
+      removedContextIndices: [...this.removedContextIndices],
+      playedIndicesInRound: [...this.playedIndicesInRound],
+    };
+  }
+
+  restoreSessionState(state: {
+    currentEntry: PlaybackQueueEntry | null;
+    history: PlaybackQueueEntry[];
+    upcoming: PlaybackQueueEntry[];
+    controls: PlaybackControlState;
+    context: PlaybackContextDescriptor | null;
+    remainingReplays: number | null;
+    clearUpcomingSuppressed: boolean;
+    removedContextIndices?: number[];
+    playedIndicesInRound?: number[];
+  }): void {
+    this.controls = normalizePlaybackControls(state.controls, DEFAULT_PLAYBACK_CONTROLS);
+    this.currentEntry = state.currentEntry ? { ...state.currentEntry } : null;
+    this.history = state.history.map((e) => ({ ...e }));
+    this.upcoming = state.upcoming.map((e) => ({ ...e }));
+    this.context = state.context
+      ? {
+          ...state.context,
+          trackIds: [...state.context.trackIds],
+          ...(state.context.libraryScope ? { libraryScope: { ...state.context.libraryScope } } : {}),
+        }
+      : null;
+    this.clearUpcomingSuppressed = state.clearUpcomingSuppressed;
+    this.removedContextIndices = new Set(state.removedContextIndices ?? []);
+    this.playedIndicesInRound = new Set(state.playedIndicesInRound ?? []);
+    this.currentEntryStarted = false;
+    this.currentEntryFailed = false;
+    this.currentDeletedDuringPlayback = false;
+    this.autoErrorSkipsInChain = 0;
+
+    if (!this.currentEntry) {
+      this.remainingReplays = 0;
+    } else if (this.controls.repeatMode === 'one') {
+      this.remainingReplays = null;
+    } else if (this.controls.repeatMode === 'once' || this.controls.repeatMode === 'twice') {
+      const maxReplays = getInitialRemainingReplays(this.controls.repeatMode) ?? 0;
+      const candidate = typeof state.remainingReplays === 'number' ? state.remainingReplays : maxReplays;
+      this.remainingReplays = Math.max(0, Math.min(maxReplays, candidate));
+    } else {
+      this.remainingReplays = 0;
+    }
+
+    const maxSeq = [this.currentEntry, ...this.history, ...this.upcoming]
+      .filter((e): e is PlaybackQueueEntry => Boolean(e))
+      .reduce((acc, e) => Math.max(acc, e.insertionOrder), this.insertionSeq);
+    this.insertionSeq = maxSeq;
+    this.entrySeq = Math.max(this.entrySeq, maxSeq);
+
+    this.emit();
   }
 }

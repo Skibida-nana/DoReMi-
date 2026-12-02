@@ -1,5 +1,6 @@
 import { ArrowLeft, Play, Shuffle } from 'lucide-react';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
 import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
@@ -20,10 +21,10 @@ export function AlbumDetailPage() {
         </p>
         <button
           type="button"
-          onClick={() => uiStore.openLibraryTab('albums')}
+          onClick={() => uiStore.returnFromDetail('albums')}
           className="lp-btn-ghost mt-4 rounded-full px-5 py-2 text-[13px] font-medium"
         >
-          Quay lại danh sách Album
+          Quay lại
         </button>
       </div>
     );
@@ -33,6 +34,7 @@ export function AlbumDetailPage() {
     contextId: `album-${album.id}`,
     label: album.title,
     kind: 'album' as const,
+    libraryScope: { source: 'local' as const, closed: true },
     trackIds: tracks.filter((t) => t.status === 'available').map((t) => t.id),
   };
 
@@ -47,11 +49,11 @@ export function AlbumDetailPage() {
     <div data-testid="album-detail-page" className="mx-auto w-full max-w-[1360px] space-y-7 pb-36">
       <button
         type="button"
-        onClick={() => uiStore.openLibraryTab('albums')}
+        onClick={() => uiStore.returnFromDetail('albums')}
         className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
       >
         <ArrowLeft className="h-4 w-4" />
-        Quay lại danh sách Album
+        Quay lại
       </button>
 
       {/* Top Hero with album-colored gradient and Square 1:1 Artwork */}
@@ -107,6 +109,7 @@ export function AlbumDetailPage() {
                 {album.artist}
               </button>
               <span className="mx-2 opacity-40">·</span>
+              {album.edition && <span className="mr-2">{album.edition} ·</span>}
               <span>{album.year ? `${album.year} · ` : ''}{tracks.length} bài hát</span>
               <span className="mx-2 opacity-40">·</span>
               <span className="font-mono-tabular">{formatDurationSeconds(totalSec)}</span>
@@ -185,6 +188,10 @@ export function AlbumDetailPage() {
                 <span className="font-mono-tabular text-[12.5px] text-[var(--text-muted)]">
                   {formatDurationSeconds(track.durationSec)}
                 </span>
+                <LibraryTrackMenu trackId={track.id} unavailable={track.status !== 'available'} playlist
+                  play={() => playAlbumTrack(track.id)}
+                  actions={[{ label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) }]}
+                  info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
               </div>
             );
           })}

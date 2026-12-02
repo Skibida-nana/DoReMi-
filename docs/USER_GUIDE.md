@@ -128,7 +128,7 @@ Nút "+ Tạo playlist" nằm ngay ngoài cùng bên phải thanh công cụ Th�
 DoReMi cung cấp bộ điều khiển chính xác trên cả MiniPlayer và màn hình Đang phát:
 
 - Album-aware Smart Shuffle: Trộn ngẫu nhiên thông minh phân bổ đều các album trên toàn bộ hàng đợi, hạn chế phát liên tiếp các bài cùng album/dồn cục về cuối danh sách nhưng vẫn giữ nguyên thứ tự gốc khi tắt Shuffle.
-- Tự động phát tiếp khi hết danh sách (Auto Continue): Khi bật trong Cài đặt -> Phát nhạc (mặc định Bật), hết bài cuối của Album/Playlist/Hàng đợi (và không bật Lặp tất cả hay Hẹn giờ tắt) sẽ tự động phát nối tiếp từ Thư viện nhạc (theo thứ tự hoặc Smart Shuffle), tuyệt đối không tự nhảy chéo từ nguồn Remote sang cục bộ.
+- Tự động phát tiếp (Auto Continue): Khi bật trong Cài đặt → Phát nhạc, ứng dụng có thể lấy bài tiếp trong cùng nguồn. Một Album, Nghệ sĩ, Thư mục hoặc danh sách Library đã lọc kết thúc tại phạm vi đã chọn. Xóa các bài kế tiếp sẽ tắt phát tiếp tự động cho lượt hiện tại.
 - Repeat: Chuyển linh hoạt giữa Tắt lặp, Lặp 1 lần, Lặp 2 lần, Lặp vô hạn (1 bài) và Lặp toàn bộ danh sách.
 - Audible Scrubbing: Kéo thanh tiến trình để nghe dò âm thanh theo thời gian thực ngay trong khi tua.
 - Chuyển bài mượt (Fade In/Out): Tùy chỉnh thời lượng 0.5s – 3s trong Cài đặt -> Phát nhạc hoặc ngay trên Now Playing.
@@ -149,12 +149,12 @@ Khi tắt và mở lại DoReMi, hàng đợi gần nhất, bài đang nghe và 
 
 ### Các chế độ duyệt Thư viện
 
-Thanh tab Thư viện cho phép chuyển đổi tức thì giữa Bài hát, Album, Nghệ sĩ, Thư mục, Playlist và Yêu thích.
+Thư viện cục bộ có Bài hát, Album, Nghệ sĩ, Thư mục, Playlist và Yêu thích. Khi có máy chủ đã ghép nối, dùng bộ chọn Nguồn nhạc trong Thư viện hoặc Tìm kiếm. DoReMi Connect quản lý ghép nối và quyền truy cập.
 
 - Tab Album & Chi tiết Album: Hỗ trợ Coverflow 3D và lưới Album; danh sách bài hát trong Album luôn được sắp xếp chuẩn xác theo Đĩa (disc_number) -> Số bài dạng số học (track_number: 1, 2, ..., 10) -> Tên file/Tiêu đề (cả cục bộ lẫn LAN Remote).
-- Tab Thư mục: Phản ánh cấu trúc thư mục thực tế trên ổ cứng để dễ tìm nhạc sưu tầm theo folder.
-- Lọc nhanh tiếng Việt & đa ngôn ngữ: Hỗ trợ tìm kiếm có dấu lẫn không dấu (NFC/NFD) và ký tự CJK, đồng thời lọc theo tên định dạng (FLAC, ALAC, WAV...).
-- Chọn nhiều bài (Multi-select): Chọn hàng loạt bằng checkbox hoặc giữ Shift+Click để chọn một dải bài, thêm vào playlist hoặc tạo playlist mới.
+- Tab Thư mục: Chọn phạm vi trực tiếp hoặc bao gồm thư mục con. Nhấp bài để phát theo danh sách đang hiển thị. Phát thư mục và Trộn thư mục dùng phạm vi thư mục đã chọn.
+- Lọc trong Thư viện hỗ trợ tiếng Việt không dấu, Unicode và định dạng nhạc. Tìm kiếm ở thanh điều hướng phát riêng bài được chọn và giữ Hàng đợi thủ công.
+- Chọn nhiều bài bằng checkbox, Ctrl+Click, Shift+Click và Ctrl+A trong danh sách. Thao tác hàng loạt dùng các bài đang hiển thị. Nguồn máy chủ cho phép phát và xếp hàng đợi.
 
 ---
 

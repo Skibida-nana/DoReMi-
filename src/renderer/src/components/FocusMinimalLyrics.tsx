@@ -13,7 +13,7 @@ import { RotateCcw } from 'lucide-react';
 import type { TimedLyricGroup } from '../../../shared/utils/lyrics-parser';
 import {
   computeAdaptiveMultilineLyricLayout,
-  computeRadialCurvedLyricSlotPosition,
+  computeVinylRadialChordX,
   quantizeLyricSlotWidthPx,
   type AdaptiveMultilineLyricLayoutResult,
   type AdaptiveMultilineLyricSlotPosition,
@@ -350,6 +350,40 @@ interface LyricPose {
   opacity: number;
 }
 
+function lyricTranslation(dxPx: number, yPx: number): Keyframe {
+  return { transform: `translate3d(${dxPx}px, ${yPx}px, 0)` };
+}
+
+export function computeFocusLyricExitClearanceDx(
+  { topPx, guideCenterX, guideCenterY, baseLeftPx }: FocusRadialLayout['groupCLyrics'],
+  focusArcRadiusPx: number,
+  minRimMargin: number,
+  yPx: number,
+  heightPx: number,
+): number {
+  const rowTop = topPx + yPx;
+  const closestY = Math.max(rowTop, Math.min(rowTop + heightPx, guideCenterY));
+  const rimX = computeVinylRadialChordX(closestY, guideCenterX, guideCenterY, focusArcRadiusPx);
+  return Math.ceil(rimX + minRimMargin - baseLeftPx);
+}
+
+export function computeFocusLyricExitKeyframes(
+  start: LyricPose,
+  target: LyricPose,
+  heightPx: number,
+  getClearanceDx: (yPx: number, heightPx: number) => number,
+): Keyframe[] {
+  // The chord changes by less than 2px per vertical pixel. Samples at
+  // most 12px apart retain rim clearance between keyframes as well.
+  const steps = Math.max(1, Math.ceil(Math.abs(target.yPx - start.yPx) / 12));
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const offset = index / steps;
+    const yPx = start.yPx + (target.yPx - start.yPx) * offset;
+    const dxPx = start.dxPx + (target.dxPx - start.dxPx) * offset;
+    return { offset, ...lyricTranslation(Math.max(dxPx, getClearanceDx(yPx, heightPx)), yPx) };
+  });
+}
+
 export function computeFocusLyricTransitionStarts(
   rows: readonly {
     groupIndex: number;
@@ -384,6 +418,35 @@ interface VisibleLyricSnapshot {
   centerIndex: number;
   layout: AdaptiveMultilineLyricLayoutResult;
   slots: Map<number, PositionedLyricSlot>;
+}
+
+export function cancelSlotAnimations(animations: Map<HTMLButtonElement, Set<Animation>>): void {
+  for (const group of animations.values()) {
+    for (const animation of group) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+  }
+  animations.clear();
+}
+
+export function trackSlotAnimations(
+  animations: Map<HTMLButtonElement, Set<Animation>>,
+  element: HTMLButtonElement,
+  effects: Animation[],
+  onFinish: (animation: Animation, allFinished: boolean) => void,
+): void {
+  const handles = new Set(effects);
+  animations.set(element, handles);
+  for (const animation of handles) {
+    animation.onfinish = () => {
+      animation.onfinish = null;
+      if (animations.get(element) !== handles) return;
+      handles.delete(animation);
+      if (handles.size === 0) animations.delete(element);
+      onFinish(animation, animations.size === 0);
+    };
+  }
 }
 
 /**
@@ -481,7 +544,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
   const stabilizeStateRef = useRef({ sig: '', count: 0 });
   const prevVisiblePositionsRef = useRef<VisibleLyricSnapshot | null>(null);
-  const slotAnimationsRef = useRef(new Map<HTMLButtonElement, Animation[]>());
+  const slotAnimationsRef = useRef(new Map<HTMLButtonElement, Set<Animation>>());
   const [measureRevision, setMeasureRevision] = useState(0);
   const [animState, setAnimState] = useState<{
     from: VisibleLyricSnapshot;
@@ -535,11 +598,12 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     };
   }, []);
 
-  useEffect(() => {
-    if (!animState) return;
-    const timer = setTimeout(() => setAnimState(null), animState.effectiveMs + 40);
-    return () => clearTimeout(timer);
-  }, [animState]);
+  // The layout effect below retargets live animations after sampling their poses.
+  // Only the track lifetime owns cleanup of animations across layout revisions.
+  useLayoutEffect(() => {
+    const animations = slotAnimationsRef.current;
+    return () => cancelSlotAnimations(animations);
+  }, [trackKey]);
 
   const stepBrowseBy = useCallback(
     (steps: number) => {
@@ -617,8 +681,14 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     wheelAccumulatorRef.current = 0;
   }, [safeActiveIndex, onBrowseStateChange]);
 
-  const { groupCLyrics, vinylRightEdgePx, minGapPx } = focusRadial;
+  const { groupCLyrics, minGapPx } = focusRadial;
   const focusArcRadiusPx = Math.max(120, groupCLyrics.guideRadius - minGapPx);
+  const minRimMargin = Math.max(24, minGapPx - 14);
+  const getExitClearanceDx = useCallback(
+    (yPx: number, heightPx: number) =>
+      computeFocusLyricExitClearanceDx(groupCLyrics, focusArcRadiusPx, minRimMargin, yPx, heightPx),
+    [focusArcRadiusPx, groupCLyrics, minRimMargin],
+  );
   const availableVerticalPx = Math.max(
     140,
     (groupCLyrics.maxWindowHeightPx || groupCLyrics.windowHeightPx) - (isBrowseMode ? 44 : 0),
@@ -707,27 +777,22 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     // Stack them outside the new window, including when several rows leave at once.
     const first = slots[0];
     const last = slots[slots.length - 1];
+    const center = multilineLayout.positionsByDelta.get(0)!;
+    const guideChord = (yPx: number) => computeVinylRadialChordX(
+      groupCLyrics.topPx + yPx, groupCLyrics.guideCenterX, groupCLyrics.guideCenterY, groupCLyrics.guideRadius,
+    );
+    const centerChordX = guideChord(center.yPx + center.heightPx * 0.5);
     let top = first.position.yPx;
     let bottom = last.position.yPx + last.position.heightPx;
     const exiting: PositionedLyricSlot[] = [];
     const addExit = (item: PositionedLyricSlot, above: boolean) => {
       const slotDelta = item.slot.groupIndex - viewedIndex;
-      const { dxPx } = computeRadialCurvedLyricSlotPosition({
-        slotDelta,
-        groupTopPx: groupCLyrics.topPx,
-        slotStepY: multilineLayout.avgSlotStepY,
-        baseLeftPx: groupCLyrics.baseLeftPx,
-        guideCenterX: groupCLyrics.guideCenterX,
-        guideCenterY: groupCLyrics.guideCenterY,
-        guideRadius: groupCLyrics.guideRadius,
-        vinylRightEdgePx,
-        minGapPx,
-        visibleSlotCount: effectiveSlotCount >= 9 ? 9 : effectiveSlotCount >= 7 ? 7 : 5,
-        focusArcRadiusPx,
-      });
-      const yPx = above ? top - item.position.heightPx - 10 : bottom + 10;
+      const { heightPx } = item.position;
+      const yPx = above ? top - heightPx - 10 : bottom + 10;
       if (above) top = yPx;
-      else bottom = yPx + item.position.heightPx;
+      else bottom = yPx + heightPx;
+      const rawDx = guideChord(yPx + heightPx * 0.45) - centerChordX;
+      const dxPx = Math.max(getExitClearanceDx(yPx, heightPx), Math.round(Math.max(-44, Math.min(34, rawDx))));
       exiting.push({
         ...item,
         isExiting: true,
@@ -746,7 +811,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     return [...slots, ...exiting].sort((a, b) => a.slot.groupIndex - b.slot.groupIndex);
   }, [
     lyricGroups, viewedIndex, effectiveSlotCount, trackKey, multilineLayout, browseDotIndex,
-    exitFrom, groupCLyrics, vinylRightEdgePx, minGapPx, focusArcRadiusPx,
+    exitFrom, groupCLyrics, getExitClearanceDx,
   ]);
 
   const layoutSig = useMemo(() => JSON.stringify([
@@ -756,15 +821,9 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
 
   useLayoutEffect(() => {
     const animations = slotAnimationsRef.current;
-    const cancelAnimations = () => {
-      for (const group of animations.values()) {
-        for (const animation of group) animation.cancel();
-      }
-      animations.clear();
-    };
 
-    if (!animateAllowed) {
-      cancelAnimations();
+    if (!animateAllowed || lyricGroups.length === 0) {
+      cancelSlotAnimations(animations);
       if (animState) setAnimState(null);
     }
     if (!isFocusActive || lyricGroups.length === 0) {
@@ -782,6 +841,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     });
     const observedTargets = targets.filter((item) => !item.isExiting).map(({ element, slot, position }) => ({
       element,
+      content: element.lastElementChild!,
       cacheKey: getHeightCacheKey(slot.groupIndex, position.fontSizePx, position.widthPx),
       lastHeight: 0,
     }));
@@ -790,8 +850,9 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
       let sizeChanged = false;
       const changed = [];
       for (const target of observedTargets) {
-        const { element, cacheKey, lastHeight } = target;
-        const height = Math.max(element.offsetHeight, Math.ceil(element.getBoundingClientRect().height));
+        const { element, content, cacheKey, lastHeight } = target;
+        // The text keeps its intrinsic height inside an oversized clipped slot.
+        const height = Math.ceil(Math.max(element.getBoundingClientRect().height, content.getBoundingClientRect().height));
         if (height !== lastHeight) sizeChanged = true;
         target.lastHeight = height;
         if (height > 8 && measuredHeightsRef.current.get(cacheKey) !== height) {
@@ -809,13 +870,13 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     const observer = typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => measureElements(true))
       : null;
-    for (const { element } of observedTargets) observer?.observe(element);
+    for (const { content } of observedTargets) observer?.observe(content);
 
     const committed = prevVisiblePositionsRef.current;
     if (!needsLayout && (committed?.layout !== multilineLayout || committed.trackKey !== trackKey)) {
-      let duration = continuing?.effectiveMs ?? 0;
+      let transition = continuing;
       if (newDirection !== 'idle' && previous) {
-        duration = isBrowseMode
+        let duration = isBrowseMode
           ? Math.min(250, Math.max(180, Math.round(transitionMs * 0.62)))
           : Math.max(320, Math.min(420, transitionMs));
         const previousGroup = lyricGroups[previous.centerIndex];
@@ -825,15 +886,15 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
             duration = Math.max(160, Math.round(timeGapMs * 0.85));
           }
         }
-        setAnimState({ from: previous, toCenter: viewedIndex, direction: newDirection, effectiveMs: duration });
+        transition = { from: previous, toCenter: viewedIndex, direction: newDirection, effectiveMs: duration };
       }
 
-      if (animateAllowed && duration > 0) {
+      if (animateAllowed && transition && targets.length > 0) {
         // Capture interrupted motion before cancelling it. All rows then start
         // from an ordered stack sized for their new wrapping and use one easing.
         const growthStartYByGroup = computeFocusLyricTransitionStarts(targets.map(({ slot, position, element }) => {
           const old = previous?.slots.get(slot.groupIndex)?.position;
-          const inFlight = animations.get(element)?.some(
+          const inFlight = [...(animations.get(element) ?? [])].some(
             (animation) => animation.playState === 'running' || animation.playState === 'paused',
           );
           const style = inFlight ? getComputedStyle(element) : null;
@@ -848,14 +909,17 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
           };
         }), direction);
 
-        cancelAnimations();
+        cancelSlotAnimations(animations);
+        const duration = transition.effectiveMs;
         const startTime = document.timeline.currentTime;
-        for (const { slot, position, element } of targets) {
+        for (const { slot, position, element, isExiting } of targets) {
           const start = growthStartYByGroup.get(slot.groupIndex)!;
-          const transform = element.animate([
-            { transform: `translate3d(${start.dxPx}px, ${start.yPx}px, 0)` },
-            { transform: `translate3d(${position.dxPx}px, ${position.yPx}px, 0)` },
-          ], { duration, easing: LYRIC_EASING, fill: 'backwards' });
+          const keyframes = isExiting
+            ? computeFocusLyricExitKeyframes(
+              start, position, Math.max(position.heightPx, element.getBoundingClientRect().height), getExitClearanceDx,
+            )
+            : [lyricTranslation(start.dxPx, start.yPx), lyricTranslation(position.dxPx, position.yPx)];
+          const transform = element.animate(keyframes, { duration, easing: LYRIC_EASING, fill: 'backwards' });
           const opacity = element.animate([
             { opacity: start.opacity }, { opacity: position.opacity },
           ], { duration: Math.round(duration * 0.88), easing: LYRIC_EASING, fill: 'backwards' });
@@ -863,10 +927,14 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
             transform.startTime = startTime;
             opacity.startTime = startTime;
           }
-          animations.set(element, [transform, opacity]);
+          trackSlotAnimations(animations, element, [transform, opacity], (_animation, allFinished) => {
+            if (allFinished) setAnimState(null);
+          });
         }
+        setAnimState(transition);
       } else {
-        cancelAnimations();
+        cancelSlotAnimations(animations);
+        if (animState) setAnimState(null);
       }
 
       prevVisiblePositionsRef.current = {
@@ -879,7 +947,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
 
     return () => observer?.disconnect();
   }, [
-    animateAllowed, animState, continuing, direction, getHeightCacheKey, isBrowseMode, isFocusActive,
+    animateAllowed, animState, continuing, direction, getExitClearanceDx, getHeightCacheKey, isBrowseMode, isFocusActive,
     layoutSig, lyricGroups, multilineLayout, newDirection, positionedSlots, previous,
     trackKey, transitionMs, viewedIndex,
   ]);
@@ -888,7 +956,7 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     return null;
   }
 
-  const stageHeightPx = multilineLayout.stageHeightPx;
+  const clipBottom = isBrowseMode && positionedSlots.some(({ slot }) => slot.role === 'exiting-bottom');
   return (
     <div
       data-testid="focus-minimal-lyrics"
@@ -906,7 +974,11 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
     >
       <div
         className="relative w-full overflow-visible"
-        style={{ height: `${stageHeightPx}px` }}
+        style={{
+          height: `${multilineLayout.stageHeightPx}px`,
+          // Let lyrics extend above and beside the stage while keeping its bottom clear for the return pill.
+          clipPath: clipBottom ? 'inset(-100vmax -100vmax 0)' : undefined,
+        }}
       >
         {positionedSlots.map(({ slot, position, hasBrowseDot, isExiting }) => {
           const isCenterSlot = position.slotDelta === 0;
@@ -954,6 +1026,9 @@ export const FocusMinimalLyrics = memo(function FocusMinimalLyrics({
               style={{
                 width: `${widthPx}px`,
                 maxWidth: `${widthPx}px`,
+                maxHeight: position.clipsOverflow ? `${position.heightPx}px` : undefined,
+                overflow: position.clipsOverflow ? 'clip' : undefined,
+                maskImage: position.clipsOverflow ? 'linear-gradient(to bottom, black calc(100% - 16px), transparent)' : undefined,
                 transform: `translate3d(${renderDxPx}px, ${renderYPx}px, 0)`,
                 opacity,
                 color: isRealPlayingLine && isBrowseMode && !isCenterSlot ? accentColor : slotColor,

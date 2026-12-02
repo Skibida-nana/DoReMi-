@@ -1,5 +1,7 @@
 # FILE_INDEX.md — Bản đồ điều hướng Source Code DoReMi
 
+- **Phase 7.3–7.4** `src/shared/contracts/library-source.ts` sở hữu Source ID/capability. `src/renderer/src/stores/library-browse-memory.ts` giữ browse state qua UiStore. `src/renderer/src/components/RemoteLibraryBrowser.tsx` dùng ConnectStore theo trang. `src/main/database/backup-safety.ts` là W11-B0 fixture. [Tiến độ](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
+
 - **Last Updated**: 2026-11-30
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
 - **Verification Scope**: Bản đồ điều hướng sau nghiệm thu Phase 6.1–6.5 và triển khai Connect demand cache Phase 6.6.

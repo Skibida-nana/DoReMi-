@@ -1,4 +1,5 @@
 import type { TrackRecord } from './track';
+import type { LibrarySourceId } from '../contracts/library-source';
 
 export type PlaybackStatus =
   | 'idle'
@@ -55,6 +56,9 @@ export interface PlaybackContextDescriptor {
   label: string;
   kind: PlaybackContextKind;
   trackIds: string[];
+  /** The captured track IDs carry the exact scoped order. Closed scopes end on exhaustion. */
+  libraryScope?: { source: LibrarySourceId; closed: boolean };
+  autoContinueSuppressed?: boolean;
 }
 
 export interface PlaybackQueueState {

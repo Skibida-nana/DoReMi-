@@ -496,13 +496,16 @@ test('FIX4 catalog FLAC hints stay lightweight and stale clean hints are discard
       fsGuard: unknown;
       flacPlanHints: Map<string, unknown>;
       activeCatalogFlacInspections: number;
-      getOrBuildLibraryView(): { tracks: RemoteTrackDto[] };
+      getOrBuildLibraryView(): { tracks: RemoteTrackDto[]; summary: { updatedAt: string } };
       serveSharedProtectedContent(req: IncomingMessage, res: ServerResponse, url: URL, subPath: string): Promise<void>;
       withLiveTrackMetadata(dto: RemoteTrackDto): Promise<RemoteTrackDto>;
     };
     host.flacPlanHints = new Map();
     host.activeCatalogFlacInspections = 0;
-    host.getOrBuildLibraryView = () => ({ tracks: [dto, largeDto] });
+    host.getOrBuildLibraryView = () => ({
+      tracks: [dto, largeDto],
+      summary: { updatedAt: '2026-12-02T00:00:00.000Z' },
+    });
     let catalogHeaderBytes = 0;
     host.fsGuard = {
       async resolveAuthorizedAudioFile(trackId: string) {

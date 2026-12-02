@@ -1,10 +1,12 @@
 # ROADMAP.md — DoReMi Master Roadmap
 
-- **Last Updated**: 2026-11-30
+> **Cập nhật trạng thái 02/12/2026.** Phase 6.6 đã `PRODUCT_OWNER_UAT_PASS` trên FIX4-R3. Phase 6.7/6.8 `UNKNOWN`. Giữ nguyên scope và số Phase 07/08/09. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)
+
+- **Last Updated**: 2026-12-02
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
 - **Verification Scope**: Lưu kết quả nghiệm thu Phase 6.1–6.5, xác nhận RC9 UAT-fix.3 và tiến độ ứng viên Phase 6.6.
 - **Source References**: [Core Principles §15](../DOREMI_CORE_PRINCIPLES.md), [CURRENT_STATE](CURRENT_STATE.md), [NEXT_TASK](NEXT_TASK.md), [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md), [Stabilization Backlog](../docs/phase-6/PHASE_6.3_TO_6.5_STABILIZATION_BACKLOG.md), [Phase 6.6 Plan](../docs/phase-6/PHASE_6.6_PLAN.md).
-- **Verification Status**: `RC9 UAT-FIX 16/16 PHYSICAL PASS · FIX3 USER CONFIRMED · PHASE 6.6 AWAITING_PHYSICAL_UAT`
+- **Verification Status**: `RC9 UAT-FIX 16/16 PHYSICAL PASS · FIX3 USER CONFIRMED · FIX4-R3 PRODUCT_OWNER_UAT_PASS`
 
 ## 1. Roadmap cấp sản phẩm
 Hai hệ đánh số lịch sử không đồng nhất; không đổi tên migration/test hoặc suy diễn tương ứng 1:1.
@@ -34,23 +36,30 @@ Các đợt triển khai lịch sử: 1A–1E Stabilization; 2A–2G Playback; 3
 | 6.4 | Smart Connection / LAN–Remote Handover | `COMPLETED` (rc.8 + rc.9-uat-fix; Automated PASS; Physical UAT `4/4 PASS` — bàn giao hai chiều LAN ↔ Remote, không tự phát khi Pause) |
 | 6.5 | Resource & Power Management, long-running stability | `COMPLETED` (rc.9 + rc.9-uat-fix; Benchmark `25/25 PASS`; Physical UAT `3/3 PASS`; các mục mở rộng ghi `NOT_IN_CONFIRMED_PHYSICAL_UAT_SCOPE`) |
 | Gate 6.3–6.5 | Combined Stabilization & Optimization Review | `COMPLETED` cho phạm vi nghiệm thu cốt lõi (`16/16 PASS` trên 2 máy Windows; đóng `BUG-UAT-001/003/005/006/007`) |
-| 6.6 | Intelligent Playback Buffering | 6.6.1–6.6.7 đã triển khai qua các ứng viên; FIX3 đạt `15/18` Physical UAT (Visual Baseline chính thức); **FIX4** (`release/v1.0.0-rc.9-phase66-uat-fix.4/`) đang chờ UAT vật lý trên 2 máy. [Báo cáo FIX4](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_REPORT.md). |
-| 6.7 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Android Client) |
-| 6.8 | Chưa khôi phục tên/phạm vi gốc | `PENDING` (`UNCONFIRMED`; giả thuyết: Cross-platform Integration & Stabilization) |
+| 6.6 | Intelligent Playback Buffering | `PRODUCT_OWNER_UAT_PASS` trên `phase66.7-uat-fix4-r3-20261202`. FIX3 `15/18` là kết quả lịch sử. [FIX4-R3](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md) |
+| 6.7 | Chưa khôi phục tên/phạm vi gốc | `UNKNOWN` (giả thuyết lịch sử: Android Client) |
+| 6.8 | Chưa khôi phục tên/phạm vi gốc | `UNKNOWN` (giả thuyết lịch sử: Cross-platform Integration & Stabilization) |
 
 Android single-APK là định hướng có tài liệu xác nhận, nhưng chưa xác nhận số phase. Không biến giả thuyết 6.7/6.8 thành nhiệm vụ triển khai. Android không cần VPN/Tailscale trên Client, nhạc nằm trên Host; không bắt buộc cloud/VPS/phí định kỳ. Xem [6.1 Architecture](../docs/phase-6/PHASE_6.1_ARCHITECTURE_AND_API.md), [6.3 Architecture](../docs/phase-6/PHASE_6.3_REMOTE_HTTPS_ARCHITECTURE.md).
 
 Yêu cầu tương lai đã ghi nhận ngày 01/12/2026 gồm nguồn nhạc Google Drive cho Windows và bản sau, loại SoundCloud khỏi phạm vi, và Android cho phone, tablet, Android TV/Google TV và màn hình ô tô. Nghiên cứu Android Auto và Android Automotive OS theo thiết bị, ưu tiên lõi Android dùng chung và UI thích ứng. Các yêu cầu này theo định hướng Offline-first và Lossless-first. Phân bổ phase vẫn `UNCONFIRMED`.
 
-## 3. Phase 7
-| Phase | Phạm vi | Trạng thái |
-|---|---|---|
-| 7.1 | Chưa khôi phục đặc tả | UNCONFIRMED |
-| 7.2 | Source-aware Main Library (All/Local/Remote) | Deferred UI-BACKLOG-02 |
-| 7.3 | Remote Vinyl Rotation, Lyrics Compatibility & Synchronization | Theo dõi phần còn lại của `UI-BACKLOG-01/05/06` sau nghiệm thu 6.6.7 |
-| 7.4 | Lightweight Host Resource Gauges, Minimalist Server UI | Deferred UI-BACKLOG-03/04 |
+## 3. Phase 7 · Thứ tự đã duyệt
 
-Phase 08/09 chưa có đặc tả sub-phase được xác nhận tại lần đối chiếu này.
+Phase 07 là Advanced Listening Experience & UI Fix. Phase 6.7/6.8 `UNKNOWN` và ngoài cổng Windows. W01–W12 tiếp tục truy vết lịch sử.
+
+1. 7.1 Product Experience Architecture Audit và 7.2 Research Consolidation & Product Decisions đã hoàn tất.
+2. 7.3 Information Architecture & Foundation Implementation.
+3. 7.4 Library, Search & User Flow Intelligence.
+4. 7.5 Playback Intelligence.
+5. 7.6 Discovery & Personalization.
+6. 7.7 Settings Experience.
+7. 7.8 Unified Interaction System.
+8. 7.9 Connect Experience. UI-BACKLOG-03/04 tiếp tục theo dõi tại đây.
+9. 7.10 Accessibility & UI Refinement. Kiểm hồi quy Vinyl và Lyrics.
+10. Combined Phase 7 UAT trên ứng viên Windows.
+
+Phase 08 Comprehensive Optimization giữ xác minh máy đích và tối ưu toàn diện. Phase 09 Final Release v1.0.0 Stable giữ Backup/Restore trong sản phẩm, release cleanup, signing, packaging và nghiệm thu W11/W12. Windows Stable `BLOCKED`. Theo dõi trạng thái ở [bảng tiến độ Phase 7](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md).
 
 ## 4. Quy tắc duy trì
 - ROADMAP là kế hoạch dài hạn; CURRENT_STATE là checkpoint; NEXT_TASK là nhiệm vụ thực thi gần nhất; DECISIONS là ADR; không sao chép toàn bộ giữa các file.

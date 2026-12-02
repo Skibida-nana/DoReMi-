@@ -6,15 +6,17 @@ import {
   AudioWaveform,
   BookOpen,
   Check,
-  Database,
   Download,
   Flag,
   FolderOpen,
   Info,
+  Palette,
   PlayCircle,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Square,
+  Wifi,
 } from 'lucide-react';
 import type { PlaybackDiagnosticScope } from '../../../shared/types/diagnostics';
 import type { FadeDurationSec } from '../../../shared/types/stage5';
@@ -27,6 +29,7 @@ import {
   exportPlaybackTraceReport,
   playbackTrace,
 } from '../player/playback-trace';
+import { useConnectState } from '../stores/connect-store';
 import { useLibraryState } from '../stores/library-store';
 import { useAudioDspState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
@@ -40,7 +43,16 @@ const UserGuideSection = lazy(() =>
   })),
 );
 
-type SettingsSection = 'playback' | 'library' | 'backup' | 'diagnostics' | 'guide' | 'about';
+type SettingsSection =
+  | 'appearance'
+  | 'playback'
+  | 'audio'
+  | 'library'
+  | 'connect'
+  | 'privacy'
+  | 'about'
+  | 'diagnostics'
+  | 'guide';
 
 const FADE_OPTIONS: FadeDurationSec[] = [0.5, 1, 2, 3];
 
@@ -88,6 +100,7 @@ function formatTraceDurationMs(ms: number): string {
 export function SettingsPage() {
   const ui = useUiState();
   const library = useLibraryState();
+  const connect = useConnectState();
   const dsp = useAudioDspState();
   const userAccent = uiStore.getUserAccentPalette();
   const [section, setSection] = useState<SettingsSection>(() => {
@@ -112,12 +125,13 @@ export function SettingsPage() {
     typeof window !== 'undefined' && Boolean(window.losslessApi);
 
   const navItems: Array<{ id: SettingsSection; label: string; icon: typeof PlayCircle }> = [
+    { id: 'appearance', label: 'Giao diện', icon: Palette },
     { id: 'playback', label: 'Phát nhạc', icon: PlayCircle },
-    { id: 'library', label: 'Thư viện nhạc', icon: FolderOpen },
-    { id: 'backup', label: 'Dữ liệu & Sao lưu', icon: Database },
-    { id: 'diagnostics', label: 'Chẩn đoán phát nhạc', icon: Activity },
-    { id: 'guide', label: 'Hướng dẫn sử dụng', icon: BookOpen },
-    { id: 'about', label: 'Giới thiệu', icon: Info },
+    { id: 'audio', label: 'Âm thanh', icon: AudioWaveform },
+    { id: 'library', label: 'Thư viện', icon: FolderOpen },
+    { id: 'connect', label: 'Kết nối', icon: Wifi },
+    { id: 'privacy', label: 'Dữ liệu & quyền riêng tư', icon: ShieldCheck },
+    { id: 'about', label: 'Giới thiệu & trợ giúp', icon: Info },
   ];
 
   return (
@@ -176,23 +190,122 @@ export function SettingsPage() {
 
         {/* Right Content Panel */}
         <div className="lp-glass-panel rounded-[26px] p-7">
+          {section === 'appearance' && (
+            <div className="space-y-6" data-testid="settings-section-appearance">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+                    Giao diện
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                    Chủ đề sáng/tối, màu động theo bìa đĩa, hiệu ứng đĩa than và giảm chuyển động. Đồng bộ trực tiếp với Profile.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => uiStore.openProfileHub()}
+                  className="lp-btn-ghost inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold"
+                >
+                  <span>Mở Profile &amp; Font / Nền</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                </button>
+              </div>
+
+              <div className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
+                    Chế độ nền (Theme)
+                  </span>
+                  <div className="flex gap-2">
+                    {(['dark', 'light'] as const).map((mode) => {
+                      const selected = ui.preferences.themeMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          data-testid={`settings-theme-${mode}`}
+                          onClick={() => uiStore.updatePreferences({ themeMode: mode })}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
+                                  borderColor: userAccent.activeHex,
+                                  color: userAccent.activeHex,
+                                }
+                              : undefined
+                          }
+                          className={`rounded-xl border px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                            selected
+                              ? ''
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {mode === 'dark' ? 'Tối (Dark)' : 'Sáng (Light)'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Màu động theo ảnh bìa (Dynamic Album Colors)"
+                    description="Tự động điều chỉnh điểm nhấn ánh sáng theo màu sắc của bài hát đang phát."
+                    checked={ui.preferences.dynamicAlbumColors}
+                    onChange={(next) => uiStore.updatePreferences({ dynamicAlbumColors: next })}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-dynamic-colors-toggle"
+                  />
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Hiệu ứng xoay đĩa than (Vinyl Animation)"
+                    description="Tôn trọng thiết lập giảm chuyển động của hệ điều hành Windows khi đang bật."
+                    checked={ui.preferences.vinylAnimation}
+                    onChange={(next) => uiStore.updatePreferences({ vinylAnimation: next })}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-vinyl-animation-toggle"
+                  />
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Giảm chuyển động (Reduced Motion)"
+                    description="Giảm các chuyển tiếp phức tạp để tiết kiệm GPU trên laptop dòng U."
+                    checked={ui.preferences.reducedMotion}
+                    onChange={(next) => uiStore.updatePreferences({ reducedMotion: next })}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-reduced-motion-toggle"
+                  />
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Ánh sáng nền (Background Effects)"
+                    description="Hiệu ứng ánh sáng dịu phía sau giao diện Đang phát và Trang chủ."
+                    checked={ui.preferences.backgroundEffects}
+                    onChange={(next) => uiStore.updatePreferences({ backgroundEffects: next })}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-bg-effects-toggle"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {section === 'playback' && (
-            <div className="space-y-6">
+            <div className="space-y-6" data-testid="settings-section-playback">
               <div>
                 <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
                   Phát nhạc
                 </h2>
                 <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-                  Cấu hình bộ máy phát âm thanh lossless cục bộ và hiệu ứng chuyển bài mượt.
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[13px]">
-                <p className="font-medium text-[var(--text-primary)]">
-                  AudioEngine Lossless Cục Bộ (HTMLAudioElement + Custom Stream Protocol)
-                </p>
-                <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  Phát trực tiếp file FLAC, WAV, ALAC, MP3, OGG, M4A trên máy Windows mà không sửa file nhạc gốc và không cần Internet.
+                  Tùy chọn chuyển bài mượt, chế độ mặc định và chính sách khôi phục phiên phát.
                 </p>
               </div>
 
@@ -276,7 +389,120 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              {/* Phase 7: Audio Lab / Equalizer & ReplayGain Section (Two-Way Synced) */}
+              <div className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+                <div>
+                  <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                    Điều khiển phát nhạc &amp; Hàng đợi
+                  </h3>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    Đồng bộ trực tiếp với Mini Player và màn hình Đang phát. Hẹn giờ tắt (Sleep Timer) nằm ngay trong menu tùy chọn của thanh phát nhạc.
+                  </p>
+                </div>
+
+                <SettingToggleRow
+                  variant="compact"
+                  label="Phát ngẫu nhiên (Shuffle)"
+                  description="Xáo trộn thứ tự các bài trong mục Kế tiếp mà không làm thay đổi thứ tự Playlist đã lưu."
+                  checked={ui.shuffle}
+                  onChange={(next) => uiStore.setShuffle(next)}
+                  accentHex={userAccent.activeHex}
+                  testId="settings-shuffle-toggle"
+                />
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
+                      Chế độ lặp (Repeat)
+                    </span>
+                    <span className="text-[11.5px] font-medium text-[var(--text-muted)]">
+                      {REPEAT_MODE_LABELS[ui.repeat]}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    {(
+                      [
+                        { id: 'off', label: 'Tắt' },
+                        { id: 'once', label: 'Lặp 1 lần' },
+                        { id: 'twice', label: 'Lặp 2 lần' },
+                        { id: 'one', label: 'Lặp vô hạn' },
+                        { id: 'all', label: 'Lặp tất cả' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = ui.repeat === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`settings-repeat-${opt.id}`}
+                          onClick={() => uiStore.setRepeatMode(opt.id)}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
+                                  borderColor: userAccent.activeHex,
+                                  color: userAccent.activeHex,
+                                }
+                              : undefined
+                          }
+                          className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[12px] font-semibold transition ${
+                            selected
+                              ? ''
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {selected && <Check className="h-3.5 w-3.5" />}
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Tự động chuyển bài (Auto Next)"
+                    description="Khi bật, DoReMi tự động chuyển sang bài kế tiếp trong hàng đợi. Khi tắt, phát hết bài hiện tại (và các lượt lặp 1/2 lần nếu có) rồi dừng."
+                    checked={ui.autoNext}
+                    onChange={(next) => uiStore.setAutoNext(next)}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-auto-next-toggle"
+                  />
+                </div>
+
+                <div className="border-t border-[var(--border-subtle)] pt-3.5">
+                  <SettingToggleRow
+                    variant="compact"
+                    label="Tự động phát tiếp khi hết danh sách"
+                    description="Khi hàng đợi phát xong và không lặp tất cả, tự động tìm nhạc liên quan trong cùng nguồn và bộ lọc đang nghe."
+                    checked={ui.preferences.autoContinueEnabled ?? true}
+                    onChange={(next) => uiStore.setAutoContinueEnabled(next)}
+                    accentHex={userAccent.activeHex}
+                    testId="settings-auto-continue-toggle"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px] text-[var(--text-secondary)]">
+                <p className="font-semibold text-[var(--text-primary)]">Khôi phục phiên phát (Session Restore)</p>
+                <p className="mt-1">
+                  DoReMi lưu vị trí phát, hàng đợi thủ công và chế độ phát khi đóng ứng dụng, và luôn khởi động lại ở trạng thái <strong>tạm dừng</strong> để không tự phát âm thanh ngoài ý muốn.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {section === 'audio' && (
+            <div className="space-y-6" data-testid="settings-section-audio">
+              <div>
+                <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+                  Âm thanh
+                </h2>
+                <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                  Cân bằng âm lượng ReplayGain, bộ xử lý Audio Lab DSP và đường truyền âm thanh.
+                </p>
+              </div>
+
               <div
                 data-testid="settings-audio-lab-section"
                 className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5"
@@ -419,193 +645,208 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
-                <div className="space-y-1">
-                  <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
-                    Chẩn đoán phát nhạc &amp; Đĩa than (Playback Diagnostics)
-                  </h3>
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    Ghi trace trạng thái phát nhạc, hiệu ứng đĩa than Vinyl và mốc chuyển bài ra tệp JSON (hoạt động độc lập cả khi nghe Local).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="settings-playback-open-diagnostics-btn"
-                  onClick={() => setSection('diagnostics')}
-                  style={{
-                    backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
-                    borderColor: `rgba(${userAccent.glowRgb}, 0.35)`,
-                  }}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:brightness-110"
-                >
-                  <Activity className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
-                  <span>Mở Chẩn đoán phát nhạc</span>
-                </button>
-              </div>
-
-              <div className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
-                <div>
-                  <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
-                    Điều khiển phát nhạc & Hàng đợi
-                  </h3>
-                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                    Đồng bộ trực tiếp với Mini Player, màn hình Đang phát và chế độ Focus Vinyl. Tự động lưu cho lần mở tiếp theo.
-                  </p>
-                </div>
-
-                <SettingToggleRow
-                  variant="compact"
-                  label="Phát ngẫu nhiên (Shuffle)"
-                  description="Xáo trộn thứ tự các bài trong mục Kế tiếp và hiển thị đúng thứ tự phát thực tế."
-                  checked={ui.shuffle}
-                  onChange={(next) => uiStore.setShuffle(next)}
-                  accentHex={userAccent.activeHex}
-                  testId="settings-shuffle-toggle"
-                />
-
-                <div className="border-t border-[var(--border-subtle)] pt-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
-                      Chế độ lặp (Repeat)
-                    </span>
-                    <span className="text-[11.5px] font-medium text-[var(--text-muted)]">
-                      {REPEAT_MODE_LABELS[ui.repeat]}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                    {(
-                      [
-                        { id: 'off', label: 'Tắt' },
-                        { id: 'once', label: 'Lặp 1 lần' },
-                        { id: 'twice', label: 'Lặp 2 lần' },
-                        { id: 'one', label: 'Lặp vô hạn' },
-                        { id: 'all', label: 'Lặp tất cả' },
-                      ] as const
-                    ).map((opt) => {
-                      const selected = ui.repeat === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-testid={`settings-repeat-${opt.id}`}
-                          onClick={() => uiStore.setRepeatMode(opt.id)}
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
-                                  borderColor: userAccent.activeHex,
-                                  color: userAccent.activeHex,
-                                }
-                              : undefined
-                          }
-                          className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[12px] font-semibold transition ${
-                            selected
-                              ? ''
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {selected && <Check className="h-3.5 w-3.5" />}
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="border-t border-[var(--border-subtle)] pt-3.5">
-                  <SettingToggleRow
-                    variant="compact"
-                    label="Tự động chuyển bài (Auto Next)"
-                    description="Khi bật, DoReMi tự động chuyển sang bài kế tiếp sau khi hết lượt phát/lặp. Khi tắt, phát xong bài hiện tại (và các lượt lặp 1/2 lần nếu có) rồi dừng."
-                    checked={ui.autoNext}
-                    onChange={(next) => uiStore.setAutoNext(next)}
-                    accentHex={userAccent.activeHex}
-                    testId="settings-auto-next-toggle"
-                  />
-                </div>
-
-                <div className="border-t border-[var(--border-subtle)] pt-3.5">
-                  <SettingToggleRow
-                    variant="compact"
-                    label="Tự động phát tiếp khi hết danh sách"
-                    description="Khi hết bài cuối của Album, Playlist hoặc Hàng đợi và không bật lặp tất cả, tự động nối tiếp phát nhạc từ Thư viện nhạc (theo thứ tự hoặc phát ngẫu nhiên thông minh)."
-                    checked={ui.preferences.autoContinueEnabled ?? true}
-                    onChange={(next) => uiStore.setAutoContinueEnabled(next)}
-                    accentHex={userAccent.activeHex}
-                    testId="settings-auto-continue-toggle"
-                  />
-                </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px] text-[var(--text-secondary)]">
+                <p className="font-semibold text-[var(--text-primary)]">Độ trung thực chuỗi phát nhạc</p>
+                <p className="mt-1">
+                  Tệp nguồn (FLAC/ALAC/WAV) → Giải mã nguyên bản → Tầng DSP (chỉ chạy khi bật Audio Lab / ReplayGain) → Bộ trộn âm thanh hệ điều hành Windows (Electron Audio Output).
+                </p>
               </div>
             </div>
           )}
 
           {section === 'library' && (
-            <div className="space-y-5">
-              <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
-                Thư viện nhạc cục bộ (SQLite)
-              </h2>
+            <div className="space-y-5" data-testid="settings-section-library">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+                    Thư viện
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                    Quản lý thư mục nguồn, theo dõi thay đổi tự động và xử lý tệp bị thiếu mà không xóa tệp nhạc gốc.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => uiStore.navigate('library')}
+                  className="lp-btn-ghost inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold"
+                >
+                  <span>Mở Thư viện nhạc</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                </button>
+              </div>
+
               <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-5 text-[13px]">
                 <div>
-                  <span className="text-[var(--text-muted)]">Đường dẫn cơ sở dữ liệu SQLite:</span>
+                  <span className="text-[var(--text-muted)]">Số thư mục nguồn đang theo dõi:</span>
+                  <p className="mt-0.5 font-medium text-[var(--text-primary)]">{library.roots.length} thư mục</p>
+                </div>
+                <div>
+                  <span className="text-[var(--text-muted)]">Tổng bản thu trong danh mục cục bộ:</span>
+                  <p className="mt-0.5 font-medium text-[var(--text-primary)]">{library.tracks.length} bản thu</p>
+                </div>
+                <div className="border-t border-[var(--border-subtle)] pt-3">
+                  <span className="text-[var(--text-muted)]">Đường dẫn cơ sở dữ liệu SQLite (chỉ đọc thông tin):</span>
                   <p className="font-mono-tabular mt-1 break-all text-[12px] text-[var(--text-primary)]">
                     {library.databasePath ||
                       'Chạy trong ứng dụng desktop Electron để hiển thị đường dẫn userData SQLite thực tế.'}
                   </p>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {section === 'connect' && (
+            <div className="space-y-5" data-testid="settings-section-connect">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <span className="text-[var(--text-muted)]">Số thư mục đã gắn kết:</span>
-                  <p className="mt-0.5 text-[var(--text-primary)]">{library.roots.length} thư mục</p>
+                  <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+                    Kết nối (DoReMi Connect)
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                    Phát nhạc nguyên bản từ máy tính Host qua mạng LAN hoặc Remote HTTPS. Mặc định luôn tắt cho đến khi bạn chủ động bật.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="settings-open-connect-btn"
+                  onClick={() => uiStore.navigate('server')}
+                  style={{
+                    backgroundColor: `rgba(${userAccent.glowRgb}, 0.14)`,
+                    borderColor: `rgba(${userAccent.glowRgb}, 0.35)`,
+                  }}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:brightness-110"
+                >
+                  <span>Mở DoReMi Connect</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                </button>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-5 text-[13px]">
+                <div>
+                  <span className="text-[var(--text-muted)]">Trạng thái Máy chủ (Host):</span>
+                  <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                    {connect.hostSnapshot?.state === 'ACTIVE' || connect.hostSnapshot?.state === 'STANDBY'
+                      ? 'Đang chạy'
+                      : 'Đang tắt'}{' '}
+                    ·{' '}
+                    {connect.hostSnapshot?.authorizedDevices.length ?? 0} thiết bị đã ghép nối
+                  </p>
                 </div>
                 <div>
-                  <span className="text-[var(--text-muted)]">Tổng bản thu đã lưu SQLite:</span>
-                  <p className="mt-0.5 text-[var(--text-primary)]">{library.tracks.length} bản thu</p>
+                  <span className="text-[var(--text-muted)]">Trạng thái Máy khách (Client):</span>
+                  <p className="mt-0.5 font-medium text-[var(--text-primary)]">
+                    {connect.clientSnapshot?.status === 'connected' && connect.clientSnapshot.activeHost
+                      ? `Đã kết nối tới ${connect.clientSnapshot.activeHost.displayName}`
+                      : 'Chưa kết nối tới Host'}
+                  </p>
                 </div>
               </div>
             </div>
           )}
 
-          {section === 'backup' && (
-            <div className="space-y-4">
-              <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
-                Dữ liệu & Sao lưu cục bộ
-              </h2>
-              <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-                DoReMi lưu toàn bộ thư viện, ảnh đại diện, lời bài hát, thông tin tùy chỉnh và lịch sử nghe nhạc hoàn toàn trên máy tính Windows của bạn. Trước mỗi lần nâng cấp cấu trúc cơ sở dữ liệu, ứng dụng tự động tạo bản sao lưu an toàn bên cạnh tệp{' '}
-                <span className="font-mono-tabular text-[var(--text-primary)]">library.db</span>.
-              </p>
+          {section === 'privacy' && (
+            <div className="space-y-5" data-testid="settings-section-privacy">
+              <div>
+                <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
+                  Dữ liệu &amp; quyền riêng tư
+                </h2>
+                <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                  Toàn bộ thư viện, lịch sử nghe và tùy chọn cá nhân hóa được lưu cục bộ trên máy Windows — không tài khoản bắt buộc, không telemetry tự động.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+                <SettingToggleRow
+                  variant="compact"
+                  label="Cá nhân hóa gợi ý từ lịch sử nghe"
+                  description="Cho phép DoReMi dùng lịch sử nghe và Yêu thích trên máy này để xếp hạng gợi ý & Tự động phát tiếp. Khi tắt, gợi ý chỉ dựa trên metadata bài hát và lịch sử nghe vẫn được giữ nguyên."
+                  checked={ui.preferences.historyPersonalizationEnabled !== false}
+                  onChange={(next) => void uiStore.setHistoryPersonalizationEnabled(next)}
+                  accentHex={userAccent.activeHex}
+                  testId="settings-history-personalization-toggle"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                <p className="font-semibold text-[var(--text-primary)]">Sao lưu &amp; Khôi phục dữ liệu</p>
+                <p className="mt-1">
+                  Dữ liệu cốt lõi được lưu tại{' '}
+                  <span className="font-mono-tabular text-[var(--text-primary)]">library.db</span> (SQLite v10) cùng bản khôi phục phiên phát cục bộ. Tính năng Sao lưu / Khôi phục đầy đủ cho người dùng cuối đang được hoàn thiện theo lộ trình Phase 09.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {section === 'about' && (
+            <div className="space-y-5" data-testid="settings-section-about">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="settings-open-guide-btn"
+                  onClick={() => setSection('guide')}
+                  className="lp-btn-ghost inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Hướng dẫn sử dụng offline</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="settings-playback-open-diagnostics-btn"
+                  onClick={() => setSection('diagnostics')}
+                  className="lp-btn-ghost inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold"
+                >
+                  <Activity className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                  <span>Chẩn đoán phát nhạc (Dev)</span>
+                </button>
+              </div>
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
+                    Đang tải thông tin giới thiệu...
+                  </div>
+                }
+              >
+                <AboutSection onOpenGuide={() => setSection('guide')} />
+              </Suspense>
             </div>
           )}
 
           {section === 'diagnostics' && (
-            <PlaybackDiagnosticsPanel
-              accentHex={userAccent.activeHex}
-              glowRgb={userAccent.glowRgb}
-              isElectronDesktop={isElectronDesktop}
-            />
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => setSection('about')}
+                className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium"
+              >
+                ← Quay lại Giới thiệu &amp; trợ giúp
+              </button>
+              <PlaybackDiagnosticsPanel
+                accentHex={userAccent.activeHex}
+                glowRgb={userAccent.glowRgb}
+                isElectronDesktop={isElectronDesktop}
+              />
+            </div>
           )}
 
           {section === 'guide' && (
-            <Suspense
-              fallback={
-                <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-                  Đang tải Hướng dẫn sử dụng...
-                </div>
-              }
-            >
-              <UserGuideSection />
-            </Suspense>
-          )}
-
-          {section === 'about' && (
-            <Suspense
-              fallback={
-                <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-                  Đang tải thông tin giới thiệu...
-                </div>
-              }
-            >
-              <AboutSection onOpenGuide={() => setSection('guide')} />
-            </Suspense>
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => setSection('about')}
+                className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium"
+              >
+                ← Quay lại Giới thiệu &amp; trợ giúp
+              </button>
+              <Suspense
+                fallback={
+                  <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
+                    Đang tải Hướng dẫn sử dụng...
+                  </div>
+                }
+              >
+                <UserGuideSection />
+              </Suspense>
+            </div>
           )}
         </div>
       </div>

@@ -90,6 +90,7 @@ export interface PersonalizationPreferences {
   autoScanFolders?: boolean;
   resumePlaybackOnStartup?: boolean;
   autoContinueEnabled?: boolean;
+  historyPersonalizationEnabled?: boolean;
   editorialTypography: EditorialTypographySettings;
   editorialFonts: CustomEditorialFontRecord[];
 }

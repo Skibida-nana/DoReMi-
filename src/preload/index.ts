@@ -327,6 +327,10 @@ const losslessApi: LosslessDesktopApi = {
       ipcRenderer.removeListener(IPC_CHANNELS.CONNECT_CLIENT_STATE_CHANGED, listener);
     };
   },
+  sessionRestoreLoad: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESTORE_LOAD),
+  sessionRestoreSave: (snapshot: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESTORE_SAVE, snapshot),
+  sessionRestoreClear: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_RESTORE_CLEAR),
 };
 
 contextBridge.exposeInMainWorld('losslessApi', losslessApi);

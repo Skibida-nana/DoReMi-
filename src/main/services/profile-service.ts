@@ -227,6 +227,7 @@ export const DEFAULT_PERSONALIZATION_PREFERENCES: PersonalizationPreferences = {
   audioLab: createDefaultAudioLabSettings(),
   playbackControls: { ...DEFAULT_PLAYBACK_CONTROLS },
   autoContinueEnabled: true,
+  historyPersonalizationEnabled: true,
   editorialTypography: { ...DEFAULT_EDITORIAL_TYPOGRAPHY },
   editorialFonts: [],
 };
@@ -566,6 +567,10 @@ export class ProfileService {
         typeof stored.autoContinueEnabled === 'boolean'
           ? stored.autoContinueEnabled
           : DEFAULT_PERSONALIZATION_PREFERENCES.autoContinueEnabled,
+      historyPersonalizationEnabled:
+        typeof stored.historyPersonalizationEnabled === 'boolean'
+          ? stored.historyPersonalizationEnabled
+          : DEFAULT_PERSONALIZATION_PREFERENCES.historyPersonalizationEnabled,
       editorialTypography: normalizeEditorialTypographySettings(
         stored.editorialTypography,
         validFontIds,
@@ -627,6 +632,9 @@ export class ProfileService {
     }
     if (typeof merged.autoContinueEnabled !== 'boolean') {
       merged.autoContinueEnabled = current.autoContinueEnabled ?? true;
+    }
+    if (typeof merged.historyPersonalizationEnabled !== 'boolean') {
+      merged.historyPersonalizationEnabled = current.historyPersonalizationEnabled ?? true;
     }
 
     this.writePreferenceJson('personalization', merged);

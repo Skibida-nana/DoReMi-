@@ -333,27 +333,18 @@ export interface LosslessDesktopApi {
   connectRotateHostToken?(): Promise<import('./connect').ConnectClientSnapshot>;
   connectDisconnectClient?(): Promise<import('./connect').ConnectClientSnapshot>;
   connectRemoveRememberedHost?(hostId: string): Promise<import('./connect').ConnectClientSnapshot>;
-  connectListRemoteTracks?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-    albumKey?: string;
-    artist?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteTrackDto>>;
-  connectListRemoteAlbums?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteAlbumDto>>;
-  connectListRemoteArtists?(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
+  connectListRemoteTracks?(options?: import('./connect').RemoteBrowseTrackOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteTrackDto>>;
+  connectListRemoteAlbums?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteAlbumDto>>;
+  connectListRemoteArtists?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
   connectGetRemoteLyrics?(hostId: string, trackId: string): Promise<ResolvedTrackLyrics>;
   connectGetClientDiagnostics?(): Promise<import('./connect').ClientDiagnosticsSnapshot>;
   connectSetPlaybackContext?(context: import('./connect').ConnectPlaybackContext): Promise<void>;
   onConnectClientStateChanged?(
     callback: (snapshot: import('./connect').ConnectClientSnapshot) => void,
   ): () => void;
+
+  // Phase 7.5: Durable Session Restore
+  sessionRestoreLoad?(): Promise<import('./session-restore').SessionRestoreLoadResult>;
+  sessionRestoreSave?(snapshot: unknown): Promise<{ ok: boolean; reason?: string }>;
+  sessionRestoreClear?(): Promise<void>;
 }

@@ -12,6 +12,7 @@ export interface AlbumColorPalette {
 }
 
 export interface PrototypeAlbum {
+  edition?: string;
   id: string;
   title: string;
   artist: string;

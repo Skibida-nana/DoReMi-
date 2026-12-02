@@ -2051,13 +2051,7 @@ export class ConnectClientService {
     }
   }
 
-  async listRemoteTracks(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-    albumKey?: string;
-    artist?: string;
-  }): Promise<RemoteLibraryPage<RemoteTrackDto>> {
+  async listRemoteTracks(options?: import('../../../shared/types/connect').RemoteBrowseTrackOptions): Promise<RemoteLibraryPage<RemoteTrackDto>> {
     const params = new URLSearchParams({
       offset: String(clampConnectPageOffset(options?.offset)),
       limit: String(clampConnectPageLimit(options?.limit)),
@@ -2065,9 +2059,12 @@ export class ConnectClientService {
     if (options?.query) params.set('q', options.query.slice(0, 120));
     if (options?.albumKey) params.set('albumKey', options.albumKey.slice(0, 48));
     if (options?.artist) params.set('artist', options.artist.slice(0, 120));
+    if (options?.sort) params.set('sort', options.sort);
+    if (options?.descending) params.set('desc', '1');
     const hostId = this.activeHost?.hostId;
     const page = await this.requestActiveHostWithRecovery<RemoteLibraryPage<RemoteTrackDto>>(
       `/library/tracks?${params.toString()}`,
+      options?.expectedHostId,
     );
     if (hostId && this.activeHost?.hostId === hostId) {
       for (const dto of page.items) {
@@ -2077,11 +2074,7 @@ export class ConnectClientService {
     return page;
   }
 
-  async listRemoteAlbums(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<RemoteLibraryPage<RemoteAlbumDto>> {
+  async listRemoteAlbums(options?: import('../../../shared/types/connect').RemoteBrowsePageOptions): Promise<RemoteLibraryPage<RemoteAlbumDto>> {
     const params = new URLSearchParams({
       offset: String(clampConnectPageOffset(options?.offset)),
       limit: String(clampConnectPageLimit(options?.limit)),
@@ -2089,14 +2082,11 @@ export class ConnectClientService {
     if (options?.query) params.set('q', options.query.slice(0, 120));
     return this.requestActiveHostWithRecovery<RemoteLibraryPage<RemoteAlbumDto>>(
       `/library/albums?${params.toString()}`,
+      options?.expectedHostId,
     );
   }
 
-  async listRemoteArtists(options?: {
-    offset?: number;
-    limit?: number;
-    query?: string;
-  }): Promise<RemoteLibraryPage<RemoteArtistDto>> {
+  async listRemoteArtists(options?: import('../../../shared/types/connect').RemoteBrowsePageOptions): Promise<RemoteLibraryPage<RemoteArtistDto>> {
     const params = new URLSearchParams({
       offset: String(clampConnectPageOffset(options?.offset)),
       limit: String(clampConnectPageLimit(options?.limit)),
@@ -2104,6 +2094,7 @@ export class ConnectClientService {
     if (options?.query) params.set('q', options.query.slice(0, 120));
     return this.requestActiveHostWithRecovery<RemoteLibraryPage<RemoteArtistDto>>(
       `/library/artists?${params.toString()}`,
+      options?.expectedHostId,
     );
   }
 
@@ -3684,8 +3675,8 @@ export class ConnectClientService {
     }
   }
 
-  private async requestActiveHostWithRecovery<T>(apiPath: string): Promise<T> {
-    if (!this.activeHost || !this.activeToken) {
+  private async requestActiveHostWithRecovery<T>(apiPath: string, expectedHostId?: string): Promise<T> {
+    if (!this.activeHost || !this.activeToken || (expectedHostId && this.activeHost.hostId !== expectedHostId)) {
       throw new ConnectClientRequestError(
         'HOST_UNAVAILABLE',
         'Chưa kết nối tới máy Host nào.',
@@ -3697,6 +3688,9 @@ export class ConnectClientService {
     const useRemoteHttps =
       this.activeTransport === 'remote-https' && this.activeRemoteDescriptor !== null;
     const remoteDesc = this.activeRemoteDescriptor;
+    const generation = this.smartManager.getConnectionGeneration();
+    const stillCurrent = () => this.activeHost?.hostId === host.hostId && this.activeToken === token &&
+      this.smartManager.getConnectionGeneration() === generation;
 
     const usedTransport: ConnectTransportMode = useRemoteHttps ? 'remote-https' : 'lan-direct';
     let attempt = 0;
@@ -3719,6 +3713,7 @@ export class ConnectClientService {
                 apiPath,
                 bearerToken: token,
               });
+        if (!stillCurrent()) throw new ConnectClientRequestError('CONNECTION_FAILED', 'Kết nối đã thay đổi.');
         this.smartManager.recordTransportSuccess(usedTransport);
         if (this.status !== 'connected') {
           this.status = 'connected';
@@ -3729,6 +3724,7 @@ export class ConnectClientService {
         }
         return result;
       } catch (err) {
+        if (!stillCurrent()) throw new ConnectClientRequestError('CONNECTION_FAILED', 'Kết nối đã thay đổi.');
         const code = mapNetworkErrorCode(err);
         if (!isRetryableErrorCode(code) || attempt >= MAX_RECOVERY_ATTEMPTS) {
           const errMsg = err instanceof Error ? err.message : String(err);
@@ -3749,7 +3745,7 @@ export class ConnectClientService {
         this.emitSnapshot();
         const backoffMs = 400 * Math.pow(2, attempt - 1);
         await new Promise((r) => setTimeout(r, backoffMs));
-        if (!this.activeHost || this.activeHost.hostId !== host.hostId) {
+        if (!stillCurrent()) {
           throw new ConnectClientRequestError('CONNECTION_FAILED', 'Đã ngắt kết nối.');
         }
       }

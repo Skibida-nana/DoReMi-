@@ -726,6 +726,7 @@ export interface HostProbeResult {
 
 export interface RemoteTrackDto {
   trackId: string;
+  albumKey?: string;
   title: string;
   artist: string;
   album: string | null;
@@ -763,6 +764,7 @@ export interface RemoteTrackDto {
 
 export interface RemoteAlbumDto {
   albumKey: string;
+  edition?: string;
   title: string;
   artist: string;
   year: number | null;
@@ -794,6 +796,21 @@ export interface RemoteLibraryPage<T> {
   offset: number;
   limit: number;
   hasMore: boolean;
+  catalogRevision?: string;
+}
+
+export interface RemoteBrowsePageOptions {
+  expectedHostId?: string;
+  offset?: number;
+  limit?: number;
+  query?: string;
+}
+
+export interface RemoteBrowseTrackOptions extends RemoteBrowsePageOptions {
+  albumKey?: string;
+  artist?: string;
+  sort?: 'title' | 'artist' | 'album' | 'track_number';
+  descending?: boolean;
 }
 
 export type ClientConnectionStatus =

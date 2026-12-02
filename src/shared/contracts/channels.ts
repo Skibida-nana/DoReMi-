@@ -142,6 +142,9 @@ export const IPC_CHANNELS = {
   CONNECT_CLIENT_GET_LYRICS: 'connect:client-get-lyrics',
   CONNECT_CLIENT_GET_DIAGNOSTICS: 'connect:client-get-diagnostics',
   CONNECT_CLIENT_STATE_CHANGED: 'connect:client-state-changed',
+  SESSION_RESTORE_LOAD: 'session:restore-load',
+  SESSION_RESTORE_SAVE: 'session:restore-save',
+  SESSION_RESTORE_CLEAR: 'session:restore-clear',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

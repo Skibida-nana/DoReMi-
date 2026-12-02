@@ -1,15 +1,30 @@
 # DECISIONS.md — Bộ nhớ Quyết định Kỹ thuật (ADR)
 
-- **Last Updated**: 2026-11-30
-- **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
-- **Verification Scope**: Bảo toàn đầy đủ `ADR-001..050` sau khi hoàn tất nghiệm thu thực địa Phase 6.1–6.5 (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên 2 máy Windows với `release/v1.0.0-rc.9-uat-fix/`).
-- **Source References**: `src/main/services/connect/{remote-gateway-service,tailscale-funnel-provider,tailscale-cli,host-service}.ts`, `src/shared/contracts/connect-pairing.ts`, `src/renderer/src/stores/connect-store-core.ts`, `src/renderer/src/pages/ServerPage.tsx`, `tests/phase65-physical-uat-regressions.test.ts`
-- **Verification Status**: `AUTOMATED VERIFIED (237/237) · BENCHMARK VERIFIED (25/25) · PACKAGED VERIFIED · USER PHYSICAL UAT 16/16 PASSED`
+- **Last Updated** 2026-12-02
+- **FIX4-R3** Bổ sung `ADR-057` để ràng buộc các thay đổi bố cục Focus Vinyl. [Báo cáo FIX4-R3](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md).
+- **Checkpoint nghiệm thu Phase 6.1–6.5** `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`. [Báo cáo Phase 6.5](../docs/phase-6/PHASE_6.5_FINAL_STABILIZATION.md).
 
 ---
 
+## FOCUS_VINYL_DESIGN_INVARIANTS
+
+```text
+ARC_LAYOUT=REQUIRED
+TYPOGRAPHY_HIERARCHY=REQUIRED
+LYRIC_OPACITY_GRADIENT=REQUIRED
+TONEARM_OVERLAP=INTENTIONAL_USER_PREFERENCE
+TONEARM_EXCLUSION_ZONE=FORBIDDEN_UNLESS_USER_CHANGES_REQUIREMENT
+LYRICS_TO_LYRICS_OVERLAP=FORBIDDEN
+MULTILINE_GROUP_HEIGHT=DYNAMIC
+GLOBAL_RIGHTWARD_SHIFT=FORBIDDEN
+STRAIGHT_COLUMN_REDESIGN=FORBIDDEN
+```
+
+## Danh mục quyết định
+
 | ID | Tiêu đề | Quyết định & Lý do | Hệ quả & Phạm vi | Status / Phase |
 |---|---|---|---|---|
+| `ADR-057` | **Bất biến thiết kế Focus Vinyl** | Bắt buộc giữ bố cục vòng cung, thứ bậc chữ và gradient độ mờ. Cho phép cần kim chồng lên Lyrics theo chủ ý của người dùng. Nhóm Lyrics đa dòng có chiều cao động và không được chồng lên nhóm Lyrics khác. | Cấm dời toàn bộ bố cục sang phải hoặc chuyển thành cột thẳng. Chỉ được tạo vùng loại trừ quanh cần kim khi người dùng đổi yêu cầu. [Bất biến FIX4-R3](#focus_vinyl_design_invariants). | `ACTIVE` · FIX4-R3 |
 | `ADR-001..044` | *(Kế thừa từ Phase 02–Phase 6.1.3)* | Music Player First, Offline First, SQLite WAL `v9`, Runtime Resilience, Codec Isolation, Personal Hybrid Server Core, Smart Shuffle, Auto Continue, Remote HTTP Lane Isolation, Range ALAC WASM Decoder, Store-Owned Remote Search Lifecycle. | Giữ nguyên hiệu lực 100%. | `ACTIVE` |
 | `ADR-045` | **Versioned Offline QR Pairing (`doremi-pair` v1), Fail-Closed Secret Persistence, Bounded Rate Limiting & Token Rotation** | QR thuần JS offline (`qrcode` + `jsqr`), `allowFileFallback = false` trong GUI Electron, chặn `3xx`, bounded rate limit, xoay vòng LAN token. | `232 / 232` tests PASS. | `ACTIVE` (Phase 6.2) |
 | `ADR-046` | **Replaceable `RemoteTransportProvider`, Dedicated `127.0.0.1` Remote Gateway, ECDSA P-256 Challenge-Response & Scoped `r1.*` Token Isolation** | Đóng gói Tailscale Funnel sau `RemoteTransportProvider`; `RemoteGatewayService` bind `127.0.0.1`; Zero-VPN Client xác minh CA công cộng + `RemoteEndpointDescriptorV1` + `POST /remote/verify-host`; tách token `r1.*` vs LAN; SQLite `v10`. | `232 / 232` tests PASS, `0` npm audit vulnerabilities. | `ACTIVE` (Phase 6.3) |

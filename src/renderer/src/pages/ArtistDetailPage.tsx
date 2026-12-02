@@ -1,5 +1,7 @@
-import { ArrowLeft, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, Play, Shuffle, Sparkles } from 'lucide-react';
+import { artistIdentityKey } from '../../../shared/utils/library-album-identity';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
 import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
@@ -11,19 +13,24 @@ export function ArtistDetailPage() {
   const isLight = ui.preferences.themeMode === 'light';
 
   const artistName = ui.selectedArtistName;
+  const artistKey = artistIdentityKey(artistName);
   const allTracks = uiStore.getUnifiedTracks();
-  const artistTracks = allTracks.filter((t) => t.artist === artistName);
-  const artistAlbums = uiStore.getDerivedAlbums().filter((a) => a.artist === artistName);
+  const artistTracks = allTracks.filter((t) =>
+    artistIdentityKey(t.artist) === artistKey || artistIdentityKey(t.albumArtist ?? '') === artistKey,
+  );
+  const relatedAlbums = new Set(artistTracks.map((track) => track.albumId));
+  const artistAlbums = uiStore.getDerivedAlbums().filter((album) => relatedAlbums.has(album.id));
   const heroCover =
     artistTracks[0]?.coverUrl ?? artistAlbums[0]?.coverUrl ?? DEFAULT_DOREMI_ARTWORK_URL;
   const heroGlowRgb = artistAlbums[0]?.palette.glowRgb ?? accent.glowRgb;
 
-  const uniqueAlbumCount = new Set(artistTracks.map((t) => t.albumTitle)).size;
+  const uniqueAlbumCount = relatedAlbums.size;
 
   const artistContext = {
     contextId: `artist-${artistName}`,
     label: artistName,
     kind: 'artist' as const,
+    libraryScope: { source: 'local' as const, closed: true },
     trackIds: artistTracks.filter((t) => t.status === 'available').map((t) => t.id),
   };
 
@@ -49,11 +56,11 @@ export function ArtistDetailPage() {
     <div data-testid="artist-detail-page" className="mx-auto w-full max-w-[1360px] space-y-8 pb-36">
       <button
         type="button"
-        onClick={() => uiStore.openLibraryTab('artists')}
+        onClick={() => uiStore.returnFromDetail('artists')}
         className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-secondary)] transition hover:text-[var(--text-primary)]"
       >
         <ArrowLeft className="h-4 w-4" />
-        Quay lại danh sách Nghệ sĩ
+        Quay lại
       </button>
 
       {/* Artist Hero — Strictly Local Library Facts Only (ZERO fake followers/monthly listeners) */}
@@ -108,6 +115,15 @@ export function ArtistDetailPage() {
               <Shuffle className="h-4 w-4" />
               Phát ngẫu nhiên
             </button>
+            <button
+              type="button"
+              data-testid="artist-mix-btn"
+              onClick={() => void uiStore.playArtistMix(artistName)}
+              className="lp-btn-ghost flex h-11 items-center gap-2 rounded-full px-5 text-[13px] font-medium text-[var(--text-primary)]"
+            >
+              <Sparkles className="h-4 w-4" />
+              Mix nghệ sĩ
+            </button>
           </div>
         </div>
       </section>
@@ -119,11 +135,12 @@ export function ArtistDetailPage() {
         </h2>
         <div className="lp-glass-panel divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[22px]">
           {artistTracks.map((track, idx) => (
+            <div key={track.id} className="flex items-center gap-2 pr-4 hover:bg-[var(--surface-glass-light)]">
             <button
-              key={track.id}
               type="button"
+              disabled={track.status !== 'available'}
               onClick={() => playTrack(track.id, track.source)}
-              className="flex h-[62px] w-full items-center gap-4 px-5 text-left transition hover:bg-[var(--surface-glass-light)]"
+              className="flex h-[62px] min-w-0 flex-1 items-center gap-4 px-5 text-left disabled:opacity-55"
             >
               <span className="font-mono-tabular w-5 text-center text-[12px] text-[var(--text-muted)]">
                 {idx + 1}
@@ -153,6 +170,11 @@ export function ArtistDetailPage() {
                 {formatDurationSeconds(track.durationSec)}
               </span>
             </button>
+            <LibraryTrackMenu trackId={track.id} unavailable={track.status !== 'available'} playlist
+              play={() => playTrack(track.id, track.source)}
+              actions={[{ label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) }]}
+              info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
+            </div>
           ))}
         </div>
       </section>
