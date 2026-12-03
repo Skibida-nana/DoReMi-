@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { CustomSelect } from './CustomSelect';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -264,16 +265,17 @@ export function LibraryFoldersTab({
               <span>Bao gồm thư mục con</span>
             </label>
 
-            <select
+            <CustomSelect
               value={folderSort}
-              onChange={(e) => updateBrowse({ sort: e.target.value })}
-              aria-label="Sắp xếp trong thư mục"
-              className="lp-surface-input h-8 rounded-full px-3 text-[11.5px] outline-none"
-            >
-              <option value="track_number">Theo Track # (Tự nhiên)</option>
-              <option value="filename">Theo tên file (Tự nhiên)</option>
-              <option value="title">Theo tên bài</option>
-            </select>
+              onChange={(nextSort) => updateBrowse({ sort: nextSort })}
+              ariaLabel="Sắp xếp trong thư mục"
+              className="h-8 rounded-full text-[11.5px]"
+              options={[
+                { value: 'track_number', label: 'Theo Track # (Tự nhiên)' },
+                { value: 'filename', label: 'Theo tên file (Tự nhiên)' },
+                { value: 'title', label: 'Theo tên bài' },
+              ]}
+            />
             <button type="button" className="lp-btn-ghost rounded-full px-3 py-2 text-[12px]"
               aria-pressed={browse.descending} aria-label="Đảo chiều sắp xếp thư mục"
               onClick={() => updateBrowse({ descending: !browse.descending })}>

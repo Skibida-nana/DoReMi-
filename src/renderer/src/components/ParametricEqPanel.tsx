@@ -15,6 +15,7 @@ import {
   roundTo,
 } from '../../../shared/utils/audio-dsp';
 import { ToggleSwitch } from './ToggleSwitch';
+import { CustomSelect } from './CustomSelect';
 
 export interface ParametricEqPanelProps {
   bands: ParametricBandConfig[];
@@ -165,21 +166,20 @@ export function ParametricEqPanel({
               </div>
 
               {/* Filter Type Selector */}
-              <select
+              <CustomSelect
                 data-testid={`peq-band-${idx}-type`}
-                aria-label={`Loại lọc Band ${idx + 1}`}
+                ariaLabel={`Loại lọc Band ${idx + 1}`}
                 value={band.type}
-                onChange={(e) =>
-                  onBandChange(idx, { type: e.target.value as ParametricFilterType })
+                align="start"
+                onChange={(nextType) =>
+                  onBandChange(idx, { type: nextType as ParametricFilterType })
                 }
-                className="lp-surface-input h-8 w-full rounded-xl px-2.5 text-[12px] font-medium focus:outline-none"
-              >
-                {FILTER_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {getFilterTypeCapabilities(type).label}
-                  </option>
-                ))}
-              </select>
+                className="h-8 w-full rounded-xl text-[12px]"
+                options={FILTER_TYPES.map((type) => ({
+                  value: type,
+                  label: getFilterTypeCapabilities(type).label,
+                }))}
+              />
 
               {/* Frequency Control (Log Slider + Exact Hz Input) */}
               <div className="flex items-center gap-2">

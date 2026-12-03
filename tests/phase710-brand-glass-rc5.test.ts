@@ -7,7 +7,7 @@ import { openLibraryDatabase } from '../src/main/database/connection';
 import { ProfileService, validateProfileImageBuffer } from '../src/main/services/profile-service';
 import {
   parseWindowsAccentColorHex,
-  renderResonanceIconBitmap,
+  tintEditorialIconDot,
 } from '../src/main/services/system-appearance-helpers';
 import {
   APPEARANCE_PRESETS,
@@ -110,11 +110,11 @@ test('RC5 Brand Assets: SVG masters, raster PNGs (16..1024), multi-res ICOs, and
 
   const pkg = JSON.parse(read('package.json')) as { name: string; version: string };
   assert.equal(pkg.name, 'lossless-player');
-  assert.equal(pkg.version, '1.0.0-rc.9');
+  assert.equal(pkg.version, '1.0.0');
   assert.match(read('src/main/index.ts'), /setAppUserModelId\('com\.losslessplayer\.desktop'\)/);
 });
 
-test('RC5 Adaptive Identity: Windows accent parsing, contrast fallback, and SDF icon bitmap generation', () => {
+test('Adaptive Editorial Identity: Windows accent parsing and dot tint preserve the approved mark', () => {
   assert.equal(parseWindowsAccentColorHex('ff8b5cf6'), '#FF8B5C');
   assert.equal(parseWindowsAccentColorHex('#38bdf8ff'), '#38BDF8');
   assert.equal(parseWindowsAccentColorHex('invalid'), null);
@@ -125,11 +125,16 @@ test('RC5 Adaptive Identity: Windows accent parsing, contrast fallback, and SDF 
   const deepenedLight = ensureAccessibleBrandColor('#F5F5FF', 'light');
   assert.notEqual(deepenedLight, '#F5F5FF');
 
-  const bmpA = renderResonanceIconBitmap(32, '#8B5CF6', 'dark');
-  const bmpB = renderResonanceIconBitmap(32, '#10B981', 'light');
-  assert.equal(bmpA.length, 32 * 32 * 4);
-  assert.equal(bmpA[3], 0, 'Corner pixel (0,0) must have transparent alpha');
-  assert.notDeepEqual(bmpA, bmpB, 'Different accents must produce distinct bitmaps');
+  const corner = [0, 0, 0, 0];
+  const tile = [0x1d, 0x19, 0x17, 255];
+  const glyph = [0xf2, 0xf4, 0xf4, 255];
+  const dot = [0x87, 0x9b, 0xa6, 255];
+  const original = Buffer.from([...corner, ...tile, ...glyph, ...dot]);
+  assert.deepEqual(
+    tintEditorialIconDot(original, '#F43F5E', 'dark'),
+    Buffer.from([...corner, ...tile, ...glyph, 0x5e, 0x3f, 0xf4, 255]),
+  );
+  assert.deepEqual(original.subarray(-4), Buffer.from(dot));
 });
 
 test('RC5 Appearance Presets & Clamping: clamps invalid numbers and detects preset vs custom', () => {
@@ -194,6 +199,18 @@ test('RC5 Background Image Security & Lifecycle: validates magic/dimensions, blo
   // Move/delete original file -> managed copy still valid
   fs.unlinkSync(validPngPath);
   assert.equal(svc.getPreferences().homeBackgroundMode, 'custom');
+
+  // Verify resolveProfileMediaHttpResponse serves valid managed copy and blocks traversal/invalid URLs
+  const bgResp = await svc.resolveProfileMediaHttpResponse(
+    new Request(`lossless-media://profile/background?v=${afterImport.customBackgroundHash}`),
+  );
+  assert.equal(bgResp.status, 200);
+  await bgResp.body?.cancel();
+
+  const traversalResp = await svc.resolveProfileMediaHttpResponse(
+    new Request('lossless-media://profile/../../secret.txt'),
+  );
+  assert.equal(traversalResp.status, 403);
 
   // Update sliders & themeFollowSystem, then simulate restart
   svc.updatePreferences({

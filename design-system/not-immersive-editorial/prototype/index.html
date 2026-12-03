@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nốt. — Immersive Editorial × Adaptive Glass Prototype</title>
+  <style>
+    :root, :root[data-theme='dark'] {
+      --bg-deep: #121418;
+      --bg-base: #17191D;
+      --glass-rgb: 26, 29, 36;
+      --glass-opacity: 0.30;
+      --bg-blur-px: 12px;
+      --bg-overlay-opacity: 0.20;
+      --surface-glass-subtle: rgba(var(--glass-rgb), calc(var(--glass-opacity) * 0.56));
+      --surface-glass: rgba(var(--glass-rgb), var(--glass-opacity));
+      --surface-glass-strong: rgba(var(--glass-rgb), min(0.96, calc(var(--glass-opacity) * 0.65 + 0.42)));
+      --surface-floating-player: rgba(var(--glass-rgb), max(0.76, min(0.94, calc(var(--glass-opacity) * 0.70 + 0.52))));
+      --surface-popover: rgba(var(--glass-rgb), max(0.88, min(0.97, calc(var(--glass-opacity) * 0.60 + 0.65))));
+      --border-subtle: rgba(255, 255, 255, 0.09);
+      --border-glass: rgba(255, 255, 255, 0.15);
+      --text-primary: #F4F4F2;
+      --text-secondary: #C4C9D4;
+      --text-muted: #8E96A5;
+      --user-accent: #8B5CF6;
+      --user-accent-rgb: 139, 92, 246;
+      --user-accent-on: #FFFFFF;
+      --brand-warm-stone: #A69B87;
+      --status-success: #34D399;
+      --status-info: #38BDF8;
+      --np-left: rgba(18, 20, 26, 0.84);
+      --np-right: rgba(34, 38, 46, 0.68);
+      --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.52);
+      --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.22);
+      --scrim-rgb: 14, 16, 22;
+    }
+
+    :root[data-theme='light'] {
+      --bg-deep: #EAEBE8;
+      --bg-base: #F4F4F2;
+      --glass-rgb: 255, 255, 255;
+      --surface-glass-subtle: rgba(var(--glass-rgb), calc(var(--glass-opacity) * 0.62));
+      --surface-glass: rgba(var(--glass-rgb), min(0.96, calc(var(--glass-opacity) * 0.90 + 0.12)));
+      --surface-glass-strong: rgba(var(--glass-rgb), min(0.98, calc(var(--glass-opacity) * 0.55 + 0.48)));
+      --surface-floating-player: rgba(var(--glass-rgb), max(0.82, min(0.96, calc(var(--glass-opacity) * 0.50 + 0.62))));
+      --surface-popover: rgba(var(--glass-rgb), 0.95);
+      --border-subtle: rgba(23, 25, 29, 0.09);
+      --border-glass: rgba(23, 25, 29, 0.14);
+      --text-primary: #17191D;
+      --text-secondary: #3D4559;
+      --text-muted: #4E5566;
+      --user-accent: #6D28D9;
+      --user-accent-rgb: 109, 40, 217;
+      --user-accent-on: #FFFFFF;
+      --status-success: #059669;
+      --status-info: #0284C7;
+      --np-left: rgba(22, 24, 30, 0.86);
+      --np-right: rgba(244, 244, 242, 0.72);
+      --shadow-float: 0 18px 44px rgba(23, 25, 29, 0.16);
+      --shadow-card: 0 6px 20px rgba(23, 25, 29, 0.08);
+      --scrim-rgb: 244, 244, 242;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+      background: #0B0C0E;
+      color: var(--text-primary);
+      display: flex; flex-direction: column; align-items: center;
+      min-height: 100vh; padding: 14px; gap: 10px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Prototype Control Bar */
+    .proto-bar {
+      width: 100%; max-width: 1366px;
+      background: #1B1E24; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px; padding: 8px 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 12px; color: #D4D7DD;
+    }
+    .proto-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .proto-btn {
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+      color: #E5E7EB; padding: 4px 9px; border-radius: 8px; font-size: 11.5px; cursor: pointer;
+    }
+    .proto-btn:hover { background: rgba(255,255,255,0.12); }
+    .proto-btn.active { background: #8B5CF6; border-color: #8B5CF6; color: #FFF; font-weight: 600; }
+
+    /* App Window (7-Layer Architecture) */
+    .app-window {
+      width: 1366px; height: 768px; max-width: 100%;
+      background: var(--bg-deep); color: var(--text-primary);
+      border-radius: 14px; border: 1px solid var(--border-glass);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+      position: relative; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .app-window.compact { width: 960px; height: 600px; }
+
+    /* Layer 2: User Custom Background (Rich Editorial Artwork / Gradient) */
+    .bg-layer-image {
+      position: absolute; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(139, 92, 246, 0.42), transparent 48%),
+        radial-gradient(circle at 82% 76%, rgba(166, 155, 135, 0.30), transparent 52%),
+        linear-gradient(135deg, #1E1B4B 0%, #312E81 42%, #7C2D12 100%);
+      opacity: 0; transition: opacity 250ms ease;
+    }
+    .app-window.custom-bg .bg-layer-image { opacity: 1; }
+    /* Layer 3: User-controlled background overlay dimming */
+    .bg-layer-overlay {
+      position: absolute; inset: 0; z-index: 0; pointer-events: none;
+      background: rgba(var(--scrim-rgb), var(--bg-overlay-opacity));
+      opacity: 0;
+    }
+    .app-window.custom-bg .bg-layer-overlay { opacity: 1; }
+    .app-window > header, .app-window > .shell-body, .app-window > .mini-player-dock {
+      position: relative; z-index: 1;
+    }
+
+    /* Glass Surface Utility */
+    .lp-glass {
+      background: var(--surface-glass);
+      backdrop-filter: blur(var(--bg-blur-px));
+      -webkit-backdrop-filter: blur(var(--bg-blur-px));
+      border: 1px solid var(--border-glass);
+      box-shadow: var(--shadow-card);
+    }
+    .lp-glass-subtle {
+      background: var(--surface-glass-subtle);
+      backdrop-filter: blur(var(--bg-blur-px));
+      -webkit-backdrop-filter: blur(var(--bg-blur-px));
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* TopHeader */
+    .top-header {
+      height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; border-bottom: 1px solid var(--border-subtle);
+      background: var(--surface-glass-subtle);
+      backdrop-filter: blur(var(--bg-blur-px));
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-nav-arrows { display: flex; gap: 6px; color: var(--text-muted); font-size: 13px; }
+    .header-subtitle { font-size: 12px; color: var(--text-muted); border-left: 1px solid var(--border-subtle); padding-left: 12px; }
+    .win-controls { display: flex; gap: 16px; color: var(--text-muted); font-size: 12px; }
+
+    .shell-body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+    /* Sidebar (NOT-UX-02 Fixed + Glass) */
+    .sidebar {
+      width: 72px; flex-shrink: 0; border-right: 1px solid var(--border-subtle);
+      background: var(--surface-glass-subtle);
+      backdrop-filter: blur(var(--bg-blur-px));
+      display: flex; flex-direction: column; align-items: center;
+      padding: 12px 0; gap: 5px; overflow-y: auto; scrollbar-width: none;
+    }
+    .app-window.compact .sidebar { padding: 8px 0; gap: 2px; }
+    .avatar-btn {
+      width: 40px; height: 40px; border-radius: 9999px;
+      background: linear-gradient(135deg, var(--user-accent), #4C1D95);
+      color: #FFF; font-weight: 700; font-size: 13px;
+      display: flex; align-items: center; justify-content: center;
+      border: 2px solid var(--border-glass); margin-bottom: 8px; flex-shrink: 0; cursor: pointer;
+    }
+    .app-window.compact .avatar-btn { width: 34px; height: 34px; margin-bottom: 4px; font-size: 11px; }
+    .nav-btn {
+      width: 40px; height: 40px; border-radius: 12px; border: 1px solid transparent;
+      background: transparent; color: var(--text-secondary);
+      display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; flex-shrink: 0;
+    }
+    .app-window.compact .nav-btn { width: 34px; height: 34px; border-radius: 10px; }
+    .nav-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-primary); }
+    .nav-btn.active {
+      background: rgba(var(--user-accent-rgb), 0.18);
+      border-color: rgba(var(--user-accent-rgb), 0.40);
+      color: var(--text-primary);
+    }
+    .nav-btn.active::before {
+      content: ''; position: absolute; left: -15px; top: 9px; bottom: 9px; width: 3px;
+      border-radius: 99px; background: var(--user-accent);
+    }
+    .nav-divider { width: 22px; height: 1px; background: var(--border-subtle); margin: 3px 0; flex-shrink: 0; }
+    .nav-spacer { flex: 1; min-height: 6px; }
+
+    /* Main Content */
+    .main-area {
+      flex: 1; overflow-y: auto; padding: 26px 38px 116px 38px;
+      scroll-padding-bottom: 116px; position: relative;
+    }
+    .main-area.no-pad { padding: 0; overflow: hidden; }
+
+    .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 5px; }
+    .page-title { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+    .section-header { display: flex; align-items: baseline; justify-content: space-between; margin: 24px 0 12px 0; }
+    .section-title { font-size: 18px; font-weight: 600; }
+    .section-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border-glass); background: var(--surface-glass); color: var(--text-primary);
+    }
+    .btn-primary { background: var(--user-accent); border-color: var(--user-accent); color: var(--user-accent-on); }
+    .btn-pill { border-radius: 9999px; }
+
+    /* Home */
+    .home-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; }
+    .hero-card {
+      border-radius: 20px; padding: 22px 26px; display: flex; align-items: center; gap: 26px;
+      position: relative; overflow: hidden;
+    }
+    .hero-card::after {
+      content: ''; position: absolute; inset: 0;
+      background: radial-gradient(circle at 12% 50%, rgba(var(--user-accent-rgb), 0.16), transparent 58%);
+      pointer-events: none;
+    }
+    .hero-grid-art {
+      width: 112px; height: 112px; border-radius: 14px; flex-shrink: 0;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3px; overflow: hidden;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.3); position: relative; z-index: 1;
+    }
+    .art-tile { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 10px; color: rgba(255,255,255,0.9); }
+    .hero-info { position: relative; z-index: 1; flex: 1; }
+    .hero-title { font-size: 23px; font-weight: 700; margin: 4px 0 6px 0; }
+    .hero-desc { font-size: 13.5px; color: var(--text-secondary); margin-bottom: 14px; }
+
+    .quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .quick-item { border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+    .thumb-44 { width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #FFF; }
+    .track-meta { min-width: 0; flex: 1; }
+    .track-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .track-sub { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .album-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+    .album-card { border-radius: 14px; padding: 12px; cursor: pointer; }
+    .album-art { aspect-ratio: 1; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: flex-end; padding: 10px; color: #FFF; font-weight: 700; font-size: 12px; }
+
+    /* Protected Focus Vinyl & Playlists (Real Runtime Fidelity, ZERO Debug Badges) */
+    .protected-runtime-frame {
+      width: 100%; height: 100%; position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .protected-runtime-frame img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+
+    /* Library */
+    .lib-toolbar { border-radius: 14px; padding: 10px 14px; margin: 16px 0; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 20; }
+    .tab-pills { display: flex; gap: 4px; }
+    .tab-pill { padding: 6px 12px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--text-secondary); background: transparent; border: none; cursor: pointer; }
+    .tab-pill.active { background: rgba(var(--user-accent-rgb), 0.18); color: var(--text-primary); font-weight: 600; }
+    .custom-select-wrap { position: relative; }
+    .custom-select-btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; font-size: 13px;
+      background: var(--surface-glass); border: 1px solid var(--border-glass); color: var(--text-primary); cursor: pointer;
+    }
+    .custom-select-menu {
+      position: absolute; right: 0; top: calc(100% + 6px); width: 200px;
+      background: var(--surface-popover); backdrop-filter: blur(20px);
+      border: 1px solid var(--border-glass); border-radius: 12px; padding: 6px; box-shadow: var(--shadow-float);
+      z-index: 40; display: none;
+    }
+    .custom-select-menu.open { display: block; }
+    .custom-select-opt { padding: 7px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; }
+    .custom-select-opt.selected { background: rgba(var(--user-accent-rgb), 0.18); color: var(--user-accent); font-weight: 600; }
+
+    .track-table { border-radius: 14px; overflow: hidden; }
+    .track-row { display: grid; grid-template-columns: 36px 2.4fr 1.4fr 1.2fr 64px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border-subtle); font-size: 13.5px; }
+    .track-row.head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+    .codec-chip { display: inline-block; font-family: 'Cascadia Mono', monospace; font-size: 11px; padding: 3px 8px; border-radius: 6px; background: var(--surface-glass-subtle); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
+
+    /* Now Playing Dual-Tone + Adaptive Glass */
+    .now-playing-dual { height: 100%; display: grid; grid-template-columns: 1fr 1.05fr; }
+    .np-left-pane {
+      background: var(--np-left); backdrop-filter: blur(var(--bg-blur-px));
+      color: #F4F4F2; padding: 28px 40px 104px 40px;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+    }
+    .np-sleeve {
+      width: 310px; height: 310px; border-radius: 14px;
+      background: linear-gradient(135deg, #312E81 0%, #6D28D9 52%, #A69B87 100%);
+      box-shadow: 0 28px 60px rgba(0,0,0,0.55);
+      display: flex; flex-direction: column; justify-content: flex-end; padding: 22px; color: #FFF;
+    }
+    .np-right-pane {
+      background: var(--np-right); backdrop-filter: blur(var(--bg-blur-px));
+      padding: 36px 48px 104px 48px; display: flex; flex-direction: column; justify-content: center;
+    }
+    .np-title { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+    .np-artist { font-size: 16px; color: var(--text-secondary); margin: 6px 0 14px 0; }
+    .lyrics-scroll { margin-top: 22px; display: flex; flex-direction: column; gap: 12px; }
+    .lyric-line { font-size: 18px; color: var(--text-muted); font-weight: 500; }
+    .lyric-line.active { font-size: 23px; color: var(--text-primary); font-weight: 700; }
+
+    /* Profile / Personalization View */
+    .profile-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; margin-top: 16px; }
+    .panel-box { border-radius: 16px; padding: 20px; }
+    .slider-row { margin: 12px 0; }
+    .slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .slider-track { height: 6px; border-radius: 99px; background: var(--border-glass); position: relative; }
+    .slider-fill { height: 100%; border-radius: 99px; background: var(--user-accent); }
+
+    /* Search & Settings */
+    .search-bar {
+      width: 100%; padding: 12px 16px; border-radius: 12px; font-size: 14px;
+      color: var(--text-primary); margin: 16px 0; display: flex; align-items: center; gap: 10px;
+    }
+    .settings-grid { display: grid; grid-template-columns: 220px 1fr; gap: 20px; margin-top: 16px; }
+    .settings-nav { display: flex; flex-direction: column; gap: 4px; }
+    .settings-item { padding: 9px 12px; border-radius: 10px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+    .settings-item.active { background: rgba(var(--user-accent-rgb), 0.16); color: var(--text-primary); font-weight: 600; }
+
+    /* Floating Mini Player (Adaptive Glass + Localized Bottom Scrim) */
+    .mini-player-dock {
+      position: absolute; left: 72px; right: 0; bottom: 0; padding: 14px 32px 16px 32px;
+      background: linear-gradient(to top, rgba(var(--scrim-rgb), 0.55) 0%, transparent 100%);
+      pointer-events: none; z-index: 25; display: flex; justify-content: center;
+    }
+    .mini-player-pill {
+      pointer-events: auto; width: 100%; max-width: 780px; height: 66px;
+      background: var(--surface-floating-player);
+      backdrop-filter: blur(calc(var(--bg-blur-px) + 8px));
+      -webkit-backdrop-filter: blur(calc(var(--bg-blur-px) + 8px));
+      border: 1px solid var(--border-glass); border-radius: 9999px; box-shadow: var(--shadow-float);
+      padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .mp-controls { display: flex; align-items: center; gap: 12px; }
+    .play-circle {
+      width: 38px; height: 38px; border-radius: 50%; background: var(--user-accent); color: var(--user-accent-on);
+      border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px;
+    }
+    .mp-progress-bar { height: 3px; background: var(--border-glass); border-radius: 99px; margin-top: 6px; overflow: hidden; }
+    .mp-progress-fill { width: 38%; height: 100%; background: var(--user-accent); }
+
+    .screen { display: none; height: 100%; }
+    .screen.active { display: block; }
+  </style>
+</head>
+<body>
+
+  <div class="proto-bar">
+    <div class="proto-group">
+      <strong>nốt.</strong>
+      <button class="proto-btn active" onclick="showScreen('home', this)">Home</button>
+      <button class="proto-btn" onclick="showScreen('playlists', this)">Playlists</button>
+      <button class="proto-btn" onclick="showScreen('library', this)">Library</button>
+      <button class="proto-btn" onclick="showScreen('search', this)">Search</button>
+      <button class="proto-btn" onclick="showScreen('nowplaying', this)">Now Playing</button>
+      <button class="proto-btn" onclick="showScreen('focusvinyl', this)">Focus Vinyl</button>
+      <button class="proto-btn" onclick="showScreen('profile', this)">Profile</button>
+      <button class="proto-btn" onclick="showScreen('settings', this)">Settings</button>
+    </div>
+    <div class="proto-group">
+      <button class="proto-btn active" id="btn-dark" onclick="setTheme('dark')">Dark</button>
+      <button class="proto-btn" id="btn-light" onclick="setTheme('light')">Light</button>
+      <button class="proto-btn" id="btn-custombg" onclick="toggleCustomBg()">Custom BG</button>
+      <button class="proto-btn" id="btn-crystal" onclick="setPreset('crystal')">Crystal (0.14 / 4px)</button>
+      <button class="proto-btn active" id="btn-frosted" onclick="setPreset('frosted')">Frosted (0.30 / 12px)</button>
+      <button class="proto-btn" id="btn-ambient" onclick="setPreset('ambient')">Ambient (0.45 / 22px)</button>
+      <button class="proto-btn" id="btn-compact" onclick="toggleCompact()">960×600</button>
+    </div>
+  </div>
+
+  <div class="app-window" id="appWindow">
+    <div class="bg-layer-image"></div>
+    <div class="bg-layer-overlay"></div>
+
+    <header class="top-header">
+      <div class="header-left">
+        <svg viewBox="0 0 540 256" height="22" aria-label="nốt.">
+          <path fill="currentColor" fill-rule="evenodd" d="M 68 98 L 96 98 L 96 113 C 106 99, 121 94, 138 94 C 164 94, 180 110, 180 138 L 180 198 L 152 198 L 152 141 C 152 125, 143 117, 129 117 C 112 117, 96 128, 96 147 L 96 198 L 68 198 Z"/>
+          <path fill="currentColor" fill-rule="evenodd" d="M 256 94 C 289 94, 312 116, 312 147 C 312 178, 289 200, 256 200 C 223 200, 200 178, 200 147 C 200 116, 223 94, 256 94 Z M 256 116 C 238 116, 228 129, 228 147 C 228 165, 238 178, 256 178 C 274 178, 284 165, 284 147 C 284 129, 274 116, 256 116 Z"/>
+          <path fill="currentColor" d="M 256 50 L 288 82 L 271 82 L 256 67 L 241 82 L 224 82 Z"/>
+          <path fill="currentColor" d="M 300 28 L 318 28 L 292 60 L 278 60 Z"/>
+          <path fill="currentColor" d="M 346 62 L 374 62 L 374 98 L 400 98 L 400 119 L 374 119 L 374 165 C 374 175, 379 178, 389 178 L 402 178 L 402 199 C 394 200, 386 200, 380 200 C 356 200, 346 188, 346 167 L 346 119 L 328 119 L 328 98 L 346 98 Z"/>
+          <circle cx="438" cy="183" r="17" fill="#A69B87"/>
+        </svg>
+        <div class="header-nav-arrows"><span>←</span><span>→</span></div>
+        <div class="header-subtitle">Offline Windows Hi-Res Audio</div>
+      </div>
+      <div class="win-controls"><span>—</span><span>□</span><span>✕</span></div>
+    </header>
+
+    <div class="shell-body">
+      <aside class="sidebar" aria-label="Điều hướng chính">
+        <button class="avatar-btn" onclick="showScreen('profile')" title="Hồ sơ">NN</button>
+        <button class="nav-btn active" onclick="showScreen('home')" title="Trang chủ">⌂</button>
+        <button class="nav-btn" onclick="showScreen('search')" title="Tìm kiếm">⌕</button>
+        <button class="nav-btn" onclick="showScreen('library')" title="Thư viện">≣</button>
+        <div class="nav-divider"></div>
+        <button class="nav-btn" onclick="showScreen('playlists')" title="Playlist Gallery">♫</button>
+        <button class="nav-btn" onclick="showScreen('nowplaying')" title="Đang phát">◉</button>
+        <div class="nav-divider"></div>
+        <button class="nav-btn" title="Audio Lab">⊞</button>
+        <button class="nav-btn" title="Connect">⇄</button>
+        <div class="nav-spacer"></div>
+        <button class="nav-btn" title="Giới thiệu">ⓘ</button>
+        <button class="nav-btn" onclick="showScreen('settings')" title="Cài đặt">⚙</button>
+      </aside>
+
+      <main class="main-area" id="mainArea">
+        <!-- HOME -->
+        <section class="screen active" id="screen-home">
+          <div class="home-header">
+            <div>
+              <div class="eyebrow">KHÁM PHÁ BỘ SƯU TẬP</div>
+              <h1 class="page-title">Nghe gì hôm nay?</h1>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-pill">Làm mới</button>
+              <button class="btn btn-pill" onclick="showScreen('playlists')">Playlist Gallery</button>
+            </div>
+          </div>
+
+          <div class="hero-card lp-glass">
+            <div class="hero-grid-art">
+              <div class="art-tile" style="background:#312E81">FLAC</div>
+              <div class="art-tile" style="background:#6D28D9">24-BIT</div>
+              <div class="art-tile" style="background:#374151">96 kHz</div>
+              <div class="art-tile" style="background:#A69B87">NỐT</div>
+            </div>
+            <div class="hero-info">
+              <div class="eyebrow" style="color:var(--user-accent)">TUYỂN CHỌN KHỞI ĐẦU</div>
+              <h2 class="hero-title">Khám phá thư viện của bạn</h2>
+              <p class="hero-desc">Tuyển chọn đa dạng từ các nghệ sĩ và album trong bộ sưu tập · 6 bản thu lossless</p>
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-primary btn-pill">▶ Phát ngay</button>
+                <button class="btn btn-pill" onclick="showScreen('library')">Xem danh sách</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-header">
+            <div><div class="section-title">Chọn nhanh</div><div class="section-sub">Một số bản thu nổi bật để bắt đầu ngay</div></div>
+          </div>
+
+          <div class="quick-grid">
+            <div class="quick-item lp-glass-subtle" onclick="showScreen('nowplaying')"><div class="thumb-44" style="background:linear-gradient(135deg,#4C1D95,#1E1B4B)">03</div><div class="track-meta"><div class="track-name">03 - Ký Ức</div><div class="track-sub">Hà Anh Tuấn · FLAC 24-bit</div></div></div>
+            <div class="quick-item lp-glass-subtle" onclick="showScreen('nowplaying')"><div class="thumb-44" style="background:linear-gradient(135deg,#065F46,#111827)">01</div><div class="track-meta"><div class="track-name">01 - Warm Vinyl</div><div class="track-sub">Acoustic Session · WAVE</div></div></div>
+            <div class="quick-item lp-glass-subtle" onclick="showScreen('nowplaying')"><div class="thumb-44" style="background:linear-gradient(135deg,#92400E,#1F2937)">03</div><div class="track-meta"><div class="track-name">03 - Nốt Trầm</div><div class="track-sub">Mỹ Tâm · FLAC 48 kHz</div></div></div>
+            <div class="quick-item lp-glass-subtle"><div class="thumb-44" style="background:linear-gradient(135deg,#1E3A8A,#0F172A)">02</div><div class="track-meta"><div class="track-name">02 - Phố Đêm</div><div class="track-sub">Lệ Quyên · ALAC 16-bit</div></div></div>
+            <div class="quick-item lp-glass-subtle"><div class="thumb-44" style="background:linear-gradient(135deg,#701A75,#18181B)">01</div><div class="track-meta"><div class="track-name">01 - Đêm Mưa Lossless</div><div class="track-sub">Vũ. · FLAC 96 kHz</div></div></div>
+            <div class="quick-item lp-glass-subtle"><div class="thumb-44" style="background:linear-gradient(135deg,#334155,#0F172A)">02</div><div class="track-meta"><div class="track-name">02 - Sóng Âm</div><div class="track-sub">Ngọt · FLAC 44.1 kHz</div></div></div>
+          </div>
+
+          <div class="section-header"><div><div class="section-title">Album tuyển chọn</div><div class="section-sub">Không gian nghe nhạc theo album nguyên bản</div></div></div>
+          <div class="album-grid">
+            <div class="album-card lp-glass-subtle"><div class="album-art" style="background:linear-gradient(135deg,#312E81,#111827)">Chân Trời Rực Rỡ</div><div class="track-name">Chân Trời Rực Rỡ</div><div class="track-sub">Hà Anh Tuấn</div></div>
+            <div class="album-card lp-glass-subtle"><div class="album-art" style="background:linear-gradient(135deg,#78350F,#1C1917)">Bảo Tàng Của Nuối Tiếc</div><div class="track-name">Bảo Tàng Của Nuối Tiếc</div><div class="track-sub">Vũ.</div></div>
+            <div class="album-card lp-glass-subtle"><div class="album-art" style="background:linear-gradient(135deg,#064E3B,#111827)">Gieo</div><div class="track-name">Gieo</div><div class="track-sub">Ngọt</div></div>
+            <div class="album-card lp-glass-subtle"><div class="album-art" style="background:linear-gradient(135deg,#581C87,#18181B)">Tâm 9</div><div class="track-name">Tâm 9</div><div class="track-sub">Mỹ Tâm</div></div>
+            <div class="album-card lp-glass-subtle"><div class="album-art" style="background:linear-gradient(135deg,#1E293B,#09090B)">Acoustic Night</div><div class="track-name">Acoustic Night</div><div class="track-sub">Various Artists</div></div>
+          </div>
+        </section>
+
+        <!-- PLAYLISTS (Real RC5 Protected Runtime Composition) -->
+        <section class="screen" id="screen-playlists">
+          <div class="protected-runtime-frame">
+            <img src="../../../qa/logs/phase710-adaptive-brand-personalization-rc5/10-playlists-protected.png" alt="Editorial Playlist Gallery" />
+          </div>
+        </section>
+
+        <!-- LIBRARY -->
+        <section class="screen" id="screen-library">
+          <div class="home-header" style="margin-bottom:10px;">
+            <div><div class="eyebrow">BỘ SƯU TẬP ÂM NHẠC</div><h1 class="page-title">Thư viện nhạc</h1></div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-primary btn-pill">▶ Phát tất cả</button>
+              <button class="btn btn-pill">Ngẫu nhiên</button>
+              <button class="btn btn-pill">Thêm & Quản lý</button>
+            </div>
+          </div>
+          <div class="lib-toolbar lp-glass">
+            <div class="tab-pills">
+              <button class="tab-pill active">Bài hát · 6</button><button class="tab-pill">Album · 5</button><button class="tab-pill">Nghệ sĩ · 4</button><button class="tab-pill">Thư mục</button>
+            </div>
+            <div class="custom-select-wrap">
+              <button class="custom-select-btn" onclick="document.getElementById('sortMenu').classList.toggle('open')"><span>Sắp xếp: Tên A–Z</span><span>▾</span></button>
+              <div class="custom-select-menu" id="sortMenu">
+                <div class="custom-select-opt selected"><span>Tên A–Z</span><span>✓</span></div>
+                <div class="custom-select-opt"><span>Nghệ sĩ</span></div>
+                <div class="custom-select-opt"><span>Mới thêm gần đây</span></div>
+                <div class="custom-select-opt"><span>Chất lượng (Hi-Res)</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="track-table lp-glass">
+            <div class="track-row head"><div>#</div><div>Bài hát</div><div>Album</div><div>Định dạng</div><div style="text-align:right">Thời lượng</div></div>
+            <div class="track-row"><div>1</div><div><strong>03 - Nốt Trầm</strong><div class="track-sub">Mỹ Tâm</div></div><div>Tâm 9</div><div><span class="codec-chip">FLAC · 24-bit / 48 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">04:18</div></div>
+            <div class="track-row"><div>2</div><div><strong>03 - Ký Ức</strong><div class="track-sub">Hà Anh Tuấn</div></div><div>Chân Trời Rực Rỡ</div><div><span class="codec-chip">FLAC · 24-bit / 96 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">05:02</div></div>
+            <div class="track-row"><div>3</div><div><strong>02 - Sóng Âm</strong><div class="track-sub">Ngọt</div></div><div>Gieo</div><div><span class="codec-chip">FLAC · 16-bit / 44.1 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">03:45</div></div>
+            <div class="track-row"><div>4</div><div><strong>02 - Phố Đêm</strong><div class="track-sub">Lệ Quyên</div></div><div>Khúc Tình Xưa</div><div><span class="codec-chip">ALAC · 16-bit / 44.1 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">04:51</div></div>
+            <div class="track-row"><div>5</div><div><strong>01 - Đêm Mưa Lossless</strong><div class="track-sub">Vũ.</div></div><div>Bảo Tàng Của Nuối Tiếc</div><div><span class="codec-chip">FLAC · 24-bit / 96 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">04:12</div></div>
+            <div class="track-row"><div>6</div><div><strong>01 - Warm Vinyl</strong><div class="track-sub">Acoustic Session</div></div><div>Acoustic Night</div><div><span class="codec-chip">WAVE · 16-bit / 44.1 kHz</span></div><div style="text-align:right;font-family:'Cascadia Mono',monospace">03:29</div></div>
+          </div>
+        </section>
+
+        <!-- SEARCH -->
+        <section class="screen" id="screen-search">
+          <div class="eyebrow">TÌM KIẾM THƯ VIỆN</div>
+          <h1 class="page-title">Tìm kiếm</h1>
+          <div class="search-bar lp-glass"><span>⌕</span><span>ký ức hà anh tuấn (hỗ trợ tiếng Việt có dấu & không dấu)</span></div>
+          <div class="section-header"><div class="section-title">Kết quả khớp nhất</div></div>
+          <div class="hero-card lp-glass" style="padding:18px 22px;">
+            <div class="thumb-44" style="width:68px;height:68px;border-radius:12px;background:linear-gradient(135deg,#4C1D95,#1E1B4B)">03</div>
+            <div style="flex:1;"><div class="hero-title" style="font-size:20px;margin:0;">03 - Ký Ức</div><div class="section-sub">Hà Anh Tuấn · Chân Trời Rực Rỡ · FLAC 24-bit / 96 kHz</div></div>
+            <button class="btn btn-primary btn-pill">▶ Phát</button>
+          </div>
+        </section>
+
+        <!-- NOW PLAYING (Dual-Tone + Adaptive Glass) -->
+        <section class="screen" id="screen-nowplaying">
+          <div class="now-playing-dual">
+            <div class="np-left-pane">
+              <div class="np-sleeve">
+                <div style="font-size:20px; font-weight:700;">Chân Trời Rực Rỡ</div>
+                <div style="font-size:13px; opacity:0.8;">Hà Anh Tuấn</div>
+              </div>
+              <div style="margin-top:20px; font-size:12px; color:rgba(255,255,255,0.65);">FLAC · 24-bit / 96 kHz · 2840 kbps · Local</div>
+            </div>
+            <div class="np-right-pane">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
+                <span class="eyebrow">ĐANG PHÁT</span>
+                <button class="btn btn-pill" onclick="showScreen('focusvinyl')">Focus Vinyl ↗</button>
+              </div>
+              <div class="np-title">03 - Ký Ức</div>
+              <div class="np-artist">Hà Anh Tuấn · Chân Trời Rực Rỡ</div>
+              <div class="lyrics-scroll">
+                <div class="lyric-line">Những ngày mưa rơi qua hiên nhà cũ</div>
+                <div class="lyric-line active">Và giai điệu ấy vẫn còn ngân vang mãi</div>
+                <div class="lyric-line">Trong từng nốt trầm lặng lẽ giữa đêm sâu</div>
+                <div class="lyric-line">Giữ lại nguyên vẹn thanh âm ban đầu</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- FOCUS VINYL (Real RC5 Protected Composition: Vinyl + Tonearm + Radial Lyrics) -->
+        <section class="screen" id="screen-focusvinyl">
+          <div class="protected-runtime-frame">
+            <img src="../../../qa/logs/phase710-adaptive-brand-personalization-rc5/12-now-playing-focus-vinyl.png" alt="Focus Vinyl Composition" />
+          </div>
+        </section>
+
+        <!-- PROFILE & PERSONALIZATION -->
+        <section class="screen" id="screen-profile">
+          <div class="eyebrow">HỒ SƠ & CÁ NHÂN HÓA</div>
+          <h1 class="page-title">Giao diện & Chất liệu Kính</h1>
+          <div class="profile-grid">
+            <div class="panel-box lp-glass">
+              <h3 style="margin-bottom:10px;">Preset chất liệu & Thanh trượt độc lập</h3>
+              <div class="slider-row"><div class="slider-head"><span>Độ mờ bề mặt (surfaceOpacity)</span><strong id="val-opacity">30%</strong></div><div class="slider-track"><div class="slider-fill" id="bar-opacity" style="width:30%"></div></div></div>
+              <div class="slider-row"><div class="slider-head"><span>Độ nhòe nền (backgroundBlurPx)</span><strong id="val-blur">12 px</strong></div><div class="slider-track"><div class="slider-fill" id="bar-blur" style="width:30%"></div></div></div>
+              <div class="slider-row"><div class="slider-head"><span>Lớp phủ tối/sáng nền (backgroundOverlayOpacity)</span><strong id="val-overlay">20%</strong></div><div class="slider-track"><div class="slider-fill" id="bar-overlay" style="width:24%"></div></div></div>
+            </div>
+            <div class="panel-box lp-glass">
+              <h3 style="margin-bottom:10px;">Chế độ nền & Màu nhấn</h3>
+              <p class="section-sub">Hỗ trợ Dynamic, Custom Image (cover/contain/center), Gradient, Solid & System Accent.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS (7 Canonical Groups) -->
+        <section class="screen" id="screen-settings">
+          <div class="eyebrow">TÙY CHỈNH HỆ THỐNG</div>
+          <h1 class="page-title">Cài đặt</h1>
+          <div class="settings-grid">
+            <div class="settings-nav lp-glass-subtle" style="padding:10px; border-radius:14px;">
+              <div class="settings-item active">1. Giao diện</div>
+              <div class="settings-item">2. Phát nhạc</div>
+              <div class="settings-item">3. Âm thanh</div>
+              <div class="settings-item">4. Thư viện</div>
+              <div class="settings-item">5. Kết nối</div>
+              <div class="settings-item">6. Dữ liệu & Quyền riêng tư</div>
+              <div class="settings-item">7. Giới thiệu & Trợ giúp</div>
+            </div>
+            <div class="panel-box lp-glass">
+              <h3>Giao diện & NỐT Mini</h3>
+              <p class="section-sub" style="margin-top:6px;">Đồng bộ trực tiếp với Hồ sơ (Single Source of Truth) · Chuẩn 364×136 & Siêu gọn 260×60.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Floating Mini Player -->
+    <div class="mini-player-dock" id="miniDock">
+      <div class="mini-player-pill">
+        <div class="mp-controls">
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">⇄</button>
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">⏮</button>
+          <button class="play-circle">▶</button>
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">⏭</button>
+        </div>
+        <div style="flex:1; min-width:0; cursor:pointer;" onclick="showScreen('nowplaying')">
+          <div style="display:flex; justify-content:space-between; font-size:13px;">
+            <strong>03 - Ký Ức · Hà Anh Tuấn</strong>
+            <span style="font-family:'Cascadia Mono',monospace; font-size:12px; color:var(--text-muted);">01:52 / 05:02</span>
+          </div>
+          <div class="mp-progress-bar"><div class="mp-progress-fill"></div></div>
+        </div>
+        <div class="mp-controls">
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">♡</button>
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">≣</button>
+          <button class="btn" style="padding:6px 8px; border:none; background:transparent;">🔊</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function showScreen(id, btn) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('screen-' + id);
+      if (target) target.classList.add('active');
+      const main = document.getElementById('mainArea');
+      const dock = document.getElementById('miniDock');
+      const isFull = (id === 'playlists' || id === 'nowplaying' || id === 'focusvinyl');
+      main.classList.toggle('no-pad', isFull);
+      dock.style.display = (id === 'focusvinyl' || id === 'playlists' || id === 'nowplaying') ? 'none' : 'flex';
+      if (btn) {
+        document.querySelectorAll('.proto-bar .proto-btn').forEach(b => {
+          if (['Home','Playlists','Library','Search','Now Playing','Focus Vinyl','Profile','Settings'].includes(b.textContent)) b.classList.remove('active');
+        });
+        btn.classList.add('active');
+      }
+    }
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('btn-dark').classList.toggle('active', theme === 'dark');
+      document.getElementById('btn-light').classList.toggle('active', theme === 'light');
+    }
+    function toggleCustomBg() {
+      document.getElementById('appWindow').classList.toggle('custom-bg');
+      document.getElementById('btn-custombg').classList.toggle('active');
+    }
+    function setPreset(p) {
+      const map = {
+        crystal: { op: 0.14, blur: 4, ov: 0.10 },
+        frosted: { op: 0.30, blur: 12, ov: 0.20 },
+        ambient: { op: 0.45, blur: 22, ov: 0.26 },
+      };
+      const cfg = map[p] || map.frosted;
+      document.documentElement.style.setProperty('--glass-opacity', cfg.op);
+      document.documentElement.style.setProperty('--bg-blur-px', cfg.blur + 'px');
+      document.documentElement.style.setProperty('--bg-overlay-opacity', cfg.ov);
+      ['crystal','frosted','ambient'].forEach(k => document.getElementById('btn-' + k).classList.toggle('active', k === p));
+      document.getElementById('val-opacity').textContent = Math.round(cfg.op * 100) + '%';
+      document.getElementById('val-blur').textContent = cfg.blur + ' px';
+      document.getElementById('val-overlay').textContent = Math.round(cfg.ov * 100) + '%';
+    }
+    function toggleCompact() {
+      document.getElementById('appWindow').classList.toggle('compact');
+      document.getElementById('btn-compact').classList.toggle('active');
+    }
+    (function initFromQuery() {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('theme') === 'light') setTheme('light');
+      if (p.get('custombg') === '1') toggleCustomBg();
+      if (p.get('preset')) setPreset(p.get('preset'));
+      if (p.get('compact') === '1') toggleCompact();
+      if (p.get('screen')) showScreen(p.get('screen'));
+      if (p.get('menu') === '1') { const m = document.getElementById('sortMenu'); if (m) m.classList.add('open'); }
+      if (p.get('hidebar') === '1') { const bar = document.querySelector('.proto-bar'); if (bar) bar.style.display = 'none'; }
+    })();
+  </script>
+</body>
+</html>

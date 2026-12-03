@@ -1,46 +1,17 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
-- **Checkpoint** `PHASE-7.10-MUSIC-DISCOVERY-COMPLETION-RC4`. Phase 7.3–7.10 hoàn tất (bao gồm Music Discovery Home cá nhân hóa với Quick Picks, Daily Mixes, Album/Artist gợi ý, Rediscover, Cold-Start, bảo toàn `EditorialPlaylistGallery` trên tuyến `playlists` độc lập, sửa toàn bộ blockers từ Codex Round 1 & Round 2), đóng gói ứng viên `release/v1.0.0-rc.9-phase7-integrated-uat-rc4` và qua kiểm thử Electron không-FFmpeg (`303 PASS / 0 FAIL / 4 SKIP`). RC3 Quick Product UAT `29/29 PASS`. W11-B0 `PASS_FIXTURE`. [Tiến độ và giới hạn](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
-- **Tiếp theo** `COMBINED-PHASE-7-UAT` trên ứng viên `phase7-integrated-uat-rc4` theo [Checklist UAT tích hợp](../docs/phase-7/PHASE7-COMBINED-UAT-CHECKLIST.md) (nghiệm thu thủ công 2 máy A/B + các mục Discovery RC4 mới, và chạy bổ sung `phase667-fix4-transition-and-warmup.test.ts` trên môi trường có `ffmpeg.exe`). Không tự động chuyển sang Phase 08 khi chưa có phê duyệt sau UAT.
-- **Cổng** Combined Phase 7 UAT `PENDING`. Windows Stable `BLOCKED`. Phase 6.7/6.8 `UNKNOWN` ngoài Windows gate. W11/W12 giữ nghĩa vụ phát hành trong Phase 08/09. [Ma trận](../docs/phase-7/DOREMI_RELEASE_READINESS_MATRIX.md)
-- **Ứng viên đã nghiệm thu** FIX4-R3 `phase66.7-uat-fix4-r3-20261202`, recovery checkpoint 20 tệp. [Báo cáo](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md) [SHA256SUMS](../release/v1.0.0-rc.9-phase66-uat-fix.4-r3/SHA256SUMS.txt)
-- **Last Updated** 2026-12-02
-
----
-
-## 1. Checkpoint lịch sử Phase 6.6.7
-
-| Stage | Việc đã thực hiện | Phần cần tiếp tục |
-|---|---|---|
-| A | Đo baseline Chromium và xác định metric throughput Host theo cửa sổ 5 giây. | Tách các mốc auth/TLS và tái hiện với Funnel thật. |
-| B | Hủy retry/connect metadata cũ, chặn slot Host của request đã đóng. | Đo nguyên nhân giật khi đủ băng thông. Speculative giữ tắt. |
-| C | Thu nhỏ cửa sổ đầu ALAC 16 bit; giữ chính sách 24 bit sau test rebuffer. | UAT codec/transport 3–4 giây. |
-| D | Auto Continue Search cùng nguồn, tôn trọng queue, Repeat và intent. | Thử Local, LAN và Hotspot bằng ứng viên. |
-| E | Trạng thái media Vinyl, khóa Lyrics theo ID và timestamp; so sánh 12 ảnh mỗi bản. | Lỗi Vinyl và Lyrics cụ thể trên hai máy. |
-| F | Suite 248/248, benchmark 25/25 và đóng gói kiểm thử hai boot. | Nghiệm thu vật lý trước khi đóng Phase 6.6. |
-
-## 2. Hồ sơ Phase 6.6
-- **Kế hoạch chi tiết (24 mục)**: [`docs/phase-6/PHASE_6.6_PLAN.md`](../docs/phase-6/PHASE_6.6_PLAN.md).
-- **Required Context Files khi bắt đầu Phase 6.6**:
-  1. `AGENTS.md` → `.ai-context/CURRENT_STATE.md` → `.ai-context/NEXT_TASK.md` → `.ai-context/ROADMAP.md`.
-  2. `docs/phase-6/PHASE_6.6_PLAN.md`, `.ai-context/DECISIONS.md` (`ADR-046..050`), `.ai-context/KNOWN_ISSUES.md` (`ISS-P63-RELAY-BANDWIDTH`).
-- **Relevant Source Entry Points**:
-  - Client streaming & byte-range proxy: `src/main/services/connect/connect-client.ts`, `src/main/services/connect/remote-alac-decoder.ts`, `src/main/services/flac-stream-sanitizer.ts`.
-  - Transport awareness & handover continuity: `src/main/services/connect/smart-connection-manager.ts`, `src/shared/contracts/media-protocol.ts`.
-  - Host range streaming & budget: `src/main/services/connect/audio-streaming-service.ts`, `src/main/services/connect/resource-budget.ts`.
-  - Protected Player boundary (chỉ đọc trừ khi được duyệt rõ): `src/renderer/src/player/audio-engine.ts`.
-- **Dependencies & Existing Constraints**:
-  - Phụ thuộc trực tiếp vào nền tảng đã nghiệm thu của Phase 6.1–6.5 (LAN Direct TLS SPKI, Remote HTTPS Tailscale Funnel `strip-prefix`, `ScopedHttpsAgentPool`, `X-DoReMi-Source-Revision` `<size>:<mtimeMs>`, `Make-Before-Break` / `Break-Before-Make`).
-  - **Bất biến**: Offline-first (`0` buffer/timer nền khi nghe local hoặc khi phiên kết thúc), truyền byte gốc, giới hạn RAM, bảo toàn dung lượng 4G/5G. Nếu bật speculative trong tương lai, Pause/Stop hủy network speculative ngay. Seek, đổi bài, ngắt kết nối và thu hồi quyền làm mất hiệu lực công việc liên quan.
-- **Required Acceptance Gates cho Phase 6.6**:
-  - `npm.cmd run lint`, `npm.cmd run build`, `npm.cmd run test:electron` (`0` fail, `0` skip), benchmark RAM/socket/handle chứng minh không rò rỉ và không vượt trần bộ nhớ, đối chiếu SHA-256 PCM/byte gốc khớp 100%, tự review có cấu trúc theo Codex Only, và Physical UAT qua mạng 4G/5G/Funnel thật.
-- **Known Risks**:
-  - Đọc trước quá mức làm nghẽn băng thông relay Tailscale Funnel khi người dùng tua (`HTTP 206`) hoặc tốn dung lượng 4G/5G -> phải dùng cửa sổ trượt có trần cứng và ưu tiên luồng phát hiện tại.
-  - Sai lệch byte khi tệp nguồn trên Host thay đổi giữa các đoạn đọc trước -> bắt buộc khóa theo `ETag` / `X-DoReMi-Source-Revision`.
-- **Protected Areas**:
-  - `audio-engine.ts`, `audio-dsp.ts`, `player-store.ts`, `audio-protocol.ts`, `audio-stream-handler.ts`, `alac-decoder.ts`, `migrations.ts`, `HomePage.tsx`, `EditorialPlaylistGallery.tsx`, `MiniPlayer.tsx`, `NowPlayingPage.tsx`, `ProfilePage.tsx`, `ui-store.ts`.
-
-## 3. Điểm khôi phục & Backlog bảo toàn
-- **Recovery Checkpoints**: `release/v1.0.0-rc.9-uat-fix/` (bản ứng viên đã vượt Physical UAT `16/16`), `backups/phase-6.4-pre-phase65-checkpoint/` (`352` tệp), `backups/phase-6.3-rc7-checkpoint/` (`324` tệp), `backups/phase-6.2-rc6-checkpoint/`.
-- **Phase 7 backlog** `UI-BACKLOG-02` chờ UAT tích hợp. `UI-BACKLOG-03/04` thuộc 7.9. Theo dõi Lyrics theo `UI-BACKLOG-05/06`. [KNOWN_ISSUES](./KNOWN_ISSUES.md)
-- **Phase 6.7 & 6.8** `UNKNOWN` ngoài Windows gate. [ROADMAP](./ROADMAP.md)
+- **Active Task:** `NOT-WINDOWS-STABLE-FINALIZATION` · **COMPLETED (`PRIVATE_UNSIGNED_V1_0_0_READY` · `PUBLIC_SIGNING_PENDING`)**
+- **Last Updated:** 2026-12-03
+- **Previous Checkpoint:** `PRODUCT_OWNER_UAT_PASS` (`1.0.0-rc.9` / `not-final-rc-20261203`, 40/40 PASS)
+- **Target Release:** `NỐT` Windows `v1.0.0` (`release/v1.0.0/`, `com.losslessplayer.desktop`, `%APPDATA%\Lossless Player`, SQLite `v10`, Electron `45.4.1`)
+- **Completed Gates:**
+  1. **Audio Fidelity Audit:** `PASS` (`tests/audio-fidelity-audit.test.ts` + `tests/phase63-remote-playback-e2e.test.ts` `5/5 PASS`), báo cáo tại [`docs/audio/NOT_AUDIO_FIDELITY_REPORT.md`](../docs/audio/NOT_AUDIO_FIDELITY_REPORT.md) (`BIT_PERFECT_NOT_VERIFIED`, `EXISTING_AUDIO_OUTPUT_LIMITATION`).
+  2. **Windows Brand Icon Unification:** `PASS` (`electron-builder.yml` + `src/main/services/system-appearance-service.ts`, `icon-256.png` & `tray.png` có trong `release/v1.0.0/win-unpacked/resources/`).
+  3. **Code Signing Preparation:** `NOT_SIGNED` / `SIGNING_READY` / `PUBLIC_SIGNING_PENDING` (`CodeSigningCertCount=0`), hướng dẫn tại [`docs/release/NOT_CODE_SIGNING_GUIDE.md`](../docs/release/NOT_CODE_SIGNING_GUIDE.md).
+  4. **Full Regression (`v1.0.0`):** `lint` PASS, `build` PASS, `docs:sync -- --check` PASS, `codecs:verify` PASS, `smoke:electron` PASS, Node `334 PASS / 0 FAIL / 8 SKIP`, Electron `334 PASS / 0 FAIL / 8 SKIP` (FFmpeg 9.1), packaged `NỐT.exe` smoke PASS (`packaged=true`).
+  5. **Release Artifacts:** `release/v1.0.0/` (`NOT-1.0.0-x64-setup.exe`, `NOT-1.0.0-x64-portable.exe`, `NOT-1.0.0-x64-portable.zip`, `SHA256SUMS.txt`). `release/v1.0.0-rc.9-not-final-uat/` preserved untouched.
+- **Future Backlog (Post-v1.0.0, outside Feature Freeze):**
+  - Public Authenticode code signing once EV/OV certificate or Azure Trusted Signing is provisioned.
+  - Native WASAPI Exclusive / ASIO backend (hardware Bit-Perfect audio output).
+  - Android Client adaptive UI & Server/Connect minimalist polish (`UI-BACKLOG-03`, `UI-BACKLOG-04`).
+- **Next Valid Action:** Product Owner có thể dùng ngay bộ cài `release/v1.0.0/` cho sử dụng cá nhân/nội bộ (kiểm tra `SHA256SUMS.txt`), hoặc cấp chứng thư Authenticode theo [`NOT_CODE_SIGNING_GUIDE.md`](../docs/release/NOT_CODE_SIGNING_GUIDE.md) để ký phát hành công khai.

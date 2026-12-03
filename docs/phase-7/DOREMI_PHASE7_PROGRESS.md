@@ -1,5 +1,7 @@
 # NỐT (DoReMi) — Tiến độ Phase 7
 
+**03/12/2026 · NỐT Final Technical Audit · `PHYSICAL_UAT_REQUIRED`**. Đã sửa các regression bàn phím, contrast cục bộ, nhận diện/runtime icon, LAN SPKI tương thích Node 26 và trình kiểm tra packaged. Dùng FFmpeg 9.1 để chạy đủ nhóm warmup/transition. Ứng viên `not-final-rc-20261203` đã qua smoke và nâng profile RC5 fixture. Windows Stable và Backup/Restore sản phẩm còn gate. [Báo cáo và artifact](NOT_FINAL_TECHNICAL_AUDIT.md) · [Combined UAT A01–A32](PHASE7-COMBINED-UAT-CHECKLIST.md)
+
 **Cập nhật 02/12/2026** · `PHASE-7.10-MUSIC-DISCOVERY-COMPLETION-RC4`. RC3 Quick Product UAT đạt `29/29 PASS`. RC4 hoàn tất Music Discovery Home + phân tách `playlists` cho Editorial Playlist Gallery; D01–D15 (với tu chỉnh D10 Discovery) và F01–F18 đã duyệt. Ứng viên tích hợp mới: `release/v1.0.0-rc.9-phase7-integrated-uat-rc4` (giữ nguyên `com.losslessplayer.desktop` và `%APPDATA%\Lossless Player`). [Roadmap](../../.ai-context/ROADMAP.md)
 
 ## Tiến độ thực thi

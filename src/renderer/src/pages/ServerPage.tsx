@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { HostResourceGaugeGrid } from '../components/AnalogResourceGauge';
+import { CustomSelect } from '../components/CustomSelect';
 import {
   Activity,
   AlertTriangle,
@@ -943,19 +944,21 @@ export function ServerPage() {
               </label>
 
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={remotePublicPortDraft}
+                <CustomSelect
+                  value={String(remotePublicPortDraft)}
                   disabled={isRemoteControlsBusy || remoteState === 'READY'}
-                  onChange={(e) =>
-                    setRemotePublicPortDraft(Number(e.target.value) as 443 | 8443 | 10000)
+                  onChange={(next) =>
+                    setRemotePublicPortDraft(Number(next) as 443 | 8443 | 10000)
                   }
-                  aria-label="Cổng HTTPS công cộng của Funnel"
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] disabled:opacity-55"
-                >
-                  <option value={443}>HTTPS :443 (Mặc định)</option>
-                  <option value={8443}>HTTPS :8443</option>
-                  <option value={10000}>HTTPS :10000</option>
-                </select>
+                  ariaLabel="Cổng HTTPS công cộng của Funnel"
+                  align="start"
+                  className="rounded-xl text-[12px]"
+                  options={[
+                    { value: '443', label: 'HTTPS :443 (Mặc định)' },
+                    { value: '8443', label: 'HTTPS :8443' },
+                    { value: '10000', label: 'HTTPS :10000' },
+                  ]}
+                />
 
                 <button
                   key="check-tailscale-btn"
@@ -1053,20 +1056,22 @@ export function ServerPage() {
                 >
                   Chế độ ngủ khi chạy Host:
                 </label>
-                <select
+                <CustomSelect
                   id="host-power-policy-select"
                   data-testid="host-power-policy-select"
+                  ariaLabel="Chế độ ngủ khi chạy Host"
+                  align="start"
                   value={hostSnap?.power?.policy ?? hostSnap?.config.powerPolicy ?? 'follow-system'}
-                  onChange={(e) => {
-                    const next = e.target.value as HostPowerPolicy;
-                    void connectStore.setHostPowerPolicy(next);
+                  onChange={(next) => {
+                    void connectStore.setHostPowerPolicy(next as HostPowerPolicy);
                   }}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] outline-none focus:border-[var(--border-glass)]"
-                >
-                  <option value="follow-system">Theo cài đặt Windows (Mặc định)</option>
-                  <option value="keep-awake-streaming">Giữ máy thức khi đang phát nhạc</option>
-                  <option value="keep-awake-host-on">Giữ máy thức khi bật Host</option>
-                </select>
+                  className="rounded-xl text-[12.5px]"
+                  options={[
+                    { value: 'follow-system', label: 'Theo cài đặt Windows (Mặc định)' },
+                    { value: 'keep-awake-streaming', label: 'Giữ máy thức khi đang phát nhạc' },
+                    { value: 'keep-awake-host-on', label: 'Giữ máy thức khi bật Host' },
+                  ]}
+                />
               </div>
 
               {hostSnap?.power?.policyWarning && (
@@ -1752,25 +1757,27 @@ export function ServerPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)]">
+                  <div className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                     <span className="text-[11px] text-[var(--text-muted)]">Chế độ:</span>
-                    <select
+                    <CustomSelect
                       data-testid="active-connection-mode-select"
+                      ariaLabel="Chế độ kết nối"
                       value={activeMode}
                       disabled={connect.isLoadingClient}
-                      onChange={(e) =>
+                      onChange={(next) =>
                         void connectStore.setConnectionMode(
                           activeOrIntendedHost.hostId,
-                          e.target.value as ConnectionSelectionMode,
+                          next as ConnectionSelectionMode,
                         )
                       }
-                      className="bg-transparent text-[12px] font-semibold text-[var(--text-primary)] outline-none"
-                    >
-                      <option value="automatic">Tự động (Ưu tiên LAN)</option>
-                      <option value="lan-only">Chỉ LAN</option>
-                      <option value="remote-only">Chỉ Remote HTTPS</option>
-                    </select>
-                  </label>
+                      className="rounded-xl text-[12px]"
+                      options={[
+                        { value: 'automatic', label: 'Tự động (Ưu tiên LAN)' },
+                        { value: 'lan-only', label: 'Chỉ LAN' },
+                        { value: 'remote-only', label: 'Chỉ Remote HTTPS' },
+                      ]}
+                    />
+                  </div>
                   {clientSnap?.status === 'connected' &&
                     clientSnap.activeTransport !== 'remote-https' && (
                     <button
@@ -1966,23 +1973,24 @@ export function ServerPage() {
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <select
+                            <CustomSelect
                               data-testid={`connection-mode-select-${rh.hostId}`}
+                              ariaLabel={`Chính sách kết nối cho ${rh.displayName}`}
                               value={rhMode}
                               disabled={connect.isLoadingClient}
-                              onChange={(e) =>
+                              onChange={(next) =>
                                 void connectStore.setConnectionMode(
                                   rh.hostId,
-                                  e.target.value as ConnectionSelectionMode,
+                                  next as ConnectionSelectionMode,
                                 )
                               }
-                              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2 py-1 text-[11.5px] font-medium text-[var(--text-primary)] outline-none"
-                              title="Chọn chính sách kết nối cho Host này"
-                            >
-                              <option value="automatic">Tự động</option>
-                              <option value="lan-only">Chỉ LAN</option>
-                              <option value="remote-only">Chỉ Remote</option>
-                            </select>
+                              className="rounded-lg text-[11.5px]"
+                              options={[
+                                { value: 'automatic', label: 'Tự động' },
+                                { value: 'lan-only', label: 'Chỉ LAN' },
+                                { value: 'remote-only', label: 'Chỉ Remote' },
+                              ]}
+                            />
                             {isThisConnected ? (
                               <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-300">
                                 {clientSnap.activeTransport === 'remote-https'

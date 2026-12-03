@@ -1,11 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow } from 'electron';
 
 const moduleDirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function resolveWindowIconPath(): string | undefined {
+  if (app.isPackaged) {
+    const bundled = path.join(process.resourcesPath, 'icon.ico');
+    return fs.existsSync(bundled) ? bundled : undefined;
+  }
   const candidates = [
     path.resolve(moduleDirname, '../../build/icon.ico'),
     path.resolve(moduleDirname, '../../build/icon.png'),

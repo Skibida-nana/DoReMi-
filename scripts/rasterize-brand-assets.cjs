@@ -12,7 +12,9 @@ const TRAY_ICO_SIZES = [16, 20, 24, 32, 48];
 const buildDir = path.resolve('build');
 const brandDir = path.join(buildDir, 'brand');
 const rasterDir = path.join(brandDir, 'raster');
-const previewOut = path.resolve('qa/logs/phase710-adaptive-brand-personalization-rc5/brand-preview.png');
+const previewOut = path.resolve(
+  process.argv[2] || 'qa/logs/phase710-adaptive-brand-personalization-rc5/brand-preview.png',
+);
 
 function buildIcoBuffer(entries) {
   // ICONDIR: reserved(2)=0, type(2)=1 (ICO), count(2)=N
@@ -86,12 +88,12 @@ async function main() {
   const trayEntries = [];
 
   for (const size of SIZES) {
-    // Use optical simplification at small sizes (<= 32px) and crisp dark-obsidian Resonance master for >= 40px
-    const sourceSvg = size <= 32 ? simplifiedSvg : darkSvg;
+    // Use the optically simplified mark for small shell icons.
+    const sourceSvg = size <= 32 ? simplifiedSvg : primarySvg;
     const pngBuf = await rasterizeSvg(win, sourceSvg, size);
     fs.writeFileSync(path.join(rasterDir, `icon-${size}.png`), pngBuf);
 
-    const lightPngBuf = await rasterizeSvg(win, primarySvg, size);
+    const lightPngBuf = await rasterizeSvg(win, darkSvg, size);
     fs.writeFileSync(path.join(rasterDir, `icon-light-${size}.png`), lightPngBuf);
 
     if (ICO_SIZES.includes(size)) {
@@ -129,7 +131,7 @@ async function main() {
   const previewHtml = `<!DOCTYPE html><html><body style="margin:0;padding:32px;background:#0F1117;color:#F5F6F8;font-family:'Segoe UI',sans-serif;">
     <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:16px;margin-bottom:24px;">
       <div>
-        <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A78BFA;">NỐT RC5 Adaptive Brand Identity · Resonance</div>
+        <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#A69B87;">NỐT · Editorial Signature</div>
         <h1 style="margin:4px 0 0;font-size:26px;">NỐT — Chạm vào từng nốt nhạc.</h1>
       </div>
       <div style="display:flex;gap:12px;align-items:center;font-size:12px;color:#9CA3AF;">

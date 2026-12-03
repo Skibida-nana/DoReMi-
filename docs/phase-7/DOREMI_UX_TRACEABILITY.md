@@ -63,6 +63,8 @@
 
 ## Quy tắc audit
 
+Đối chiếu source, runtime, regression và disposition cho UX-01–40 ở bản NỐT sau Final Visual Refinement nằm trong [báo cáo audit kỹ thuật](NOT_FINAL_TECHNICAL_AUDIT.md#đối-chiếu-ux-0140). ID và mapping nghiên cứu trong bảng này tiếp tục là chuẩn.
+
 Mỗi nhóm phải có evidence link (code path + symbol, test ID, screenshot/trace đã redacted hoặc packaged build), trạng thái KEEP/FIX/IMPROVE/ADD/DEFER thực tế, evidence level, owner, phase mapping và next action. Không suy từ bảng này ra số feature còn thiếu. Nếu một nhóm chứa cả tính năng đã có và tính năng optional, tách các dòng audit theo hành vi nhỏ; không triển khai optional chỉ vì nhóm MUST.
 
 Mẫu inventory: `ID | Route/action | Expected | Actual | Code/test evidence | Disposition | Evidence level | Phase/owner | Next action`. Ghi UNKNOWN khi chưa đủ bằng chứng.

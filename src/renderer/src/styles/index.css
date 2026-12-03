@@ -13,14 +13,25 @@
     --surface-glass-subtle: rgba(var(--glass-rgb), calc(var(--glass-opacity) * 0.56));
     --surface-glass: rgba(var(--glass-rgb), var(--glass-opacity));
     --surface-glass-strong: rgba(var(--glass-rgb), min(0.96, calc(var(--glass-opacity) * 0.65 + 0.42)));
+    --surface-floating-player: rgba(var(--glass-rgb), max(0.86, min(0.95, calc(var(--glass-opacity) * 0.70 + 0.52))));
+    --surface-popover: rgba(var(--glass-rgb), max(0.88, min(0.97, calc(var(--glass-opacity) * 0.60 + 0.65))));
     --surface-glass-light: rgba(255, 255, 255, 0.055);
     --surface-hover: rgba(255, 255, 255, 0.11);
     --surface-input: rgba(255, 255, 255, 0.07);
     --border-glass: rgba(255, 255, 255, 0.14);
     --border-subtle: rgba(255, 255, 255, 0.085);
     --text-primary: #F5F6F8;
-    --text-secondary: #C4C9D4;
-    --text-muted: #8E96A5;
+    --text-secondary: #C8CDD8;
+    --text-muted: #949CAB;
+    --status-success: #34D399;
+    --status-info: #38BDF8;
+    --status-warning: #FBBF24;
+    --status-danger: #F87171;
+    --radius-xs: 6px;
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-pill: 9999px;
     --accent-primary: #8B5CF6;
     --accent-glow-rgb: 139, 92, 246;
     --accent-secondary-rgb: 109, 40, 217;
@@ -72,14 +83,20 @@
     --surface-glass-subtle: rgba(var(--glass-rgb), calc(var(--glass-opacity) * 0.60));
     --surface-glass: rgba(var(--glass-rgb), min(0.96, calc(var(--glass-opacity) * 0.92 + 0.12)));
     --surface-glass-strong: rgba(var(--glass-rgb), min(0.98, calc(var(--glass-opacity) * 0.55 + 0.48)));
+    --surface-floating-player: rgba(var(--glass-rgb), max(0.92, min(0.97, calc(var(--glass-opacity) * 0.50 + 0.62))));
+    --surface-popover: rgba(var(--glass-rgb), 0.96);
     --surface-glass-light: rgba(18, 22, 34, 0.045);
     --surface-hover: rgba(18, 22, 34, 0.08);
     --surface-input: rgba(255, 255, 255, 0.72);
     --border-glass: rgba(18, 22, 34, 0.13);
     --border-subtle: rgba(18, 22, 34, 0.08);
     --text-primary: #121520;
-    --text-secondary: #3D4559;
-    --text-muted: #5F6980;
+    --text-secondary: #2B3140;
+    --text-muted: #3E4556;
+    --status-success: #059669;
+    --status-info: #0284C7;
+    --status-warning: #D97706;
+    --status-danger: #DC2626;
     --panel-shadow: 0 10px 28px rgba(18, 22, 34, 0.07);
     --pill-shadow: 0 18px 44px rgba(18, 22, 34, 0.13);
     --inset-highlight: rgba(255, 255, 255, 0.85);
@@ -173,7 +190,7 @@ a:focus-visible,
 [role='menuitemradio']:focus-visible,
 [role='tab']:focus-visible,
 [role='switch']:focus-visible {
-  outline: 2px solid rgba(var(--user-accent-rgb), 0.78);
+  outline: 2px solid var(--user-accent, rgba(var(--user-accent-rgb), 0.85));
   outline-offset: 2px;
 }
 
@@ -188,6 +205,18 @@ a:focus-visible,
 
 .lp-text-muted {
   color: var(--text-muted);
+}
+
+[data-custom-wallpaper='true'] .lp-wallpaper-caption {
+  --caption-scrim: rgba(var(--glass-rgb), 0.88);
+  border-radius: 3px;
+  background: var(--caption-scrim);
+  box-shadow: 0 0 6px var(--caption-scrim);
+  box-decoration-break: clone;
+}
+
+:root[data-theme='light'] [data-custom-wallpaper='true'] .lp-wallpaper-caption {
+  --caption-scrim: rgba(var(--glass-rgb), 0.72);
 }
 
 /* Quality Preset GPU & Blur Tokens (Default: Balanced for smooth low-end Windows iGPU performance) */
@@ -231,6 +260,26 @@ a:focus-visible,
 
 .lp-glass-pill {
   background: var(--surface-glass-strong);
+  backdrop-filter: var(--glass-blur-pill);
+  -webkit-backdrop-filter: var(--glass-blur-pill);
+  border: 1px solid var(--border-glass);
+  box-shadow:
+    inset 0 1px 0 var(--inset-highlight),
+    var(--pill-shadow);
+}
+
+.lp-floating-player {
+  background: var(--surface-floating-player);
+  backdrop-filter: var(--glass-blur-pill);
+  -webkit-backdrop-filter: var(--glass-blur-pill);
+  border: 1px solid var(--border-glass);
+  box-shadow:
+    inset 0 1px 0 var(--inset-highlight),
+    var(--pill-shadow);
+}
+
+.lp-popover-surface {
+  background: var(--surface-popover);
   backdrop-filter: var(--glass-blur-pill);
   -webkit-backdrop-filter: var(--glass-blur-pill);
   border: 1px solid var(--border-glass);

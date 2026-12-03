@@ -753,7 +753,7 @@ function initializeApplication(): void {
                     return { source, elapsedMs };
                   };
 
-                  (await waitForSelector('[aria-label="Tìm kiếm nhạc"]')).click();
+                  (await waitForSelector('[data-testid="sidebar-nav-search"]')).click();
                   const local = await waitFor(() => {
                     const input = document.querySelector('input[placeholder^="Tìm bài hát"]');
                     if (input && input.value !== first.title) {
@@ -764,15 +764,15 @@ function initializeApplication(): void {
                     return [...document.querySelectorAll('button')].find((row) => row.textContent.includes(first.title));
                   }, 'Local Search result');
                   const localEnding = await playAndWait(local, 'local');
-                  navServerBtn.click();
-                  (await waitForSelector('[data-testid="server-tab-connect"]')).click();
+                  (await waitForSelector('[role="combobox"][aria-label="Nguồn nhạc"]')).click();
+                  const hostOption = await waitForSelector('[role="listbox"] [role="option"]:nth-child(2)');
+                  hostOption.click();
                   setQuery(await waitForSelector('[data-testid="remote-search-input"]'));
-                  (await waitForSelector('[data-testid="remote-search-submit-btn"]')).click();
                   const lan = await waitFor(() => {
                     const row = [...document.querySelectorAll('[data-testid^="remote-track-row-"]')]
                       .find((item) => item.textContent.includes(first.title));
                     return [...(row?.querySelectorAll('button') ?? [])]
-                      .find((button) => button.textContent.trim() === 'Phát');
+                      .find((button) => button.getAttribute('aria-label') === 'Phát');
                   }, 'LAN Search result');
                   searchContinuity = [localEnding, await playAndWait(lan, 'lan')];
                 }

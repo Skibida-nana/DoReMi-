@@ -538,7 +538,7 @@ export function HomePage() {
                 : 'Dành cho bạn hôm nay'
               : `Khám phá từ ${activeSource.name}`}
           </p>
-          <h1 className="mt-0.5 font-display text-[26px] font-bold tracking-[-0.02em] text-[var(--text-primary)] sm:text-[30px]">
+          <h1 className="mt-1 font-display text-[32px] font-bold leading-[1.08] tracking-[-0.03em] text-[var(--text-primary)] sm:text-[40px]">
             Nghe gì hôm nay?
           </h1>
         </div>
@@ -623,75 +623,113 @@ export function HomePage() {
             </p>
           )}
 
-          {/* Continue Listening: Active / Restored Paused Session */}
-          {(activeSessionTrack || recentPlayedTracks.length > 0) && (
-            <section data-testid="home-continue-listening" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 font-display text-[17px] font-semibold text-[var(--text-primary)]">
-                  <History className="h-4 w-4 text-[var(--text-muted)]" />
-                  Tiếp tục nghe
-                </h2>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {activeSessionTrack && (
-                  <div
-                    data-testid="home-resume-session-card"
-                    className="lp-glass-panel flex items-center gap-3.5 rounded-2xl p-3 transition hover:border-[var(--border-glass)]"
-                  >
-                    <img
-                      src={activeSessionTrack.coverUrl}
-                      alt={activeSessionTrack.title}
-                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (img.dataset.fallbackApplied !== '1') {
-                          img.dataset.fallbackApplied = '1';
-                          img.src = DEFAULT_DOREMI_ARTWORK_URL;
-                        }
-                      }}
+          {/* Editorial Asymmetric Top Composition: Featured Mix + Continue Listening */}
+          <div
+            className={
+              snapshot.featuredMix && (activeSessionTrack || recentPlayedTracks.length > 0)
+                ? 'grid items-stretch gap-5 lg:grid-cols-12'
+                : 'space-y-6'
+            }
+          >
+            {snapshot.featuredMix && (
+              <section
+                data-testid="home-featured-mix"
+                className={`lp-glass-panel relative overflow-hidden rounded-[20px] p-5 sm:p-6 ${
+                  activeSessionTrack || recentPlayedTracks.length > 0
+                    ? 'lg:col-span-7 flex items-center'
+                    : 'max-w-4xl'
+                }`}
+                style={{
+                  backgroundImage: `radial-gradient(circle at 12% 45%, rgba(${userAccent.glowRgb}, ${
+                    isLight ? '0.14' : '0.18'
+                  }) 0%, transparent 62%)`,
+                }}
+              >
+                <div className="flex w-full flex-col gap-5 sm:flex-row sm:items-center">
+                  <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-[14px] border border-[var(--border-glass)] shadow-xl sm:h-40 sm:w-40">
+                    <MixCollageArtwork
+                      urls={getArtworkUrlsForMix(snapshot.featuredMix)}
+                      alt={snapshot.featuredMix.title}
                     />
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--user-accent)]">
-                        {player.status === 'playing' ? 'Đang phát' : 'Phiên gần nhất · Tạm dừng'}
-                      </span>
-                      <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                        {activeSessionTrack.title}
-                      </p>
-                      <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                        {activeSessionTrack.artist}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="home-resume-session-btn"
-                      onClick={() => void playerActions.togglePlayPause()}
-                      style={{
-                        backgroundColor: userAccent.activeHex,
-                        color: userAccent.onAccentText,
-                      }}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105"
-                      aria-label={player.status === 'playing' ? 'Tạm dừng' : 'Tiếp tục phát'}
-                    >
-                      <Play className="h-4 w-4 fill-current" />
-                    </button>
                   </div>
-                )}
 
-                {recentPlayedTracks
-                  .filter((t) => t.id !== activeSessionTrack?.id)
-                  .slice(0, activeSessionTrack ? 2 : 3)
-                  .map((track) => (
-                    <button
-                      key={`recent-${track.id}`}
-                      type="button"
-                      onClick={() => void uiStore.playQuickPick(track.id, activeSource.id, remoteTracks)}
-                      className="lp-glass-panel group flex items-center gap-3.5 rounded-2xl p-3 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                        {snapshot.featuredMix.subtitle}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-[22px] font-bold leading-snug tracking-tight text-[var(--text-primary)] sm:text-[26px]">
+                      {snapshot.featuredMix.title}
+                    </h2>
+                    <p className="max-w-xl text-[13.5px] text-[var(--text-secondary)]">
+                      {snapshot.featuredMix.reason} · {snapshot.featuredMix.trackIds.length} bài hát
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
+                      <button
+                        type="button"
+                        data-testid="home-featured-play-btn"
+                        onClick={() =>
+                          void uiStore.playGeneratedMix(
+                            snapshot.featuredMix!,
+                            undefined,
+                            remoteTracks,
+                          )
+                        }
+                        style={{
+                          backgroundColor: userAccent.activeHex,
+                          color: userAccent.onAccentText,
+                        }}
+                        className="flex items-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold shadow-md transition hover:brightness-110"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        Phát ngay
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="home-featured-open-btn"
+                        onClick={() => uiStore.openMixDetail(snapshot.featuredMix!)}
+                        className="lp-btn-ghost rounded-full px-4 py-2 text-[13px] font-medium"
+                      >
+                        Xem danh sách
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {(activeSessionTrack || recentPlayedTracks.length > 0) && (
+              <section
+                data-testid="home-continue-listening"
+                className={`flex flex-col justify-between space-y-3 ${
+                  snapshot.featuredMix ? 'lg:col-span-5' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 font-display text-[17px] font-semibold text-[var(--text-primary)]">
+                    <History className="h-4 w-4 text-[var(--text-muted)]" />
+                    Tiếp tục nghe
+                  </h2>
+                </div>
+
+                <div
+                  className={
+                    snapshot.featuredMix
+                      ? 'flex flex-1 flex-col justify-center gap-2.5'
+                      : 'grid gap-3 md:grid-cols-2 lg:grid-cols-3'
+                  }
+                >
+                  {activeSessionTrack && (
+                    <div
+                      data-testid="home-resume-session-card"
+                      className="lp-glass-panel flex items-center gap-3.5 rounded-[14px] p-3 transition hover:border-[var(--border-glass)]"
                     >
                       <img
-                        src={track.coverUrl}
-                        alt=""
-                        className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                        src={activeSessionTrack.coverUrl}
+                        alt={activeSessionTrack.title}
+                        className="h-14 w-14 shrink-0 rounded-[10px] object-cover"
                         onError={(e) => {
                           const img = e.currentTarget;
                           if (img.dataset.fallbackApplied !== '1') {
@@ -701,90 +739,74 @@ export function HomePage() {
                         }}
                       />
                       <div className="min-w-0 flex-1">
-                        <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                          Vừa nghe gần đây
+                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--user-accent)]">
+                          {player.status === 'playing' ? 'Đang phát' : 'Phiên gần nhất · Tạm dừng'}
                         </span>
                         <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                          {track.title}
+                          {activeSessionTrack.title}
                         </p>
                         <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                          {track.artist}
+                          {activeSessionTrack.artist}
                         </p>
                       </div>
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-glass-strong)] text-[var(--text-primary)] opacity-80 transition group-hover:opacity-100">
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            </section>
-          )}
+                      <button
+                        type="button"
+                        data-testid="home-resume-session-btn"
+                        onClick={() => void playerActions.togglePlayPause()}
+                        style={{
+                          backgroundColor: userAccent.activeHex,
+                          color: userAccent.onAccentText,
+                        }}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md transition hover:scale-105"
+                        aria-label={player.status === 'playing' ? 'Tạm dừng' : 'Tiếp tục phát'}
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                      </button>
+                    </div>
+                  )}
 
-          {/* Compact Featured Editorial Recommendation */}
-          {snapshot.featuredMix && (
-            <section
-              data-testid="home-featured-mix"
-              className="lp-glass-panel relative overflow-hidden rounded-[26px] p-5 sm:p-6"
-              style={{
-                background: isLight
-                  ? `linear-gradient(125deg, rgba(${userAccent.glowRgb}, 0.14) 0%, rgba(255,255,255,0.88) 58%, rgba(245,247,252,0.95) 100%)`
-                  : `linear-gradient(125deg, rgba(${userAccent.glowRgb}, 0.22) 0%, rgba(20,23,30,0.86) 55%, rgba(12,14,18,0.95) 100%)`,
-              }}
-            >
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-2xl border border-[var(--border-glass)] shadow-xl sm:h-36 sm:w-36">
-                  <MixCollageArtwork
-                    urls={getArtworkUrlsForMix(snapshot.featuredMix)}
-                    alt={snapshot.featuredMix.title}
-                  />
+                  {recentPlayedTracks
+                    .filter((t) => t.id !== activeSessionTrack?.id)
+                    .slice(0, snapshot.featuredMix ? (activeSessionTrack ? 1 : 2) : activeSessionTrack ? 2 : 3)
+                    .map((track) => (
+                      <button
+                        key={`recent-${track.id}`}
+                        type="button"
+                        onClick={() => void uiStore.playQuickPick(track.id, activeSource.id, remoteTracks)}
+                        className="lp-glass-subtle group flex items-center gap-3.5 rounded-[14px] p-2.5 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                      >
+                        <img
+                          src={track.coverUrl}
+                          alt=""
+                          className="h-12 w-12 shrink-0 rounded-[10px] object-cover"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.dataset.fallbackApplied !== '1') {
+                              img.dataset.fallbackApplied = '1';
+                              img.src = DEFAULT_DOREMI_ARTWORK_URL;
+                            }
+                          }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                            Vừa nghe gần đây
+                          </span>
+                          <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                            {track.title}
+                          </p>
+                          <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                            {track.artist}
+                          </p>
+                        </div>
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-glass-strong)] text-[var(--text-primary)] opacity-75 transition group-hover:opacity-100">
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                        </span>
+                      </button>
+                    ))}
                 </div>
-
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-3.5 w-3.5" style={{ color: userAccent.activeHex }} />
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                      {snapshot.featuredMix.subtitle}
-                    </span>
-                  </div>
-                  <h2 className="font-display text-[22px] font-bold leading-snug tracking-tight text-[var(--text-primary)] sm:text-[26px]">
-                    {snapshot.featuredMix.title}
-                  </h2>
-                  <p className="max-w-xl text-[13.5px] text-[var(--text-secondary)]">
-                    {snapshot.featuredMix.reason} · {snapshot.featuredMix.trackIds.length} bài hát
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                    <button
-                      type="button"
-                      data-testid="home-featured-play-btn"
-                      onClick={() =>
-                        void uiStore.playGeneratedMix(
-                          snapshot.featuredMix!,
-                          undefined,
-                          remoteTracks,
-                        )
-                      }
-                      style={{
-                        backgroundColor: userAccent.activeHex,
-                        color: userAccent.onAccentText,
-                      }}
-                      className="flex items-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold shadow-md transition hover:brightness-110"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Phát ngay
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="home-featured-open-btn"
-                      onClick={() => uiStore.openMixDetail(snapshot.featuredMix!)}
-                      className="lp-btn-ghost rounded-full px-4 py-2 text-[13px] font-medium"
-                    >
-                      Xem danh sách
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+              </section>
+            )}
+          </div>
 
           {/* Quick Picks */}
           {quickPickTracks.length > 0 && (
@@ -795,9 +817,11 @@ export function HomePage() {
                     Chọn nhanh
                   </h2>
                   <p className="text-[12px] text-[var(--text-muted)]">
-                    {snapshot.isColdStart
-                      ? 'Một số bản thu nổi bật để bắt đầu ngay'
-                      : 'Cân bằng giữa bài bạn thích và gợi ý mới'}
+                    <span className="lp-wallpaper-caption">
+                      {snapshot.isColdStart
+                        ? 'Một số bản thu nổi bật để bắt đầu ngay'
+                        : 'Cân bằng giữa bài bạn thích và gợi ý mới'}
+                    </span>
                   </p>
                 </div>
                 <button
@@ -816,8 +840,10 @@ export function HomePage() {
                     <div
                       key={track.id}
                       data-testid={`quick-pick-item-${track.id}`}
-                      className={`lp-glass-panel group flex items-center gap-3 rounded-2xl p-2.5 transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)] ${
-                        isActive ? 'ring-1 ring-[var(--user-accent)]' : ''
+                      className={`group flex items-center gap-3.5 rounded-[12px] border p-2 transition hover:border-[var(--border-subtle)] hover:bg-[var(--surface-glass-subtle)] ${
+                        isActive
+                          ? 'border-[var(--user-accent)]/50 bg-[var(--surface-glass-subtle)]'
+                          : 'border-transparent'
                       }`}
                     >
                       <button

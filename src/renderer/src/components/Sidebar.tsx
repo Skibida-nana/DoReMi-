@@ -369,7 +369,7 @@ export function Sidebar() {
                 }
               : undefined
           }
-          className="group relative mb-7 rounded-full transition-transform duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="group relative mb-4 shrink-0 rounded-full transition-transform duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <ProfileAvatar
             profile={ui.profile}
@@ -382,7 +382,7 @@ export function Sidebar() {
         </button>
 
         {/* Primary Navigation Icons (Listening & Exploring) */}
-        <nav className="flex flex-1 flex-col items-center gap-2">
+        <nav className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {primaryItems.map((item) => {
             const Icon = item.icon;
             const active = item.isActive(ui.route, ui.libraryTab);
@@ -479,7 +479,7 @@ export function Sidebar() {
         </nav>
 
         {/* Utility Navigation (Now Playing & Settings) */}
-        <div className="flex flex-col items-center gap-2 border-t border-[var(--border-subtle)] pt-4">
+        <div className="flex shrink-0 flex-col items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
           {utilityItems.map((item) => {
             const Icon = item.icon;
             const active = item.isActive(ui.route, ui.libraryTab);

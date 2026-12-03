@@ -14,6 +14,7 @@ import { uiStore } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { useLibraryBrowseAnchor, useLibraryBrowseView } from '../utils/use-library-browse';
 import { LibraryTrackMenu } from './LibraryTrackMenu';
+import { CustomSelect } from './CustomSelect';
 
 type Source = Extract<ReturnType<typeof librarySources>[number], { id: `connect:${string}` }>;
 type Item = RemoteTrackDto | RemoteAlbumDto | RemoteArtistDto;
@@ -205,14 +206,19 @@ export function RemoteLibraryBrowser({ source, snapshot, search = false }: {
               onChange={(event) => (search && !detail ? setNavigation : updateBrowse)({ query: event.target.value })} />
             {supportsHostSort && (detail || view === 'tracks') && (!search || detail) && (
               <>
-                <select aria-label="Sắp xếp bài hát" className={INPUT} value={sort ?? ''}
-                  onChange={(event) => updateBrowse({ sort: event.target.value })}>
-                  <option value="">Thứ tự của máy chủ</option>
-                  <option value="title">Tên bài</option>
-                  <option value="artist">Nghệ sĩ</option>
-                  <option value="album">Album</option>
-                  <option value="track_number">Đĩa và số bài</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Sắp xếp bài hát"
+                  className="h-9 rounded-full text-[12px]"
+                  value={sort ?? ''}
+                  options={[
+                    { value: '', label: 'Thứ tự của máy chủ' },
+                    { value: 'title', label: 'Tên bài' },
+                    { value: 'artist', label: 'Nghệ sĩ' },
+                    { value: 'album', label: 'Album' },
+                    { value: 'track_number', label: 'Đĩa và số bài' },
+                  ]}
+                  onChange={(nextSort) => updateBrowse({ sort: nextSort })}
+                />
                 {sort && <button type="button" className={BUTTON} onClick={() => updateBrowse({ descending: !browse.descending })}>
                   {browse.descending ? 'Giảm dần' : 'Tăng dần'}
                 </button>}

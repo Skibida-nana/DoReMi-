@@ -1,5 +1,3 @@
-import { useId } from 'react';
-
 interface NotSymbolProps {
   className?: string;
   size?: number;
@@ -9,116 +7,66 @@ interface NotSymbolProps {
 }
 
 /**
- * NỐT Resonance Master Symbol (RC5):
- * - Stable full-bleed vinyl disc + open sound resonance arc + center label + spindle.
- * - Shape is invariant across sizes and themes; color adapts seamlessly to System Accent,
- *   Application Accent, or Light/Dark/Monochrome contexts.
+ * NỐT Editorial Signature Monogram (`n.`):
+ * - Outlined geometric letterform `n` + signature period `.` inside a continuous squircle.
+ * - Adapts seamlessly across Light/Dark/Monochrome/System-Accent contexts while preserving
+ *   the Editorial Signature silhouette at 16–256px.
  */
 export function NotSymbol({
   className = '',
   size = 24,
   variant = 'adaptive',
   accentHex,
-  secondaryHex,
 }: NotSymbolProps) {
-  const uid = useId().replace(/:/g, '');
-  const gradId = `not-res-grad-${uid}`;
-  const discId = `not-res-disc-${uid}`;
   const isSmall = size <= 24;
 
   if (variant === 'mono-light' || variant === 'mono-dark') {
-    const stroke = variant === 'mono-light' ? '#14161E' : '#F5F6F8';
+    const fg = variant === 'mono-light' ? '#17191D' : '#F4F4F2';
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
+        viewBox="0 0 256 256"
         width={size}
         height={size}
         className={className}
         aria-hidden="true"
       >
-        <circle cx="256" cy="256" r="224" fill="none" stroke={stroke} strokeWidth="36" />
         <path
-          d="M 116 164 A 164 164 0 1 1 168 394"
-          fill="none"
-          stroke={stroke}
-          strokeWidth="32"
-          strokeLinecap="round"
-          opacity="0.9"
+          fill={fg}
+          d="M 56 76 L 86 76 L 86 94 C 98 78, 114 72, 132 72 C 160 72, 178 90, 178 122 L 178 188 L 148 188 L 148 126 C 148 108, 138 100, 122 100 C 104 100, 86 112, 86 134 L 86 188 L 56 188 Z"
         />
-        <circle cx="256" cy="256" r="88" fill={stroke} />
-        <circle cx="256" cy="256" r="28" fill="none" stroke={stroke} strokeWidth="12" opacity="0.35" />
+        <circle cx="204" cy="170" r={isSmall ? 20 : 18} fill={fg} />
       </svg>
     );
   }
 
-  const startColor =
+  const tileBg = variant === 'light' ? '#F4F4F2' : '#17191D';
+  const letterFg = variant === 'light' ? '#17191D' : '#F4F4F2';
+  const dotColor =
     accentHex ??
-    (variant === 'light'
-      ? '#7C5CFF'
-      : variant === 'dark'
-        ? '#B39DFF'
-        : 'var(--brand-accent, var(--user-accent, #8B5CF6))');
-
-  const endColor =
-    secondaryHex ??
-    (variant === 'light'
-      ? '#5B3FD9'
-      : variant === 'dark'
-        ? '#6D4AFF'
-        : 'var(--brand-accent-secondary, var(--accent-primary, #6D4AFF))');
-
-  const discTop = variant === 'light' ? '#2B2F42' : '#24283A';
-  const discBottom = variant === 'light' ? '#161924' : '#11131B';
+    (variant === 'adaptive'
+      ? 'var(--brand-warm-stone, #A69B87)'
+      : '#A69B87');
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 512 512"
+      viewBox="0 0 256 256"
       width={size}
       height={size}
       className={className}
       aria-hidden="true"
     >
-      <defs>
-        <radialGradient id={discId} cx="35%" cy="28%" r="78%">
-          <stop offset="0%" stopColor={discTop} />
-          <stop offset="100%" stopColor={discBottom} />
-        </radialGradient>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={startColor} />
-          <stop offset="100%" stopColor={endColor} />
-        </linearGradient>
-      </defs>
-      <circle cx="256" cy="256" r="240" fill={`url(#${discId})`} />
-      <circle
-        cx="256"
-        cy="256"
-        r="233"
-        fill="none"
-        stroke={startColor}
-        strokeWidth={isSmall ? 20 : 14}
-        strokeOpacity={variant === 'light' ? 0.72 : 0.62}
-      />
+      <rect x="10" y="10" width="236" height="236" rx="54" fill={tileBg} />
       <path
-        d={isSmall ? 'M 102 152 A 174 174 0 1 1 154 402' : 'M 100 156 A 176 176 0 1 1 158 404'}
-        fill="none"
-        stroke={`url(#${gradId})`}
-        strokeWidth={isSmall ? 38 : 32}
-        strokeLinecap="round"
+        fill={letterFg}
+        d={
+          isSmall
+            ? 'M 54 74 L 88 74 L 88 92 C 100 76, 116 70, 134 70 C 164 70, 182 88, 182 122 L 182 188 L 148 188 L 148 126 C 148 108, 138 100, 122 100 C 104 100, 88 112, 88 134 L 88 188 L 54 188 Z'
+            : 'M 56 82 L 84 82 L 84 98 C 94 84, 109 78, 126 78 C 152 78, 168 95, 168 124 L 168 184 L 140 184 L 140 127 C 140 110, 131 102, 117 102 C 100 102, 84 113, 84 132 L 84 184 L 56 184 Z'
+        }
       />
-      {!isSmall && (
-        <path
-          d="M 152 198 A 120 120 0 0 1 322 142"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="12"
-          strokeLinecap="round"
-          opacity="0.2"
-        />
-      )}
-      <circle cx="256" cy="256" r={isSmall ? 102 : 94} fill={`url(#${gradId})`} />
-      <circle cx="256" cy="256" r={isSmall ? 34 : 30} fill="#F7F6F2" />
+      <circle cx={isSmall ? 204 : 192} cy={isSmall ? 168 : 167} r={isSmall ? 20 : 17} fill={dotColor} />
     </svg>
   );
 }
@@ -126,21 +74,43 @@ export function NotSymbol({
 interface NotWordmarkProps {
   className?: string;
   showDot?: boolean;
+  height?: number;
 }
 
 /**
- * Clean display wordmark preserving Vietnamese diacritics (NỐT).
+ * Self-contained outlined SVG wordmark (`nốt.`) — Editorial Signature.
+ * Zero live `<text>`, invariant across Windows font configurations.
  */
-export function NotWordmark({ className = '', showDot = true }: NotWordmarkProps) {
+export function NotWordmark({ className = '', showDot = true, height = 22 }: NotWordmarkProps) {
   return (
-    <span
-      className={`font-display text-[15px] font-semibold tracking-[0.12em] ${className}`}
-      aria-label="NỐT"
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 480 256"
+      height={height}
+      className={className}
+      role="img"
+      aria-label="nốt."
     >
-      NỐT
+      <title>nốt.</title>
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M 48 98 L 76 98 L 76 113 C 86 99, 101 94, 118 94 C 144 94, 160 110, 160 138 L 160 198 L 132 198 L 132 141 C 132 125, 123 117, 109 117 C 92 117, 76 128, 76 147 L 76 198 L 48 198 Z"
+      />
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M 236 94 C 269 94, 292 116, 292 147 C 292 178, 269 200, 236 200 C 203 200, 180 178, 180 147 C 180 116, 203 94, 236 94 Z M 236 116 C 218 116, 208 129, 208 147 C 208 165, 218 178, 236 178 C 254 178, 264 165, 264 147 C 264 129, 254 116, 236 116 Z"
+      />
+      <path fill="currentColor" d="M 236 50 L 268 82 L 251 82 L 236 67 L 221 82 L 204 82 Z" />
+      <path fill="currentColor" d="M 280 28 L 298 28 L 272 60 L 258 60 Z" />
+      <path
+        fill="currentColor"
+        d="M 326 62 L 354 62 L 354 98 L 380 98 L 380 119 L 354 119 L 354 165 C 354 175, 359 178, 369 178 L 382 178 L 382 199 C 374 200, 366 200, 360 200 C 336 200, 326 188, 326 167 L 326 119 L 308 119 L 308 98 L 326 98 Z"
+      />
       {showDot && (
-        <span style={{ color: 'var(--brand-accent, var(--user-accent, #8B5CF6))' }}>.</span>
+        <circle cx="418" cy="183" r="17" fill="var(--brand-warm-stone, #A69B87)" />
       )}
-    </span>
+    </svg>
   );
 }

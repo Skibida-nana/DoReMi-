@@ -437,6 +437,7 @@ interface ProfileRow {
 
 export class ProfileService {
   private readonly db: Database.Database;
+  private readonly userDataDir: string;
   private readonly mediaDir: string;
   private readonly fontsDir: string;
   private readonly stmtGetProfile: Database.Statement;
@@ -447,6 +448,7 @@ export class ProfileService {
 
   constructor(options: { db: Database.Database; userDataDir: string }) {
     this.db = options.db;
+    this.userDataDir = options.userDataDir;
     this.mediaDir = path.join(options.userDataDir, 'profile-media');
     this.fontsDir = path.join(this.mediaDir, 'fonts');
     this.stmtGetProfile = this.db.prepare(
@@ -1070,9 +1072,45 @@ export class ProfileService {
       });
     }
 
+    const expectedRoot = parsed.kind === 'font' ? this.fontsDir : this.mediaDir;
+    const isInside = (target: string, root: string) => {
+      const rootWithSep = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+      return process.platform === 'win32'
+        ? target.toLowerCase().startsWith(rootWithSep.toLowerCase())
+        : target.startsWith(rootWithSep);
+    };
+
+    let canonicalUserData: string;
+    let resolvedRoot: string;
+    let resolvedTarget: string;
+    try {
+      const rootLinkStat = await fsPromises.lstat(expectedRoot);
+      if (rootLinkStat.isSymbolicLink()) {
+        return new Response('Forbidden: Managed media directory cannot be a symbolic link.', {
+          status: 403,
+          headers: { ...corsHeaders, 'Cache-Control': 'no-store' },
+        });
+      }
+      canonicalUserData = await fsPromises.realpath(this.userDataDir);
+      resolvedRoot = await fsPromises.realpath(expectedRoot);
+      resolvedTarget = await fsPromises.realpath(safeFilePath);
+    } catch {
+      return new Response('Not Found', {
+        status: 404,
+        headers: { ...corsHeaders, 'Cache-Control': 'no-store' },
+      });
+    }
+
+    if (!isInside(resolvedRoot, canonicalUserData) || !isInside(resolvedTarget, resolvedRoot)) {
+      return new Response('Forbidden: Media path escapes managed directory.', {
+        status: 403,
+        headers: { ...corsHeaders, 'Cache-Control': 'no-store' },
+      });
+    }
+
     let stat;
     try {
-      stat = await fsPromises.stat(safeFilePath);
+      stat = await fsPromises.stat(resolvedTarget);
     } catch {
       return new Response('Not Found', {
         status: 404,
@@ -1098,7 +1136,7 @@ export class ProfileService {
       return new Response(null, { status: 200, headers });
     }
 
-    const nodeStream = fs.createReadStream(safeFilePath);
+    const nodeStream = fs.createReadStream(resolvedTarget);
     const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
     return new Response(webStream, { status: 200, headers });
   }

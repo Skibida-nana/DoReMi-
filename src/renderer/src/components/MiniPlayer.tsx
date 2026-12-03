@@ -160,7 +160,7 @@ export function MiniPlayer() {
       <div
         role="region"
         aria-label="Trình phát thu gọn"
-        className="lp-glass-pill pointer-events-auto relative flex h-[82px] w-full max-w-[920px] items-center justify-between gap-4 rounded-full px-6"
+        className="lp-floating-player pointer-events-auto relative flex h-[74px] w-full max-w-[900px] items-center justify-between gap-4 rounded-full px-5"
       >
         {/* Left: Layout Sample 2 — strictly 5 transport controls: Shuffle | Previous | Play/Pause | Next | Playback Options */}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" data-testid="mini-player-transport-bar">
@@ -310,7 +310,7 @@ export function MiniPlayer() {
         </div>
 
         {/* Right: Favorite, Queue, Expand, Volume */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             disabled={!hasTrack}
@@ -319,7 +319,7 @@ export function MiniPlayer() {
             }}
             title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
             aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
             <Heart
               className="h-4 w-4 transition"
@@ -336,10 +336,10 @@ export function MiniPlayer() {
             onClick={() => uiStore.toggleQueue()}
             title="Hàng đợi"
             aria-label="Mở hàng đợi"
-            className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
               ui.isQueueOpen
                 ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
             }`}
           >
             <ListMusic className="h-4 w-4" />
@@ -353,7 +353,7 @@ export function MiniPlayer() {
             }}
             title="Mở NỐT Mini (Cửa sổ nổi trên Desktop)"
             aria-label="Mở trình phát nổi NỐT Mini"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
           >
             <PictureInPicture2 className="h-4 w-4" />
           </button>

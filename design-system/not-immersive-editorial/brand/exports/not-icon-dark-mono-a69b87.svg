@@ -1,0 +1,23 @@
+<svg fill="#a69b87" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>NỐT — Editorial Signature</title>
+  
+  <!-- Squircle dark surface -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="#a69b87"/>
+  <!-- Monogram 'n' optically centered with dot -->
+  <path fill="#a69b87" d="
+    M 56 82
+    L 84 82
+    L 84 98
+    C 94 84, 109 78, 126 78
+    C 152 78, 168 95, 168 124
+    L 168 184
+    L 140 184
+    L 140 127
+    C 140 110, 131 102, 117 102
+    C 100 102, 84 113, 84 132
+    L 84 184
+    L 56 184
+    Z
+  "/>
+  <!-- Signature Dot '.' in Warm Stone -->
+  <circle cx="192" cy="167" r="17" fill="#a69b87"/>
+</svg>

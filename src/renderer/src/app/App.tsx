@@ -133,7 +133,8 @@ export function App() {
     root.dataset.theme = effectiveThemeMode;
     root.dataset.quality = uiQualityPreset ?? 'balanced';
     root.classList.toggle('dark', effectiveThemeMode === 'dark');
-  }, [effectiveThemeMode, uiQualityPreset]);
+    root.style.setProperty('--glass-opacity', String(effectiveSurfaceOpacity));
+  }, [effectiveThemeMode, uiQualityPreset, effectiveSurfaceOpacity]);
 
   const dynamicCssVars = {
     '--accent-primary': palette.dominant,
@@ -308,6 +309,7 @@ export function App() {
       <ConnectPlaybackLifecycle />
       <div
         style={dynamicCssVars}
+        data-custom-wallpaper={showCustomOrdinaryBg || undefined}
         className={`relative flex h-screen w-screen overflow-hidden bg-[var(--bg-deep)] text-[var(--text-primary)] ${
           policy.reducedMotionEffective ? 'reduced-motion' : ''
         }`}
@@ -351,6 +353,9 @@ export function App() {
                 backgroundColor: isLight
                   ? `rgba(246, 247, 251, ${effectiveBgOverlay})`
                   : `rgba(8, 10, 15, ${effectiveBgOverlay})`,
+                backgroundImage: isLight
+                  ? 'linear-gradient(180deg, rgba(246, 247, 251, 0.56) 0%, rgba(246, 247, 251, 0.20) 26%, rgba(246, 247, 251, 0.06) 100%)'
+                  : undefined,
               }}
             />
           </div>
@@ -370,12 +375,13 @@ export function App() {
                 uiStore.setRouteScrollTop(scrollKey, event.currentTarget.scrollTop);
               }
             }}
+            style={!isNowPlaying ? { scrollPaddingBottom: '112px' } : undefined}
             className={
               isNowPlaying
                 ? 'flex-1 overflow-hidden'
                 : isEditorialSurface
-                  ? 'flex-1 overflow-y-auto px-6 pt-1 sm:px-9'
-                  : 'flex-1 overflow-y-auto px-6 pt-2 sm:px-9'
+                  ? 'flex-1 overflow-y-auto px-6 pt-1 pb-28 sm:px-9'
+                  : 'flex-1 overflow-y-auto px-6 pt-2 pb-28 sm:px-9'
             }
           >
             <AppErrorBoundary
