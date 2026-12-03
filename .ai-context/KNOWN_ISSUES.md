@@ -1,5 +1,7 @@
 # KNOWN_ISSUES.md — Theo dõi lỗi, Tồn đọng & Chống Regression
 
+- **03/12/2026 · Final Windows RC**: Đã gỡ blocker FFmpeg cho full regression. Tám SKIP thuộc foobar2000 native encoders và QAAC runtime tùy chọn. `NOT-UX-09` vẫn `PARTIALLY_FIXED`; kiểm contrast/keyboard/DPI toàn app và LAN/Remote 2 máy còn UAT. UX-37 cần profile release riêng để bỏ diagnostics/hook nội bộ trước Stable. [Audit](../docs/phase-7/NOT_FINAL_TECHNICAL_AUDIT.md)
+
 - **Phase 7.4** UI-BACKLOG-02 đã có Library chọn từng nguồn và chờ nghiệm thu tích hợp. Host cũ giữ tính năng phân trang hiện hữu. Thứ tự phía Host, album key theo bài và catalog revision phụ thuộc phiên bản Host. Credits nhiều vai trò, release ID và nhận dạng tệp thay tại cùng path ngoài tín hiệu hiện có tiếp tục theo dõi. [Tiến độ](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
 
 > FIX4-R3 đã `PRODUCT_OWNER_UAT_PASS` theo xác nhận tổng thể của chủ dự án. Tình trạng chờ ở các ứng viên FIX3/FIX4/R2 là lịch sử; giữ kết quả thật theo build, không yêu cầu chạy lại để đóng R3. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)

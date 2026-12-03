@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
-
-  <g fill="none" stroke="none">
-    <!-- Outer vinyl / letter O body -->
-    <circle cx="512" cy="620" r="238" stroke="#F7F5F0" stroke-width="82" />
-    <!-- Subtle concentric vinyl groove -->
-    <circle cx="512" cy="620" r="152" stroke="#F7F5F0" stroke-width="18" opacity="0.85" />
-    <!-- Center label ring & spindle hole -->
-    <circle cx="512" cy="620" r="78" fill="#F7F5F0" />
-    <circle cx="512" cy="620" r="25" fill="#252523" />
-    <!-- Vietnamese circumflex ^ -->
-    <path d="M 370 314 L 512 194 L 654 314" stroke="#F7F5F0" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Vietnamese acute accent ´ -->
-    <path d="M 638 214 L 740 126" stroke="#F7F5F0" stroke-width="56" stroke-linecap="round" fill="none" />
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>n. — Mono Light</title><path fill="#17191D" d="M 54 74 L 88 74 L 88 92 C 100 76, 116 70, 134 70 C 164 70, 182 88, 182 122 L 182 188 L 148 188 L 148 126 C 148 108, 138 100, 122 100 C 104 100, 88 112, 88 134 L 88 188 L 54 188 Z"/><circle cx="204" cy="168" r="19" fill="#17191D"/></svg>

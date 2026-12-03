@@ -63,7 +63,8 @@ test('Phase 4.5F: resources/codecs/manifest.json validates cleanly & license dis
 
   // Verify electron-builder.yml keeps codecs as external resources outside ASAR
   const builderYml = await fs.readFile(path.resolve(process.cwd(), 'electron-builder.yml'), 'utf8');
-  assert.match(builderYml, /extraResources:\s*[\r\n]+\s*-\s*from:\s*resources\/codecs\s*[\r\n]+\s*to:\s*codecs/m);
+  assert.match(builderYml, /-\s*from:\s*resources\/codecs\/manifest\.json\s*[\r\n]+\s*to:\s*codecs\/manifest\.json/m);
+  assert.doesNotMatch(builderYml, /from:\s*resources\/codecs\s*$/m);
 });
 
 test('Phase 4.5I: Packaged vs Dev vs Portable resource path resolution avoids hardcoded drive letters', () => {

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>n. — Editorial Signature Monochrome Symbol (Transparent)</title>
+  <path fill="#17191D" d="
+    M 56 76
+    L 86 76
+    L 86 94
+    C 98 78, 114 72, 132 72
+    C 160 72, 178 90, 178 122
+    L 178 188
+    L 148 188
+    L 148 126
+    C 148 108, 138 100, 122 100
+    C 104 100, 86 112, 86 134
+    L 86 188
+    L 56 188
+    Z
+  "/>
+  <circle cx="204" cy="170" r="19" fill="#17191D"/>
+</svg>

@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type CSSProperties,
 } from 'react';
+import { CustomSelect } from '../components/CustomSelect';
 import {
   ArrowLeft,
   ChevronDown,
@@ -2552,20 +2553,21 @@ export function NowPlayingPage() {
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
-                <select
+                <CustomSelect
                   data-testid="lyrics-encoding-select"
-                  aria-label="Bảng mã file lời bài hát"
+                  ariaLabel="Bảng mã file lời bài hát"
                   value={lyricsImportEncoding}
-                  onChange={(e) => setLyricsImportEncoding(e.target.value as LyricsEncodingOption)}
-                  className="lp-surface-input h-9 rounded-full px-3 text-[11.5px] font-medium focus:outline-none"
-                >
-                  <option value="auto">Tự động nhận diện</option>
-                  {getSupportedLyricsEncodings().map((enc) => (
-                    <option key={enc} value={enc}>
-                      {enc.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
+                  align="start"
+                  onChange={(next) => setLyricsImportEncoding(next as LyricsEncodingOption)}
+                  className="h-9 rounded-full text-[11.5px]"
+                  options={[
+                    { value: 'auto', label: 'Tự động nhận diện' },
+                    ...getSupportedLyricsEncodings().map((enc) => ({
+                      value: enc,
+                      label: enc.toUpperCase(),
+                    })),
+                  ]}
+                />
                 <button
                   type="button"
                   onClick={() => {

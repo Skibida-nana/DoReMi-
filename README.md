@@ -1,6 +1,6 @@
-# DoReMi Desktop (Windows) — Offline Hi-Res Audio Player
+# NỐT Desktop (Windows) — Offline Hi-Res Audio Player
 
-**Designed & Developed by `kamisamao`** · **Version**: `1.0.0-rc.9` (`RELEASE CANDIDATE - PHASE 6.1–6.5 CORE UAT 16/16 VERIFIED`)
+**Designed & Developed by `kamisamao`** · **Version**: `1.0.0` (`WINDOWS STABLE CANDIDATE — PRIVATE_UNSIGNED_V1_0_0_READY · PUBLIC_SIGNING_PENDING`)
 
 Ứng dụng nghe nhạc Lossless & Hi-Res chạy **100% cục bộ và offline trên Windows PC**, xây dựng bằng **Electron + React + TypeScript + electron-vite + SQLite (`better-sqlite3`) + `@mgz-dev/alac` + `music-metadata` + `electron-builder`**.
 
@@ -20,7 +20,7 @@
 DoReMi/
 ├── electron.vite.config.ts              # Build Main, Preload (CJS sandbox), Renderer (React.lazy)
 ├── electron-builder.yml                 # Đóng gói Windows NSIS Installer, Portable EXE, Portable ZIP
-├── package.json                         # v1.0.0-rc.9 & scripts (docs:sync, build, dist, test:electron)
+├── package.json                         # v1.0.0 & scripts (docs:sync, build, dist, test:electron)
 ├── docs/
 │   ├── USER_GUIDE.md                    # Tự động đồng bộ từ src/shared/user-guide/guide-content.ts
 │   ├── phase-5.2/                       # Báo cáo kỹ thuật, UAT checklist & Verification reports

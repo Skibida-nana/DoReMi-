@@ -457,6 +457,9 @@ export class ConnectClientService {
         keepAliveMsecs: AGENT_KEEP_ALIVE_MSECS,
         maxSockets: AGENT_MAX_SOCKETS,
         maxFreeSockets: AGENT_MAX_FREE_SOCKETS,
+        // Fresh LAN sockets need a peer certificate for the pinned SPKI check.
+        // TLS session resumption can omit it, while keep-alive socket reuse still works.
+        maxCachedSessions: 0,
       });
       this.scopedAgents.set(key, agent);
     }
@@ -3922,7 +3925,7 @@ export class ConnectClientService {
 
       req.on('socket', (socket) => {
         const tlsSock = socket as tls.TLSSocket;
-        if (!tlsSock.connecting && tlsSock.getPeerCertificate?.(true)?.raw) {
+        if (!tlsSock.connecting && req.reusedSocket) {
           // Reused keep-alive TLS socket: re-verify SPKI pin on microtask before flushing request
           queueMicrotask(() => verifyAndSend(tlsSock));
         } else {

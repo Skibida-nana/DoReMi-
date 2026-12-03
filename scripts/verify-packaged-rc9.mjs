@@ -23,7 +23,14 @@ const reportOut = reportFlagIdx >= 0
   ? path.resolve(projectRoot, process.argv[reportFlagIdx + 1])
   : path.join(projectRoot, 'qa', 'logs', 'phase65-packaged-rc9-verification.json');
 
-const packagedExe = path.join(releaseBaseDir, 'win-unpacked', 'DoReMi.exe');
+function resolvePackagedExecutable(candidateDir) {
+  const unpacked = path.join(candidateDir, 'win-unpacked');
+  return ['NỐT.exe', 'DoReMi.exe']
+    .map((filename) => path.join(unpacked, filename))
+    .find((filename) => fs.existsSync(filename)) ?? path.join(unpacked, 'NỐT.exe');
+}
+
+const packagedExe = resolvePackagedExecutable(releaseBaseDir);
 const asarPath = path.join(releaseBaseDir, 'win-unpacked', 'resources', 'app.asar');
 const unpackedSqliteNode = path.join(
   releaseBaseDir,
@@ -43,7 +50,7 @@ const fixFour = process.argv.includes('--fix4');
 const fixFourR2 = process.argv.includes('--fix4r2');
 const upgradeFlag = process.argv.indexOf('--upgrade-from');
 if (!useDevRuntime) {
-  assert.equal(fs.existsSync(packagedExe), true, `Missing packaged DoReMi.exe at ${packagedExe}`);
+  assert.equal(fs.existsSync(packagedExe), true, `Missing packaged executable at ${packagedExe}`);
   assert.equal(fs.existsSync(asarPath), true, `Missing app.asar at ${asarPath}`);
   assert.equal(
     fs.existsSync(unpackedSqliteNode),
@@ -52,8 +59,9 @@ if (!useDevRuntime) {
   );
 
   const asarContent = fs.readFileSync(asarPath, 'latin1');
+  const pkgVersion = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')).version;
   const requiredTokens = [
-    '"version": "1.0.0-rc.9"',
+    `"version": "${pkgVersion}"`,
     'HostPowerManager',
     'destroyScopedAgents',
     'getPooledSocketCounts',
@@ -232,7 +240,7 @@ try {
 
   let upgrade = null;
   if (upgradeFlag >= 0) {
-    const oldExe = path.resolve(projectRoot, process.argv[upgradeFlag + 1], 'win-unpacked', 'DoReMi.exe');
+    const oldExe = resolvePackagedExecutable(path.resolve(projectRoot, process.argv[upgradeFlag + 1]));
     const oldProfile = path.join(tmpRoot, 'older-profile');
     fs.mkdirSync(oldProfile, { recursive: true });
     const oldResult = path.join(tmpRoot, 'old-result.json');

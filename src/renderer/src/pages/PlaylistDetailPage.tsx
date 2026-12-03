@@ -22,6 +22,7 @@ import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { naturalCompare } from '../../../shared/utils/natural-sort';
 import { matchesVietnameseQuery } from '../utils/vietnamese-search';
+import { CustomSelect } from '../components/CustomSelect';
 
 type PlaylistViewSort = 'custom' | 'title' | 'artist' | 'album' | 'duration';
 
@@ -477,18 +478,17 @@ export function PlaylistDetailPage() {
               />
             </div>
 
-            <select
+            <CustomSelect
               value={addAlbumFilter}
-              onChange={(e) => setAddAlbumFilter(e.target.value)}
-              className="lp-surface-input h-9 max-w-[210px] rounded-full px-3 text-[12px] outline-none"
-            >
-              <option value="all">Tất cả Album</option>
-              {albumOptions.map((alb) => (
-                <option key={alb} value={alb}>
-                  {alb}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Lọc theo Album"
+              align="start"
+              onChange={(next) => setAddAlbumFilter(next)}
+              className="h-9 max-w-[210px] rounded-full text-[12px]"
+              options={[
+                { value: 'all', label: 'Tất cả Album' },
+                ...albumOptions.map((alb) => ({ value: alb, label: alb })),
+              ]}
+            />
 
             <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
               <input
@@ -587,18 +587,20 @@ export function PlaylistDetailPage() {
       {canonicalItems.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <CustomSelect
               value={viewSort}
-              onChange={(e) => setViewSort(e.target.value as PlaylistViewSort)}
-              aria-label="Kiểu hiển thị thứ tự playlist"
-              className="lp-surface-input h-9 rounded-full px-3.5 text-[12px] outline-none"
-            >
-              <option value="custom">Thứ tự Playlist (kéo thả để sắp xếp)</option>
-              <option value="title">Xem theo Tên bài A–Z</option>
-              <option value="artist">Xem theo Nghệ sĩ A–Z</option>
-              <option value="album">Xem theo Album</option>
-              <option value="duration">Xem theo Thời lượng</option>
-            </select>
+              onChange={(next) => setViewSort(next as PlaylistViewSort)}
+              ariaLabel="Kiểu hiển thị thứ tự playlist"
+              align="start"
+              className="h-9 rounded-full text-[12px]"
+              options={[
+                { value: 'custom', label: 'Thứ tự Playlist (kéo thả để sắp xếp)' },
+                { value: 'title', label: 'Xem theo Tên bài A–Z' },
+                { value: 'artist', label: 'Xem theo Nghệ sĩ A–Z' },
+                { value: 'album', label: 'Xem theo Album' },
+                { value: 'duration', label: 'Xem theo Thời lượng' },
+              ]}
+            />
             {viewSort !== 'custom' && (
               <span className="text-[11.5px] text-[var(--text-muted)]">
                 Chế độ xem tạm — thứ tự gốc của playlist vẫn được giữ nguyên

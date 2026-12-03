@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { NotSymbol } from '../assets/brand/NotBrandMark';
+import { relativeLuminance } from '../utils/theme-presets';
 import {
   INITIAL_MINI_PLAYER_SNAPSHOT,
   type MiniPlayerActionPayload,
@@ -25,6 +26,14 @@ function formatClock(sec: number): string {
   const mins = Math.floor(total / 60);
   const secs = total % 60;
   return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function getContrastOnAccent(hex: string): '#FFFFFF' | '#0F1117' | '#000000' {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#FFFFFF';
+  const luminance = relativeLuminance(hex) + 0.05;
+  if (1.05 / luminance >= 4.5) return '#FFFFFF';
+  if (luminance / (relativeLuminance('#0F1117') + 0.05) >= 4.5) return '#0F1117';
+  return '#000000';
 }
 
 export function DesktopMiniPlayerApp() {
@@ -151,7 +160,7 @@ export function DesktopMiniPlayerApp() {
             data-testid="mini-play-btn"
             onClick={() => dispatch({ type: 'toggle-play' })}
             aria-label={snap.isPlaying ? 'Tạm dừng' : 'Phát'}
-            style={{ backgroundColor: accent, color: '#FFFFFF' }}
+            style={{ backgroundColor: accent, color: getContrastOnAccent(accent) }}
             className="flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition hover:brightness-110"
           >
             {snap.isPlaying ? (
@@ -321,7 +330,7 @@ export function DesktopMiniPlayerApp() {
             data-testid="mini-play-btn"
             onClick={() => dispatch({ type: 'toggle-play' })}
             aria-label={snap.isPlaying ? 'Tạm dừng' : 'Phát'}
-            style={{ backgroundColor: accent, color: '#FFFFFF' }}
+            style={{ backgroundColor: accent, color: getContrastOnAccent(accent) }}
             className="flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition hover:brightness-110"
           >
             {snap.isPlaying ? (

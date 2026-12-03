@@ -33,6 +33,7 @@ import { AlbumCoverflow } from '../components/AlbumCoverflow';
 import { LibraryBackToTopButton } from '../components/LibraryBackToTopButton';
 import { LibraryFoldersTab } from '../components/LibraryFoldersTab';
 import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
+import { CustomSelect } from '../components/CustomSelect';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
 import { RemoteLibraryBrowser } from '../components/RemoteLibraryBrowser';
 import {
@@ -780,7 +781,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
         const filtersExpanded = showFilterBar || activeFilterCount > 0;
 
         return (
-          <div className="lp-glass-panel space-y-3 rounded-[22px] px-4 py-3">
+          <div className="lp-glass-subtle space-y-3 rounded-[16px] px-4 py-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1">
                 {tabs.map((tab) => {
@@ -870,15 +871,16 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                 )}
 
                 {ui.libraryTab === 'albums' && (
-                  <select
-                    aria-label="Cách hiển thị Album"
+                  <CustomSelect
+                    ariaLabel="Cách hiển thị Album"
                     value={browse.view}
-                    className="lp-surface-input h-9 rounded-full px-3 text-[12px]"
-                    onChange={(event) => updateBrowse({ view: event.target.value })}
-                  >
-                    <option value="">Coverflow và lưới</option>
-                    <option value="grid">Lưới</option>
-                  </select>
+                    className="h-9 rounded-full text-[12px]"
+                    onChange={(nextView) => updateBrowse({ view: nextView })}
+                    options={[
+                      { value: '', label: 'Coverflow và lưới' },
+                      { value: 'grid', label: 'Lưới' },
+                    ]}
+                  />
                 )}
 
                 <button
@@ -907,51 +909,57 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
             {isTrackTableTab && filtersExpanded && (
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
                 {ui.libraryTab === 'songs' && (
-                  <select
-                    aria-label="Bộ sưu tập thông minh"
+                  <CustomSelect
+                    ariaLabel="Bộ sưu tập thông minh"
                     data-testid="library-smart-collection-select"
                     value={smartCollection}
-                    className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
-                    onChange={(event) => setSmartCollection(event.target.value as SmartCollectionKind)}
-                  >
-                    <option value="all">Tất cả bài hát</option>
-                    <option value="recently-played">Nghe gần đây</option>
-                    <option value="recently-added">Mới thêm gần đây</option>
-                    <option value="frequently-played">Nghe nhiều nhất</option>
-                    <option value="rediscover">Nghe lại (Rediscover)</option>
-                    <option value="unplayed">Chưa nghe trong NỐT</option>
-                  </select>
+                    align="start"
+                    className="h-8 rounded-full text-[12px]"
+                    onChange={(next) => setSmartCollection(next as SmartCollectionKind)}
+                    options={[
+                      { value: 'all', label: 'Tất cả bài hát' },
+                      { value: 'recently-played', label: 'Nghe gần đây' },
+                      { value: 'recently-added', label: 'Mới thêm gần đây' },
+                      { value: 'frequently-played', label: 'Nghe nhiều nhất' },
+                      { value: 'rediscover', label: 'Nghe lại (Rediscover)' },
+                      { value: 'unplayed', label: 'Chưa nghe trong NỐT' },
+                    ]}
+                  />
                 )}
 
-                <select
+                <CustomSelect
                   value={statusFilter}
-                  onChange={(e) => updateBrowse({ status: e.target.value })}
-                  aria-label="Lọc trạng thái file"
-                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
-                >
-                  <option value="all">Tất cả trạng thái</option>
-                  <option value="available">Sẵn sàng phát</option>
-                  <option value="missing">Tất cả bài lỗi / thiếu</option>
-                  <option value="source_unavailable">Nguồn không khả dụng</option>
-                  <option value="access_error">Lỗi truy cập</option>
-                </select>
+                  onChange={(next) => updateBrowse({ status: next })}
+                  ariaLabel="Lọc trạng thái file"
+                  align="start"
+                  className="h-8 rounded-full text-[12px]"
+                  options={[
+                    { value: 'all', label: 'Tất cả trạng thái' },
+                    { value: 'available', label: 'Sẵn sàng phát' },
+                    { value: 'missing', label: 'Tất cả bài lỗi / thiếu' },
+                    { value: 'source_unavailable', label: 'Nguồn không khả dụng' },
+                    { value: 'access_error', label: 'Lỗi truy cập' },
+                  ]}
+                />
 
-                <select
+                <CustomSelect
                   value={sortMode}
-                  onChange={(e) => updateBrowse({ sort: e.target.value })}
-                  aria-label="Sắp xếp bài hát"
-                  className="lp-surface-input h-8 rounded-full px-3 text-[12px] focus:outline-none"
-                >
-                  <option value="recent">Mới thêm gần đây</option>
-                  <option value="title">Tên bài</option>
-                  <option value="artist">Nghệ sĩ</option>
-                  <option value="album">Theo Album</option>
-                  <option value="folder">Theo thư mục</option>
-                  <option value="filename">Theo tên file</option>
-                  <option value="track_number">Theo Track #</option>
-                  <option value="duration">Thời lượng dài nhất</option>
-                  <option value="year">Năm phát hành</option>
-                </select>
+                  onChange={(next) => updateBrowse({ sort: next })}
+                  ariaLabel="Sắp xếp bài hát"
+                  align="start"
+                  className="h-8 rounded-full text-[12px]"
+                  options={[
+                    { value: 'recent', label: 'Mới thêm gần đây' },
+                    { value: 'title', label: 'Tên bài' },
+                    { value: 'artist', label: 'Nghệ sĩ' },
+                    { value: 'album', label: 'Theo Album' },
+                    { value: 'folder', label: 'Theo thư mục' },
+                    { value: 'filename', label: 'Theo tên file' },
+                    { value: 'track_number', label: 'Theo Track #' },
+                    { value: 'duration', label: 'Thời lượng dài nhất' },
+                    { value: 'year', label: 'Năm phát hành' },
+                  ]}
+                />
 
                 <button
                   type="button"
@@ -963,17 +971,20 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                   {descending ? 'Đảo chiều' : 'Thứ tự mặc định'}
                 </button>
 
-                <select
-                  aria-label="Lọc theo thông tin bài hát"
+                <CustomSelect
+                  ariaLabel="Lọc theo thông tin bài hát"
                   value={facet}
-                  className="lp-surface-input h-8 rounded-full px-3 text-[12px]"
-                  onChange={(event) => updateBrowse({ facet: event.target.value, facetValue: '' })}
-                >
-                  <option value="">Thông tin bài hát</option>
-                  {Object.entries(FACETS).map(([key, field]) => (
-                    <option key={key} value={key}>{field.label}</option>
-                  ))}
-                </select>
+                  align="start"
+                  className="h-8 rounded-full text-[12px]"
+                  onChange={(next) => updateBrowse({ facet: next, facetValue: '' })}
+                  options={[
+                    { value: '', label: 'Thông tin bài hát' },
+                    ...Object.entries(FACETS).map(([key, field]) => ({
+                      value: key,
+                      label: field.label,
+                    })),
+                  ]}
+                />
 
                 {facet && (
                   <input
@@ -1121,8 +1132,8 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
 
       {/* Tab Content: Songs & Favorites */}
       {isTrackTableTab && (
-        <div className="lp-glass-panel overflow-hidden rounded-[24px]">
-          <div className="grid grid-cols-[44px_minmax(0,1.7fr)_minmax(0,1fr)_175px_72px_144px] items-center gap-4 border-b border-[var(--border-subtle)] px-5 py-3 text-[11px] font-semibold tracking-[0.08em] text-[var(--text-muted)] uppercase">
+        <div className="overflow-hidden rounded-[14px]">
+          <div className="grid grid-cols-[44px_minmax(0,1.7fr)_minmax(0,1fr)_175px_72px_144px] items-center gap-4 border-b border-[var(--border-subtle)] px-4 py-2.5 text-[11px] font-semibold tracking-[0.08em] text-[var(--text-muted)] uppercase">
             <span>{multiSelectMode ? 'Chọn' : '#'}</span>
             <span>Bài hát</span>
             <span className="hidden md:block">Album</span>
@@ -1171,6 +1182,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         if (multiSelectMode) {
@@ -1185,7 +1197,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         }
                       }
                     }}
-                    className={`group grid h-[62px] cursor-pointer grid-cols-[44px_minmax(0,1.7fr)_minmax(0,1fr)_175px_72px_144px] items-center gap-4 px-5 transition ${
+                    className={`group grid h-[62px] cursor-pointer grid-cols-[44px_minmax(0,1.7fr)_minmax(0,1fr)_175px_72px_144px] items-center gap-4 rounded-[10px] px-4 transition ${
                       isSelected
                         ? 'bg-[var(--surface-hover)] ring-1 ring-inset ring-[var(--user-accent)]/40'
                         : isMissing
@@ -1282,7 +1294,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                       ) : (
                         <span
                           title={track.formatBadge}
-                          className="truncate rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                          className="font-mono-tabular truncate text-[12px] text-[var(--text-muted)]"
                         >
                           {track.formatBadge}
                         </span>
@@ -1309,7 +1321,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         onClick={() => openMetadataEditor(track)}
                         title="Chỉnh sửa thông tin bài hát"
                         aria-label={`Chỉnh sửa thông tin ${track.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] opacity-75 transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] group-hover:opacity-100"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] opacity-0 transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] group-hover:opacity-100 group-focus-within:opacity-100"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -1342,7 +1354,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         }
                         title="Thêm vào Playlist"
                         aria-label={`Thêm ${track.title} vào Playlist`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] opacity-0 transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] group-hover:opacity-100 group-focus-within:opacity-100"
                       >
                         <ListPlus className="h-3.5 w-3.5" />
                       </button>
@@ -1355,7 +1367,7 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         }}
                         title="Xóa khỏi thư viện (giữ file gốc)"
                         aria-label={`Xóa ${track.title} khỏi thư viện`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-rose-500/15 hover:text-rose-500"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] opacity-0 transition hover:bg-rose-500/15 hover:text-rose-500 group-hover:opacity-100 group-focus-within:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

@@ -17,6 +17,7 @@ import type { TrackRecord } from '../../../shared/types/track';
 import { libraryStore, useLibraryState } from '../stores/library-store';
 import { uiStore } from '../stores/ui-store';
 import { OverlayPortal } from './OverlayLayer';
+import { CustomSelect } from './CustomSelect';
 
 export type SourcesModalTab = 'folders' | 'missing' | 'exclusions';
 
@@ -428,23 +429,25 @@ export function LibrarySourcesAndMissingModal({
                           )}
 
                           {prop.candidates.length > 0 && (
-                            <select
+                            <CustomSelect
                               value={chosen}
-                              onChange={(e) =>
+                              ariaLabel="Chọn tệp liên kết lại"
+                              align="start"
+                              onChange={(nextVal) =>
                                 setSelectedRelinks((prev) => ({
                                   ...prev,
-                                  [prop.trackId]: e.target.value,
+                                  [prop.trackId]: nextVal,
                                 }))
                               }
-                              className="lp-surface-input mt-2 h-8 w-full rounded-lg px-2.5 text-[11.5px] outline-none"
-                            >
-                              <option value="">-- Không áp dụng cho bài này --</option>
-                              {prop.candidates.map((cand) => (
-                                <option key={cand.filePath} value={cand.filePath}>
-                                  [{cand.score}đ] {cand.relativePath}
-                                </option>
-                              ))}
-                            </select>
+                              className="mt-2 h-8 w-full rounded-lg text-[11.5px]"
+                              options={[
+                                { value: '', label: '-- Không áp dụng cho bài này --' },
+                                ...prop.candidates.map((cand) => ({
+                                  value: cand.filePath,
+                                  label: `[${cand.score}đ] ${cand.relativePath}`,
+                                })),
+                              ]}
+                            />
                           )}
                         </div>
                       );

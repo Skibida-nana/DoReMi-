@@ -123,6 +123,22 @@ const losslessApi: LosslessDesktopApi = {
   deleteEditorialFont: (fontId: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.PREFERENCES_DELETE_EDITORIAL_FONT, fontId),
 
+  getSystemAppearance: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SYSTEM_GET_APPEARANCE),
+
+  onSystemAppearanceChanged: (
+    callback: (snapshot: import('../shared/types/stage5').SystemAppearanceSnapshot) => void,
+  ) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      snapshot: import('../shared/types/stage5').SystemAppearanceSnapshot,
+    ) => {
+      callback(snapshot);
+    };
+    ipcRenderer.on(IPC_CHANNELS.SYSTEM_APPEARANCE_CHANGED, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.SYSTEM_APPEARANCE_CHANGED, listener);
+  },
+
   // Stage 5: Real SQLite Listening Statistics
   recordListeningSession: (input: ListeningSessionInput) =>
     ipcRenderer.invoke(IPC_CHANNELS.STATISTICS_RECORD_SESSION, input),

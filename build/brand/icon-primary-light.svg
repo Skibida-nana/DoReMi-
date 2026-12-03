@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
-  <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="#EAE4D8" />
-
-  <g fill="none" stroke="none">
-    <!-- Outer vinyl / letter O body -->
-    <circle cx="512" cy="620" r="238" stroke="#252523" stroke-width="82" />
-    <!-- Subtle concentric vinyl groove -->
-    <circle cx="512" cy="620" r="152" stroke="#A69B87" stroke-width="18" opacity="0.85" />
-    <!-- Center label ring & spindle hole -->
-    <circle cx="512" cy="620" r="78" fill="#252523" />
-    <circle cx="512" cy="620" r="25" fill="#EAE4D8" />
-    <!-- Vietnamese circumflex ^ -->
-    <path d="M 370 314 L 512 194 L 654 314" stroke="#252523" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Vietnamese acute accent ´ -->
-    <path d="M 638 214 L 740 126" stroke="#252523" stroke-width="56" stroke-linecap="round" fill="none" />
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>n. — Primary Icon</title><rect x="12" y="12" width="232" height="232" rx="52" fill="#17191D"/><path fill="#F4F4F2" d="M 56 82 L 84 82 L 84 98 C 94 84, 109 78, 126 78 C 152 78, 168 95, 168 124 L 168 184 L 140 184 L 140 127 C 140 110, 131 102, 117 102 C 100 102, 84 113, 84 132 L 84 184 L 56 184 Z"/><circle cx="192" cy="167" r="17" fill="#A69B87"/></svg>

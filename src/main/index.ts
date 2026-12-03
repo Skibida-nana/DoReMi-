@@ -22,6 +22,7 @@ import { LibraryService } from './services/library-service';
 import { LyricsService } from './services/lyrics-service';
 import { PlaylistService } from './services/playlist-service';
 import { ProfileService } from './services/profile-service';
+import { SystemAppearanceService } from './services/system-appearance-service';
 import { StatisticsService } from './services/statistics-service';
 import { ConnectClientService } from './services/connect/connect-client';
 import { ConnectWorkBarrier } from './services/connect/connect-work-barrier';
@@ -78,6 +79,7 @@ registerPrivilegedAudioScheme();
 let dbConnection: DatabaseConnection | null = null;
 let diagnosticsService: DiagnosticsService | null = null;
 let activeLibraryService: LibraryService | null = null;
+let activeSystemAppearanceService: SystemAppearanceService | null = null;
 let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
 const connectWork = new ConnectWorkBarrier();
@@ -337,12 +339,16 @@ function initializeApplication(): void {
     },
   });
 
+  const systemAppearanceService = new SystemAppearanceService();
+  activeSystemAppearanceService = systemAppearanceService;
+
   registerIpcHandlers({
     libraryService,
     artworkService,
     lyricsService,
     playlistService,
     profileService,
+    systemAppearanceService,
     statisticsService,
     diagnosticsService,
     connectHostService,
@@ -425,6 +431,17 @@ function initializeApplication(): void {
       // Ignore tray creation failure in headless/restricted environments
     }
   }
+  systemAppearanceService.attach(mainWindow, appTray, (snapshot) => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('system:appearance-changed', snapshot);
+    }
+    try {
+      systemAppearanceService.syncRuntimeIcons(profileService.getPreferences());
+    } catch {
+      // Ignore if profile DB is closed
+    }
+  });
+  systemAppearanceService.syncRuntimeIcons(profileService.getPreferences());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') {
       return;
@@ -736,7 +753,7 @@ function initializeApplication(): void {
                     return { source, elapsedMs };
                   };
 
-                  (await waitForSelector('[aria-label="Tìm kiếm nhạc"]')).click();
+                  (await waitForSelector('[data-testid="sidebar-nav-search"]')).click();
                   const local = await waitFor(() => {
                     const input = document.querySelector('input[placeholder^="Tìm bài hát"]');
                     if (input && input.value !== first.title) {
@@ -747,15 +764,15 @@ function initializeApplication(): void {
                     return [...document.querySelectorAll('button')].find((row) => row.textContent.includes(first.title));
                   }, 'Local Search result');
                   const localEnding = await playAndWait(local, 'local');
-                  navServerBtn.click();
-                  (await waitForSelector('[data-testid="server-tab-connect"]')).click();
+                  (await waitForSelector('[role="combobox"][aria-label="Nguồn nhạc"]')).click();
+                  const hostOption = await waitForSelector('[role="listbox"] [role="option"]:nth-child(2)');
+                  hostOption.click();
                   setQuery(await waitForSelector('[data-testid="remote-search-input"]'));
-                  (await waitForSelector('[data-testid="remote-search-submit-btn"]')).click();
                   const lan = await waitFor(() => {
                     const row = [...document.querySelectorAll('[data-testid^="remote-track-row-"]')]
                       .find((item) => item.textContent.includes(first.title));
                     return [...(row?.querySelectorAll('button') ?? [])]
-                      .find((button) => button.textContent.trim() === 'Phát');
+                      .find((button) => button.getAttribute('aria-label') === 'Phát');
                   }, 'LAN Search result');
                   searchContinuity = [localEnding, await playAndWait(lan, 'lan')];
                 }
@@ -858,6 +875,8 @@ app.on('window-all-closed', () => {
 });
 
 registerQuitCleanup(app, async () => {
+  activeSystemAppearanceService?.dispose();
+  activeSystemAppearanceService = null;
   miniPlayerManager?.destroyOnQuit();
   miniPlayerManager = null;
   if (appTray) {

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Globe, Wifi } from 'lucide-react';
-import { NotSymbol, NotWordmark } from '../assets/brand/NotBrandMark';
+import { NotWordmark } from '../assets/brand/NotBrandMark';
 import { useConnectState } from '../stores/connect-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 
@@ -31,11 +31,10 @@ export function TopHeader() {
         <button
           type="button"
           onClick={() => uiStore.navigate('home')}
-          className="flex items-center gap-2 text-left transition hover:opacity-90"
-          aria-label="NỐT — Trang chủ"
+          className="flex items-center text-left transition hover:opacity-85"
+          aria-label="nốt. — Trang chủ"
         >
-          <NotSymbol size={20} className="transition-colors duration-500" />
-          <NotWordmark className="text-[var(--text-primary)]" />
+          <NotWordmark height={23} className="text-[var(--text-primary)]" />
         </button>
 
         {(canGoBack || canGoForward) && (
@@ -81,9 +80,9 @@ export function TopHeader() {
           title="Đang duyệt nguồn từ xa — nhấn để mở NỐT Connect"
         >
           {connect.clientSnapshot?.activeTransport === 'remote-https' ? (
-            <Globe className="h-3 w-3 text-emerald-400" />
+            <Globe className="h-3 w-3 text-[var(--status-success)]" />
           ) : (
-            <Wifi className="h-3 w-3 text-sky-400" />
+            <Wifi className="h-3 w-3 text-[var(--status-info)]" />
           )}
           <span className="max-w-[160px] truncate">{activeRemoteSource.displayName}</span>
         </button>

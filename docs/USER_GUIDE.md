@@ -1,6 +1,6 @@
 # NỐT Desktop (Windows) — Hướng Dẫn Sử Dụng
 
-> **Phiên bản tài liệu:** v1.0.0-rc.9 · **Nhà phát triển:** kamisamao
+> **Phiên bản tài liệu:** v1.0.0 · **Nhà phát triển:** kamisamao
 > Tài liệu hướng dẫn sử dụng ngoại tuyến đồng bộ cùng phiên bản ứng dụng DoReMi Desktop (Windows).
 > *(Tệp này được tạo tự động từ Single Source of Truth trong `src/shared/user-guide/guide-content.ts` thông qua `scripts/sync-user-guide.mjs`.)*
 

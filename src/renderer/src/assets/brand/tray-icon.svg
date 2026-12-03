@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="NỐT">
-  <rect x="0" y="0" width="1024" height="1024" rx="256" ry="256" fill="#252523" />
-
-  <g fill="none" stroke="none">
-    <!-- Simplified bold O / Vinyl rim -->
-    <circle cx="512" cy="628" r="236" stroke="#EAE4D8" stroke-width="100" />
-    <!-- Center label / spindle dot -->
-    <circle cx="512" cy="628" r="62" fill="#EAE4D8" />
-    <!-- Crisp circumflex ^ -->
-    <path d="M 358 320 L 512 194 L 666 320" stroke="#EAE4D8" stroke-width="76" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-    <!-- Crisp acute accent ´ -->
-    <path d="M 650 210 L 758 122" stroke="#EAE4D8" stroke-width="72" stroke-linecap="round" fill="none" />
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>n. — Tray Icon</title><rect x="8" y="8" width="240" height="240" rx="56" fill="#17191D"/><path fill="#F4F4F2" d="M 54 74 L 88 74 L 88 92 C 100 76, 116 70, 134 70 C 164 70, 182 88, 182 122 L 182 188 L 148 188 L 148 126 C 148 108, 138 100, 122 100 C 104 100, 88 112, 88 134 L 88 188 L 54 188 Z"/><circle cx="204" cy="168" r="20" fill="#A69B87"/></svg>

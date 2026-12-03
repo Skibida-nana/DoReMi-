@@ -1,5 +1,7 @@
 # Ma trận sẵn sàng phát hành Windows
 
+> **03/12/2026 · Ứng viên UAT nội bộ.** Audit xác minh appId/userData cũ, SQLite v10, bundle loại Storyboard, source maps và test files, codec chỉ manifest, license kèm gói. Diagnostics và smoke hooks còn ở profile nội bộ. Cổng Developer/Release và signing phân phối chính thức vẫn chờ. [Chi tiết audit](NOT_FINAL_TECHNICAL_AUDIT.md)
+
 > **Disposition 02/12/2026.** 6.7/6.8 `UNKNOWN` và ngoài Windows gate. W11-B0 đã qua fixture. D11 Backup/Restore sản phẩm và W12 phát hành vẫn P0. Combined Phase 7 UAT sau 7.10, Windows Stable `BLOCKED`. [Tiến độ](DOREMI_PHASE7_PROGRESS.md)
 
 > **02/12/2026 · D11/D14/D15.** Backup/Restore app data là P0 Stable và prerequisite cho migration/thay đổi có rủi ro dữ liệu bị ảnh hưởng. File nhạc nằm ngoài backup mặc định; DPAPI/re-pair còn review. Phase 6.7/6.8 UNKNOWN. Giữ cổng Phase 08/09 chính thức và nghiệm thu FIX4-R3. [Review backup và migration](PHASE-7.3-ARCHITECTURE-REVIEW-BRIEF.md) [Hợp đồng](DOREMI_PRODUCT_DECISION_CONTRACT.md)

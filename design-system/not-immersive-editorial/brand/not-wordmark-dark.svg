@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 256" width="540" height="256">
+  <title>nốt. — Editorial Signature Wordmark (Dark)</title>
+  <!-- Background transparent for master -->
+  <!-- Letter 'n' -->
+  <path fill="#17191D" fill-rule="evenodd" d="
+    M 68 98
+    L 96 98
+    L 96 113
+    C 106 99, 121 94, 138 94
+    C 164 94, 180 110, 180 138
+    L 180 198
+    L 152 198
+    L 152 141
+    C 152 125, 143 117, 129 117
+    C 112 117, 96 128, 96 147
+    L 96 198
+    L 68 198
+    Z
+  "/>
+  <!-- Letter 'o' with evenodd optical counter -->
+  <path fill="#17191D" fill-rule="evenodd" d="
+    M 256 94
+    C 289 94, 312 116, 312 147
+    C 312 178, 289 200, 256 200
+    C 223 200, 200 178, 200 147
+    C 200 116, 223 94, 256 94
+    Z
+    M 256 116
+    C 238 116, 228 129, 228 147
+    C 228 165, 238 178, 256 178
+    C 274 178, 284 165, 284 147
+    C 284 129, 274 116, 256 116
+    Z
+  "/>
+  <!-- Circumflex '^' on 'ố' (exact 45 deg angles) -->
+  <path fill="#17191D" d="
+    M 256 50
+    L 288 82
+    L 271 82
+    L 256 67
+    L 241 82
+    L 224 82
+    Z
+  "/>
+  <!-- Acute accent '´' on 'ố' (clean 45 deg editorial stroke) -->
+  <path fill="#17191D" d="
+    M 300 28
+    L 318 28
+    L 292 60
+    L 278 60
+    Z
+  "/>
+  <!-- Letter 't' -->
+  <path fill="#17191D" d="
+    M 346 62
+    L 374 62
+    L 374 98
+    L 400 98
+    L 400 119
+    L 374 119
+    L 374 165
+    C 374 175, 379 178, 389 178
+    L 402 178
+    L 402 199
+    C 394 200, 386 200, 380 200
+    C 356 200, 346 188, 346 167
+    L 346 119
+    L 328 119
+    L 328 98
+    L 346 98
+    Z
+  "/>
+  <!-- Signature Dot '.' in Warm Stone -->
+  <circle cx="438" cy="183" r="17" fill="#A69B87"/>
+</svg>
