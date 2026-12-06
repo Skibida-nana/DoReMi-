@@ -56,6 +56,8 @@ export class RemotePlaybackBuffer {
   private workBytes = 0;
   private peakBytes = 0;
   private peakWorkBytes = 0;
+  private rawBudgetBytes = RAW_TARGET_BYTES;
+  private workBudgetBytes = WORK_LIMIT_BYTES;
   private epoch = 0;
   private hits = 0;
   private misses = 0;
@@ -69,6 +71,26 @@ export class RemotePlaybackBuffer {
   private lastIncreaseMs = Number.NEGATIVE_INFINITY;
 
   get generation(): number { return this.epoch; }
+
+  setByteBudgets(rawBudgetBytes: number, workBudgetBytes: number): void {
+    const nextRaw = Math.max(1024 * 1024, Math.min(RAW_TARGET_BYTES, Math.floor(rawBudgetBytes)));
+    const nextWork = Math.max(1024 * 1024, Math.min(WORK_LIMIT_BYTES, Math.floor(workBudgetBytes)));
+    this.rawBudgetBytes = nextRaw;
+    this.workBudgetBytes = nextWork;
+    if (this.bytes > this.rawBudgetBytes) {
+      this.reclaimToBudget(this.rawBudgetBytes);
+    }
+  }
+
+  reclaimToBudget(targetBytes: number): number {
+    const limit = Math.max(0, Math.floor(targetBytes));
+    while (this.bytes > limit && this.entries.size > 0) {
+      const oldest = this.entries.values().next().value!;
+      this.entries.delete(oldest);
+      this.bytes -= oldest.bytes.byteLength;
+    }
+    return this.bytes;
+  }
 
   clear(): void {
     this.epoch++;
@@ -267,7 +289,7 @@ export class RemotePlaybackBuffer {
         }
         this.duplicateBytes += covered;
         if (covered === length) return;
-        while (this.bytes + length > RAW_TARGET_BYTES || this.entries.size >= ENTRY_LIMIT) {
+        while (this.bytes + length > this.rawBudgetBytes || this.entries.size >= ENTRY_LIMIT) {
           const oldest = this.entries.values().next().value!;
           this.entries.delete(oldest);
           this.bytes -= oldest.bytes.byteLength;
@@ -310,6 +332,8 @@ export class RemotePlaybackBuffer {
       estimatedThroughputBps: this.throughput,
       estimatedFirstByteMs: this.firstByteMs,
       networkHeadroom: this.ample,
+      rawBudgetBytes: this.rawBudgetBytes,
+      workBudgetBytes: this.workBudgetBytes,
       policyState: 'SPECULATIVE_NETWORK_DISABLED' as const,
     };
   }

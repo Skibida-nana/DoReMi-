@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC_CHANNELS } from '../shared/contracts/channels';
-import type { LosslessDesktopApi } from '../shared/types/ipc';
+import type { AppVisibilityState, LosslessDesktopApi } from '../shared/types/ipc';
+import type {
+  LibraryDeltaEvent,
+  LibraryIdsQuery,
+  LibraryPageQuery,
+} from '../shared/types/nali-library';
 import type {
   RemoveWatchedFolderMode,
   ScanProgressEvent,
@@ -34,8 +39,32 @@ const losslessApi: LosslessDesktopApi = {
 
   probeOptionalCodecs: (forceRefresh = false) =>
     ipcRenderer.invoke(IPC_CHANNELS.APP_PROBE_CODECS, forceRefresh),
+  getAdpoPolicyState: () => ipcRenderer.invoke(IPC_CHANNELS.ADPO_GET_STATE),
+  onAppVisibilityChanged: (callback: (state: AppVisibilityState) => void) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: AppVisibilityState) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.APP_VISIBILITY_CHANGED, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.APP_VISIBILITY_CHANGED, listener);
+    };
+  },
 
   getLibrarySnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_GET_SNAPSHOT),
+  getLibrarySummary: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_GET_SUMMARY),
+  queryLibraryPage: (query: LibraryPageQuery) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_QUERY_PAGE, query),
+  queryLibraryIds: (query: LibraryIdsQuery) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_QUERY_IDS, query),
+  onLibraryDelta: (callback: (event: LibraryDeltaEvent) => void) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: LibraryDeltaEvent) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIBRARY_DELTA, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIBRARY_DELTA, listener);
+    };
+  },
 
   importFiles: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_IMPORT_FILES),
 
@@ -376,6 +405,20 @@ const losslessApi: LosslessDesktopApi = {
   miniPlayerHide: () => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_HIDE),
   miniPlayerSetMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_MODE, mode),
   miniPlayerSetPin: (alwaysOnTop) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_PIN, alwaysOnTop),
+  nativeAudioRequest: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.NATIVE_AUDIO_REQUEST, request),
+  onNativeAudioEvent: (callback) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: import('../shared/types/native-audio').NativeAudioEvent,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('losslessApi', losslessApi);

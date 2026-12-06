@@ -7,6 +7,7 @@ import {
   parseArtworkRequestFromMediaUrl,
 } from '../../shared/contracts/media-protocol';
 import type { TrackArtworkSource, TrackRecord } from '../../shared/types/track';
+import type { LibraryTrackRowDto } from '../../shared/types/nali-library';
 import type { ArtworkRepository, TrackArtworkRow } from '../database/artwork-repository';
 import type { TrackRepository } from '../database/track-repository';
 import { buildMediaCorsHeaders, isAllowedMediaCorsOrigin } from './audio-stream-handler';
@@ -14,6 +15,8 @@ import { readEmbeddedArtwork } from './metadata-service';
 
 const MAX_CUSTOM_ARTWORK_BYTES = 15 * 1024 * 1024; // 15 MB
 const THUMB_MAX_DIMENSION = 256;
+const DEFAULT_THUMB_CACHE_MAX_BYTES = 4 * 1024 * 1024; // 4 MiB bounded LRU for thumbnails only
+const DEFAULT_THUMB_CACHE_MAX_ENTRIES = 128;
 
 const FOLDER_ARTWORK_CANDIDATES = [
   'cover.jpg',
@@ -180,6 +183,9 @@ export class ArtworkService {
   private readonly cacheDir: string;
   private readonly customDir: string;
   private readonly thumbDir: string;
+  private readonly thumbCache = new Map<string, { data: Uint8Array; mime: string }>();
+  private thumbCacheBytes = 0;
+  private thumbCacheMaxBytes = DEFAULT_THUMB_CACHE_MAX_BYTES;
 
   constructor(options: ArtworkServiceOptions) {
     this.trackRepo = options.trackRepo;
@@ -304,6 +310,22 @@ export class ArtworkService {
       return {
         ...track,
         ...resolved,
+      };
+    });
+  }
+
+  enrichPageRows(rows: readonly LibraryTrackRowDto[]): LibraryTrackRowDto[] {
+    if (rows.length === 0) {
+      return [];
+    }
+    const dirSets = this.getArtworkDirSets();
+    return rows.map((row) => {
+      const artRow = this.artworkRepo.findByTrackId(row.id);
+      const resolved = this.resolveArtworkFieldsFromRow(row.id, artRow, dirSets);
+      return {
+        ...row,
+        artwork_url: resolved.artwork_url,
+        artwork_thumb_url: resolved.artwork_thumb_url,
       };
     });
   }
@@ -520,23 +542,45 @@ export class ArtworkService {
 
     let filePathToServe = target.filePath;
     let mimeToServe = target.mime;
+    let thumbCacheKey: string | null = null;
 
     if (parsed.size === 'thumb' && target.hash) {
       const thumbMatch = this.findExistingThumbFile(target.hash);
       if (thumbMatch) {
         filePathToServe = thumbMatch.filePath;
         mimeToServe = thumbMatch.mime;
+        thumbCacheKey = `${target.hash}:${mimeToServe}`;
+        const cached = this.thumbCache.get(thumbCacheKey);
+        if (cached) {
+          this.thumbCache.delete(thumbCacheKey);
+          this.thumbCache.set(thumbCacheKey, cached);
+          return new Response(new Uint8Array(cached.data), {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              'Content-Type': cached.mime,
+              'Content-Length': String(cached.data.byteLength),
+              'Cache-Control': parsed.hasVersionToken
+                ? 'public, max-age=31536000, immutable'
+                : 'no-cache',
+            },
+          });
+        }
       }
     }
 
     try {
-      const data = await fs.readFile(filePathToServe);
-      return new Response(new Uint8Array(data), {
+      const raw = await fs.readFile(filePathToServe);
+      const bytes = new Uint8Array(raw);
+      if (thumbCacheKey && bytes.byteLength <= this.thumbCacheMaxBytes) {
+        this.putThumbCache(thumbCacheKey, { data: bytes, mime: mimeToServe });
+      }
+      return new Response(bytes, {
         status: 200,
         headers: {
           ...corsHeaders,
           'Content-Type': mimeToServe,
-          'Content-Length': String(data.length),
+          'Content-Length': String(bytes.byteLength),
           'Cache-Control': parsed.hasVersionToken
             ? 'public, max-age=31536000, immutable'
             : 'no-cache',
@@ -544,6 +588,54 @@ export class ArtworkService {
       });
     } catch {
       return new Response('Artwork file unreadable.', { status: 404, headers: corsHeaders });
+    }
+  }
+
+  getThumbCacheStats(): { bytes: number; maxBytes: number; entries: number } {
+    return {
+      bytes: this.thumbCacheBytes,
+      maxBytes: this.thumbCacheMaxBytes,
+      entries: this.thumbCache.size,
+    };
+  }
+
+  setThumbCacheBudget(maxBytes: number): void {
+    this.thumbCacheMaxBytes = Math.max(0, Math.min(DEFAULT_THUMB_CACHE_MAX_BYTES, Math.floor(maxBytes)));
+    if (this.thumbCacheBytes > this.thumbCacheMaxBytes) {
+      this.reclaimThumbCache(this.thumbCacheMaxBytes);
+    }
+  }
+
+  reclaimThumbCache(targetBytes: number): number {
+    const limit = Math.max(0, Math.floor(targetBytes));
+    while (this.thumbCacheBytes > limit && this.thumbCache.size > 0) {
+      const oldestKey = this.thumbCache.keys().next().value!;
+      const oldest = this.thumbCache.get(oldestKey)!;
+      this.thumbCache.delete(oldestKey);
+      this.thumbCacheBytes -= oldest.data.byteLength;
+    }
+    return this.thumbCacheBytes;
+  }
+
+  private putThumbCache(key: string, entry: { data: Uint8Array; mime: string }): void {
+    const existing = this.thumbCache.get(key);
+    if (existing) {
+      this.thumbCache.delete(key);
+      this.thumbCacheBytes -= existing.data.byteLength;
+    }
+    while (
+      (this.thumbCacheBytes + entry.data.byteLength > this.thumbCacheMaxBytes ||
+        this.thumbCache.size >= DEFAULT_THUMB_CACHE_MAX_ENTRIES) &&
+      this.thumbCache.size > 0
+    ) {
+      const oldestKey = this.thumbCache.keys().next().value!;
+      const oldest = this.thumbCache.get(oldestKey)!;
+      this.thumbCache.delete(oldestKey);
+      this.thumbCacheBytes -= oldest.data.byteLength;
+    }
+    if (entry.data.byteLength <= this.thumbCacheMaxBytes) {
+      this.thumbCache.set(key, entry);
+      this.thumbCacheBytes += entry.data.byteLength;
     }
   }
 

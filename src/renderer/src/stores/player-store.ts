@@ -26,6 +26,8 @@ import {
   type AutoContinueResolver,
   type ExternalTrackResolver,
 } from '../player/audio-engine';
+import type { NativeAudioRuntimeSnapshot, PlaybackEngineMode } from '../player/native-audio-adapter';
+import type { FallbackPolicy, OutputMode } from '../../../shared/types/native-audio';
 import {
   SessionRestoreCoordinator,
   type SessionRestoreHostBridge,
@@ -161,6 +163,14 @@ export const playerActions = {
   ensureDspReady: () => engine.ensureDspReady(),
   readSpectrumData: (target: Uint8Array) => engine.readSpectrumData(target),
   getAnalyserBinCount: () => engine.getAnalyserBinCount(),
+  initializeNativeAudio: () => engine.initializeNativeAudio(),
+  setPlaybackEngineMode: (mode: PlaybackEngineMode) => engine.setPlaybackEngineMode(mode),
+  setNativeOutputMode: (mode: OutputMode, fallbackPolicy?: FallbackPolicy) =>
+    engine.setNativeOutputMode(mode, fallbackPolicy),
+  selectNativeOutputDevice: (deviceId: string | null) =>
+    engine.selectNativeOutputDevice(deviceId),
+  setNativePureAudio: (enabled: boolean) => engine.setNativePureAudio(enabled),
+  refreshNativeOutputDevices: () => engine.refreshNativeOutputDevices(),
 };
 
 export function usePlaybackState(): PlaybackState {
@@ -248,5 +258,12 @@ export function useAudioDspState(): AudioDspRuntimeSnapshot {
   return useSyncExternalStore(
     (onStoreChange) => engine.subscribeDsp(() => onStoreChange()),
     () => engine.getDspRuntimeSnapshot(),
+  );
+}
+
+export function useNativeAudioState(): NativeAudioRuntimeSnapshot {
+  return useSyncExternalStore(
+    (onStoreChange) => engine.subscribeNativeAudio(() => onStoreChange()),
+    () => engine.getNativeAudioSnapshot(),
   );
 }

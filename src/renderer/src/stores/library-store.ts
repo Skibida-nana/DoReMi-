@@ -496,11 +496,90 @@ class LibraryStore {
     this.setState({ lastSummary: null, scanProgress: null, runtimeError: null });
   }
 
+  private pageCache = new Map<string, import('../../../shared/types/nali-library').LibraryPageResult>();
+  private pageCacheRevision = '';
+  private deltaSubscribed = false;
+
+  private ensureDeltaSubscription(): void {
+    if (this.deltaSubscribed) {
+      return;
+    }
+    const api = window.losslessApi;
+    if (!api?.onLibraryDelta) {
+      return;
+    }
+    this.deltaSubscribed = true;
+    const unsubscribe = api.onLibraryDelta((delta) => {
+      if (delta.revisionToken !== this.pageCacheRevision) {
+        this.pageCache.clear();
+        this.pageCacheRevision = delta.revisionToken;
+      }
+      if (this.state.tracks.length > 0) {
+        void this.refreshSnapshot();
+      }
+    });
+    this.cleanups.push(unsubscribe);
+  }
+
+  async getSummary(): Promise<import('../../../shared/types/nali-library').LibrarySummaryDto | null> {
+    this.ensureDeltaSubscription();
+    const api = window.losslessApi;
+    if (!api?.getLibrarySummary) {
+      return null;
+    }
+    const summary = await api.getLibrarySummary();
+    if (summary.revisionToken !== this.pageCacheRevision) {
+      this.pageCache.clear();
+      this.pageCacheRevision = summary.revisionToken;
+    }
+    return summary;
+  }
+
+  async queryPage(
+    query: import('../../../shared/types/nali-library').LibraryPageQuery,
+  ): Promise<import('../../../shared/types/nali-library').LibraryPageResult | null> {
+    this.ensureDeltaSubscription();
+    const api = window.losslessApi;
+    if (!api?.queryLibraryPage) {
+      return null;
+    }
+    const cacheKey = JSON.stringify(query);
+    const cached = this.pageCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const result = await api.queryLibraryPage(query);
+    if (result.revisionToken !== this.pageCacheRevision) {
+      this.pageCache.clear();
+      this.pageCacheRevision = result.revisionToken;
+    }
+    if (this.pageCache.size >= 24) {
+      const oldestKey = this.pageCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.pageCache.delete(oldestKey);
+      }
+    }
+    this.pageCache.set(cacheKey, result);
+    return result;
+  }
+
+  async queryIds(
+    query: import('../../../shared/types/nali-library').LibraryIdsQuery,
+  ): Promise<import('../../../shared/types/nali-library').LibraryIdsResult | null> {
+    const api = window.losslessApi;
+    if (!api?.queryLibraryIds) {
+      return null;
+    }
+    return api.queryLibraryIds(query);
+  }
+
   dispose(): void {
     for (const cleanup of this.cleanups) {
       cleanup();
     }
     this.cleanups = [];
+    this.deltaSubscribed = false;
+    this.pageCache.clear();
   }
 
   private setState(partial: Partial<LibraryStoreState>): void {

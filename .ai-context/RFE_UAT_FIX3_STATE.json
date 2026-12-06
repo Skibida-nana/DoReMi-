@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX3",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T13:45:00+07:00",
+  "ownerEvidence": {
+    "fix2ImportWorks": true,
+    "fix2ArtworkMissing": true,
+    "fix2PlaybackFailed": true,
+    "diagnostic": {
+      "code": "ERR_FILE_MISSING",
+      "stage": "file-verify",
+      "attempt": "pb-2-mxbgk43y",
+      "trackId": "ad52e565-c996-4fd7-8caa-63ad12b6b5f7",
+      "format": "ALAC / M4A"
+    }
+  },
+  "issues": [
+    { "id": "RFE-FIX-14", "priority": "P0", "title": "Existing file incorrectly reported missing", "status": "IMPLEMENTED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-15", "priority": "P0", "title": "Complete Local Playback Runtime API Audit", "status": "COMPLETED" },
+    { "id": "RFE-FIX-16", "priority": "P0", "title": "Windows Path & Unicode compatibility", "status": "VERIFIED_UNIT_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-17", "priority": "P0", "title": "Authorized Media Source Resolution", "status": "VERIFIED_UNIT_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-18", "priority": "P1", "title": "Embedded Artwork Extraction", "status": "VERIFIED_UNIT_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-19", "priority": "P1", "title": "Artwork Cache & Rendering", "status": "VERIFIED_UNIT_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-20", "priority": "P1", "title": "Metadata Compatibility", "status": "VERIFIED_UNIT_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-21", "priority": "P0", "title": "Actual imported-file playback", "status": "BACKEND_VERIFIED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-22", "priority": "P1", "title": "Existing imported Library data recovery", "status": "VERIFIED_PACKAGED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-23", "priority": "P0", "title": "Complete packaged user journey verification", "status": "PHYSICAL_UAT_REQUIRED" }
+  ],
+  "artifact": {
+    "exe": "qa/packaged/nrc14-tauri-uat-fix3/NOT NRC-14 Tauri UAT FIX3 Experimental.exe",
+    "sha256": "5F4EA96301ADFAAB696C16A04B9AABB045C0E24A766DBE5E0CFCFD3C3BE40064"
+  }
+}

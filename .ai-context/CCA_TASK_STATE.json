@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-14-CCA",
+  "mode": "ANTIGRAVITY_STANDALONE_AUTONOMOUS",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T19:50:00+07:00",
+  "overallStatus": "CCA_EXPERIMENTAL_CONNECT_PHYSICAL_UAT_REQUIRED",
+  "ownerDecision": "RUNTIME_MIGRATION_DECISION_PENDING",
+  "recommendedRuntimeOption": "Option B - Hybrid Cross-Platform (Retain Electron on Windows; share Rust core + React UI + Connect Protocol for future Android)",
+  "baseline": {
+    "fix4OwnerPass": "22 PASS / 0 FAIL / 0 N/A / 0 NOT_RUN",
+    "fix5r2OwnerPass": "22 PASS / 0 FAIL / 0 N/A / 0 NOT_RUN",
+    "fix5r2Artifact": {
+      "path": "qa/packaged/nrc14-tauri-uat-fix5-r2/NOT NRC-14 Tauri UAT FIX5 R2 Experimental.exe",
+      "sha256": "31877E145A31FBCFE84CE3568621F4D9056F1C51EDE9EBB4A57992EC28946BE8",
+      "verified": true
+    }
+  },
+  "selectedArchitecture": "Option C - Hybrid Rust Core + Node.js Connect Sidecar",
+  "artifact": {
+    "path": "qa/packaged/nrc14-cca/NOT NRC-14 CCA Experimental.exe",
+    "sha256": "7A31E2BFEFD80D28A80FF153D005E59FD8A3F88C3F567A7ECAD5A4ACFFA68F05",
+    "sidecarPath": "qa/packaged/nrc14-cca/sidecar/connect-sidecar.cjs",
+    "sidecarSha256": "B93C3D45075FD968599FFE5BB41BA3D6D6F7532BECEFFE476FD85CB625A0A332",
+    "totalPackageBytes": 145375534
+  },
+  "benchmark": {
+    "idlePrivateMiB": 299.0,
+    "idleWorkingSetMiB": 488.84,
+    "idleProcessCount": 9,
+    "hostActivePrivateMiB": 582.59,
+    "hostActiveWorkingSetMiB": 612.19,
+    "sidecarIdlePrivateMiB": 34.72,
+    "sidecarActivePrivateMiB": 72.88
+  },
+  "regressions": {
+    "nodeFull": "383 PASS / 0 FAIL / 11 SKIP (28.73s)",
+    "electronFull": "383 PASS / 0 FAIL / 11 SKIP (23.24s)",
+    "nativeRust": "31 PASS / 0 FAIL / 3 ignored",
+    "tauriRust": "14 PASS / 0 FAIL",
+    "packagedE2e": "11/11 routes, 0 crashes, 0 console errors, 0 residual processes"
+  },
+  "remainingLimitations": [
+    "Physical two-machine LAN UAT pending Owner execution",
+    "Physical Remote HTTPS (Tailscale Funnel on separate network) pending Owner authorization",
+    "Physical Sleep/Resume & 60-minute 8 GB laptop soak pending"
+  ],
+  "nextAction": "Present CCA_OWNER_REVIEW.md and CCA_PHYSICAL_UAT_GUIDE.md at Final Owner Review & Runtime Decision Gate"
+}

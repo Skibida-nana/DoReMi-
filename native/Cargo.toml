@@ -1,0 +1,11 @@
+[workspace]
+members = ["crates/not-audio", "crates/not-core", "crates/not-windows"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+
+[profile.release]
+panic = "unwind"

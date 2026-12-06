@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX4",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T14:02:00+07:00",
+  "ownerEvidence": {
+    "code": "ERR_MEDIA_FORMAT_UNSUPPORTED",
+    "stage": "runtime-media",
+    "attempt": "pb-2-mxbhaxf1",
+    "mediaErrorCode": 4,
+    "trackId": "f46e0fd9-6ee8-4e79-8104-b0f333fbe480",
+    "format": "FLAC · 24-bit · 44.1kHz"
+  },
+  "issues": [
+    { "id": "RFE-FIX-24", "priority": "P0", "title": "ERR_MEDIA_FORMAT_UNSUPPORTED", "status": "RESOLVED_CDP_VERIFIED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-25", "priority": "P0", "title": "Tauri custom protocol URL mapping", "status": "RESOLVED_CDP_VERIFIED" },
+    { "id": "RFE-FIX-26", "priority": "P0", "title": "WebView2 media request compatibility", "status": "RESOLVED_CDP_VERIFIED" },
+    { "id": "RFE-FIX-27", "priority": "P0", "title": "MIME and HTTP Range correctness", "status": "RESOLVED_CDP_VERIFIED" },
+    { "id": "RFE-FIX-28", "priority": "P0", "title": "FLAC decoder compatibility", "status": "RESOLVED_CDP_VERIFIED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-29", "priority": "P0", "title": "ALAC PCM preparation correctness", "status": "RESOLVED_PCM_PARITY_AND_CDP_VERIFIED" },
+    { "id": "RFE-FIX-30", "priority": "P0", "title": "Runtime dependency closure audit", "status": "COMPLETED" },
+    { "id": "RFE-FIX-31", "priority": "P0", "title": "Actual packaged media E2E", "status": "CDP_E2E_VERIFIED" },
+    { "id": "RFE-FIX-32", "priority": "P1", "title": "Metadata and artwork regression", "status": "UI_11_OF_11_VERIFIED" },
+    { "id": "RFE-FIX-33", "priority": "P1", "title": "Playback controls and generation safety", "status": "CDP_SEEK_PAUSE_VERIFIED" },
+    { "id": "RFE-FIX-34", "priority": "P1", "title": "Resource and cache management", "status": "BOUNDED_CACHE_VERIFIED" },
+    { "id": "RFE-FIX-35", "priority": "P1", "title": "Graceful shutdown", "status": "RESIDUAL_0_CLOSED_GRACEFULLY_FALSE_IN_PS" },
+    { "id": "RFE-FIX-36", "priority": "P1", "title": "Diagnostic error classification", "status": "COMPLETED" },
+    { "id": "RFE-FIX-37", "priority": "P0", "title": "Previous automated test coverage gaps", "status": "COMPLETED" }
+  ],
+  "artifact": {
+    "exe": "qa/packaged/nrc14-tauri-uat-fix4/NOT NRC-14 Tauri UAT FIX4 Experimental.exe",
+    "sha256": "380A94077C8C7FFEEA3905D16BA1CC706D081A49F417405CA83929DF18712734"
+  }
+}

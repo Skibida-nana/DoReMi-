@@ -100,6 +100,7 @@ export function App() {
     void libraryStore.initialize();
     void uiStore.hydrateFromDesktop();
     void connectStore.initialize();
+    void playerActions.initializeNativeAudio();
     const unmountMiniBridge = mountMiniPlayerBridge();
     return () => {
       unmountMiniBridge();

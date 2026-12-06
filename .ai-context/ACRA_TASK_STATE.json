@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "workstream": "ACRA-NRC-13",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "orchestrator": "antigravity",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T02:45:00+07:00",
+  "verdict": "NRC_13_RESEARCH_COMPLETE_POC_VERIFIED",
+  "combinedVerdict": "ACRA_READY_FOR_OWNER_PRODUCT_DECISION",
+  "priorCheckpoints": {
+    "nrc12Status": "NRC_12_PHYSICAL_UAT_PENDING",
+    "adpoStatus": "ADPO_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "naliFix1Status": "NALI_UAT_FIX1_PRODUCT_OWNER_PASS",
+    "hardwareBitPerfect": "HARDWARE_BIT_PERFECT_NOT_VERIFIED",
+    "d13Status": "DEFERRED_PRESERVED",
+    "androidStatus": "PAUSED"
+  },
+  "tasks": [
+    {
+      "id": "ACRA-STAGE-0-CONTRACT",
+      "phase": "Stage 0-2",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["9/9 protected SHA-256 verified", "docs/native-core/ACRA_OFFLINE_AUDIO_CONTRACT.md"],
+      "blocker": null,
+      "nextAction": "Dispatch Codex ACRA-NATIVE-POC and run Antigravity audit/research"
+    },
+    {
+      "id": "ACRA-NATIVE-POC",
+      "phase": "Stage 2-5",
+      "owner": "antigravity",
+      "dependencies": ["ACRA-STAGE-0-CONTRACT"],
+      "fileOwnership": ["native/crates/not-audio/**", "docs/native-core/NRC_13_ANALYZER_ALGORITHM_REPORT.md", "qa/logs/acra/native-*.json"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "Codex CLI hit usage limit at 2026-12-05T19:28:18Z before file writes; Antigravity took over cleanly",
+        "native/crates/not-audio/src/acra/{mod,converter,analyzer}.rs + examples/acra_poc.rs + tests/acra.rs",
+        "34/34 Rust tests PASS; qa/logs/acra/native-acra-benchmark.json"
+      ],
+      "blocker": null,
+      "nextAction": "Completed"
+    },
+    {
+      "id": "ACRA-AUDIT-IRO-UI-RESEARCH",
+      "phase": "Stage 1-6",
+      "owner": "antigravity",
+      "dependencies": ["ACRA-STAGE-0-CONTRACT"],
+      "fileOwnership": ["docs/native-core/NRC_13_*.md", "scripts/nrc13/**", "tests/nrc13-*.test.ts", "qa/experiments/nrc13-acra/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "NRC_13_EXISTING_AUDIO_TOOLS_AUDIT.md, NRC_13_CODEC_CAPABILITY_MATRIX.md, NRC_13_LICENSE_REVIEW.md, NRC_13_UI_INTEGRATION_PROPOSAL.md",
+        "tests/nrc13-acra-integration.test.ts (2/2 PASS)",
+        "qa/logs/acra/native-vs-ffmpeg-benchmark.json"
+      ],
+      "blocker": null,
+      "nextAction": "Completed"
+    },
+    {
+      "id": "ACRA-GATE-AND-REVIEW",
+      "phase": "Stage 7-8",
+      "owner": "antigravity",
+      "dependencies": ["ACRA-NATIVE-POC", "ACRA-AUDIT-IRO-UI-RESEARCH"],
+      "fileOwnership": ["docs/native-core/ACRA_OWNER_REVIEW.md", ".ai-context/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "Node 365/376 PASS (0 FAIL, 11 SKIP), Electron 365/376 PASS (0 FAIL, 11 SKIP), Electron DB+NRC-09 7/7 PASS",
+        "9/9 protected SHA-256 preserved; acra_poc.exe SHA-256 FBB51885C7B327B69F42658224D18BA7BC27285447B85D6F00C034055CDC11F8",
+        "docs/native-core/ACRA_OWNER_REVIEW.md"
+      ],
+      "blocker": null,
+      "nextAction": "Awaiting Product Owner decision on D13 & NRC-14"
+    }
+  ]
+}

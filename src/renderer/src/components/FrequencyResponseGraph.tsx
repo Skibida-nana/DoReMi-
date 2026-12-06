@@ -27,6 +27,7 @@ import {
   roundTo,
 } from '../../../shared/utils/audio-dsp';
 import { playerActions } from '../stores/player-store';
+import { useForegroundResumeState } from '../utils/animation-policy';
 
 export interface FrequencyResponseGraphProps {
   slot: EqSlotConfig;
@@ -146,6 +147,7 @@ export function FrequencyResponseGraph({
 
   const hasPreampOffset = Math.abs(activeResponse.headroom.effectivePreampDb) >= 0.05;
 
+  const appHidden = useForegroundResumeState().isHidden;
   // Live FFT Spectrum Canvas Overlay (strictly guarded: desktop DSP active + visible + !reducedMotion)
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -161,7 +163,7 @@ export function FrequencyResponseGraph({
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
 
-    if (!spectrumEnabled || !spectrumActive || reducedMotion) {
+    if (!spectrumEnabled || !spectrumActive || reducedMotion || appHidden) {
       clearCanvas();
       return;
     }
@@ -231,7 +233,7 @@ export function FrequencyResponseGraph({
       window.cancelAnimationFrame(rafId);
       clearCanvas();
     };
-  }, [spectrumEnabled, spectrumActive, reducedMotion, sampleRate, accentGlowRgb]);
+  }, [spectrumEnabled, spectrumActive, reducedMotion, appHidden, sampleRate, accentGlowRgb]);
 
   const clientToSvgCoords = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;

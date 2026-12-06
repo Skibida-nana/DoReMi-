@@ -1,5 +1,9 @@
 # FEATURE_STATUS.md — Trạng thái chức năng & Ma trận Phase 6 DoReMi
 
+- **04/12/2026 · NRC-02 PoC** Native bridge load qua Utility Process ở experimental build và tắt mặc định. Windows output và audio pipeline giữ Web Audio, Android `PAUSED`. [Owner Review](../docs/native-core/NRC_02_FINAL_REPORT.md)
+
+- **04/12/2026 · NRC-01** Windows Stable v1.0.0 tiếp tục là baseline unsigned nội bộ. Rust workstream ở audit/đo/thiết kế; native output chưa triển khai; Android `PAUSED`. [Hồ sơ Owner Review](../docs/native-core/NRC_01_FINAL_REPORT.md)
+
 - **Last Updated**: 2026-11-30
 - **Last Verified Checkpoint**: `PHASE-6.5-FINAL-ACCEPTANCE-RC9-UAT-FIX-20261130`
 - **Verification Scope**: Ma trận tổng hợp đủ 8 giai đoạn của Phase 6 (`6.1..6.8`) và trạng thái chi tiết tính năng sau nghiệm thu thực địa 2 máy Windows (`USER_CONFIRMED_PHYSICAL_UAT: 16/16 PASS` trên `release/v1.0.0-rc.9-uat-fix/`).

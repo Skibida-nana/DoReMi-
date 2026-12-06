@@ -18,6 +18,10 @@ import type {
   ProfileMediaActionResult,
 } from '../../shared/types/ipc';
 import type {
+  LibraryIdsQuery,
+  LibraryPageQuery,
+} from '../../shared/types/nali-library';
+import type {
   AppRuntimeInfo,
   ImportSummary,
   OptionalCodecStatusReport,
@@ -64,6 +68,7 @@ import {
 } from '../../shared/types/mini-player';
 import type { MiniPlayerWindowManager } from '../windows/mini-player-window';
 import { APP_DISPLAY_NAME } from '../utils/user-data-path';
+import { registerNativeAudioIpc } from '../native/audio-ipc';
 import { assertValidTrackId, assertValidUuid, assertValidUuidList } from './validators';
 
 export interface RegisterIpcOptions {
@@ -331,6 +336,26 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
 
   ipcMain.handle(IPC_CHANNELS.LIBRARY_GET_SNAPSHOT, () => {
     return libraryService.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_GET_SUMMARY, () => {
+    return libraryService.getLibrarySummary();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_QUERY_PAGE, (_event, query: LibraryPageQuery) => {
+    return libraryService.queryLibraryPage(query);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_QUERY_IDS, (_event, query: LibraryIdsQuery) => {
+    return libraryService.queryLibraryIds(query);
+  });
+
+  libraryService?.subscribeDelta?.((delta) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IPC_CHANNELS.LIBRARY_DELTA, delta);
+      }
+    }
   });
 
   ipcMain.handle(IPC_CHANNELS.LIBRARY_IMPORT_FILES, async (event) => {
@@ -1522,6 +1547,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         event.senderFrame === mainWin.webContents.mainFrame,
     );
   };
+  registerNativeAudioIpc(trackRepo, isMainRendererSender);
 
   ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_GET_STATE, (event) => {
     if (!miniPlayer || !isAuthorizedMiniSender(event)) {

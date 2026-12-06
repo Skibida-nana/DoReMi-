@@ -18,11 +18,19 @@ import {
   PREAMP_MIN_DB,
 } from '../../../shared/utils/audio-dsp';
 import { AudioLabPresetManager } from '../components/AudioLabPresetManager';
+import { AudioSpectrumAnalyzerModal } from '../components/AudioSpectrumAnalyzerModal';
 import { FrequencyResponseGraph } from '../components/FrequencyResponseGraph';
 import { GraphicEqPanel } from '../components/GraphicEqPanel';
 import { ParametricEqPanel } from '../components/ParametricEqPanel';
 import { ToggleSwitch } from '../components/ToggleSwitch';
-import { useAudioDspState, usePlaybackStatus } from '../stores/player-store';
+import { useLibraryState } from '../stores/library-store';
+import {
+  useAudioDspState,
+  useNativeAudioState,
+  usePlaybackCoreState,
+  usePlaybackStatus,
+} from '../stores/player-store';
+import { formatVerificationBadge } from '../player/native-audio-adapter';
 import { uiStore, useUiState } from '../stores/ui-store';
 
 const REPLAYGAIN_OPTIONS: Array<{ value: ReplayGainMode; label: string }> = [
@@ -34,7 +42,26 @@ const REPLAYGAIN_OPTIONS: Array<{ value: ReplayGainMode; label: string }> = [
 export function AudioLabPage() {
   const ui = useUiState();
   const playbackStatus = usePlaybackStatus();
+  const playbackCore = usePlaybackCoreState();
   const dsp = useAudioDspState();
+  const nativeAudio = useNativeAudioState();
+  const library = useLibraryState();
+  const [selectedAnalyzeTrackId, setSelectedAnalyzeTrackId] = useState<string>('');
+  const [analyzerOpen, setAnalyzerOpen] = useState(false);
+
+  const analyzerSupported = Boolean(window.losslessApi?.analyzeTrackSpectrum);
+  const availableTracks = useMemo(
+    () => library.tracks.filter((t) => t.status === 'available'),
+    [library.tracks],
+  );
+  const currentLocalTrack = useMemo(() => {
+    const curId = playbackCore.currentTrack?.id;
+    if (curId) {
+      const found = availableTracks.find((t) => t.id === curId);
+      if (found) return found;
+    }
+    return availableTracks.find((t) => t.id === selectedAnalyzeTrackId) ?? availableTracks[0] ?? null;
+  }, [playbackCore.currentTrack?.id, availableTracks, selectedAnalyzeTrackId]);
   const userAccent = uiStore.getUserAccentPalette();
   const [selectedParametricIndex, setSelectedParametricIndex] = useState<number | null>(0);
 
@@ -51,7 +78,10 @@ export function AudioLabPage() {
   const isElectronDesktop =
     typeof window !== 'undefined' && Boolean(window.losslessApi);
 
-  const effectiveSampleRate = dsp.sampleRate || 48000;
+  const effectiveSampleRate =
+    nativeAudio.activeEngine === 'native'
+      ? nativeAudio.signalPath?.pcm?.sampleRateHz || 48000
+      : dsp.sampleRate || 48000;
   const activeReplayGainDb = dsp.activeReplayGain.applied ? dsp.activeReplayGain.gainDb : 0;
 
   const headroom = useMemo(
@@ -116,10 +146,14 @@ export function AudioLabPage() {
   const ClippingIcon = clippingMeta.Icon;
   const spectrumLive =
     isElectronDesktop &&
-    dsp.mode === 'dsp' &&
-    dsp.contextState === 'running' &&
-    dsp.analyserAvailable &&
-    playbackStatus === 'playing';
+    playbackStatus === 'playing' &&
+    ((dsp.mode === 'dsp' &&
+      dsp.contextState === 'running' &&
+      dsp.analyserAvailable) ||
+      (nativeAudio.activeEngine === 'native' &&
+        audioLab.spectrumEnabled &&
+        !nativeAudio.pureAudioRequested &&
+        !nativeAudio.signalPath?.dspBypassed));
 
   return (
     <div
@@ -177,6 +211,67 @@ export function AudioLabPage() {
           />
         </div>
       </header>
+
+      {/* Compact Signal Path (Existing Engine or Native Experimental) */}
+      <div
+        data-testid="audio-lab-signal-path"
+        className="lp-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-[12px]"
+      >
+        <div className="flex flex-wrap items-center gap-1.5 text-[var(--text-secondary)]">
+          <span className="font-semibold text-[var(--text-primary)]">Signal Path:</span>
+          {nativeAudio.activeEngine === 'native' && nativeAudio.signalPath ? (
+            <>
+              <span>
+                {playbackCore.currentTrack?.codec || nativeAudio.signalPath.codec || 'Source'}
+                {nativeAudio.signalPath.pcm
+                  ? ` ${nativeAudio.signalPath.pcm.validBits}/${Number((nativeAudio.signalPath.pcm.sampleRateHz / 1000).toFixed(1))}kHz`
+                  : ''}
+              </span>
+              <span>→</span>
+              <span>Rust Symphonia</span>
+              <span>→</span>
+              <span>
+                {nativeAudio.signalPath.pcm
+                  ? `${nativeAudio.signalPath.pcm.validBits}-in-${nativeAudio.signalPath.pcm.containerBits} PCM`
+                  : 'PCM'}
+              </span>
+              <span>→</span>
+              <span>{nativeAudio.signalPath.dspBypassed ? 'DSP Bypass (1.0)' : 'DSP Active'}</span>
+              <span>→</span>
+              <span>
+                {nativeAudio.signalPath.activeOutputMode === 'exclusive'
+                  ? 'WASAPI Exclusive'
+                  : 'WASAPI Shared'}
+              </span>
+              <span>→</span>
+              <span>
+                {nativeAudio.outputDevices.find((d) => d.id === nativeAudio.signalPath?.deviceId)
+                  ?.name ?? 'Default Device'}
+              </span>
+            </>
+          ) : (
+            <>
+              <span>{playbackCore.currentTrack?.codec ?? 'Source'}</span>
+              <span>→</span>
+              <span>
+                {nativeAudio.lastFallbackReason ? 'Fallback: Existing Engine' : 'Existing Engine'}
+              </span>
+              <span>→</span>
+              <span>{audioLab.enabled ? 'Web Audio DSP' : 'Web Audio Bypass (0 dB)'}</span>
+              <span>→</span>
+              <span>Windows Shared Mixer</span>
+            </>
+          )}
+        </div>
+        <span
+          data-testid="audio-lab-verification-badge"
+          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+        >
+          {nativeAudio.activeEngine === 'native' && nativeAudio.signalPath
+            ? formatVerificationBadge(nativeAudio.signalPath.verification)
+            : 'Existing Engine · Hardware Output Not Verified'}
+        </span>
+      </div>
 
       {/* Instrument Control Bar: Mode Switch, A/B Comparison, Bypass, Spectrum, Reset Flat */}
       <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3">
@@ -551,6 +646,75 @@ export function AudioLabPage() {
         onDeletePreset={(id) => uiStore.deleteCustomEqPreset(id)}
         onResetFlat={() => uiStore.resetActiveEqSlotToFlat()}
       />
+
+      {/* Entry Point C (FIX5-R1): Phân tích file âm thanh (Capability-gated) */}
+      {analyzerSupported && (
+        <section
+          className="lp-glass-panel rounded-3xl border border-[var(--border-subtle)] p-5"
+          data-testid="audio-lab-analyzer-section"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-[var(--accent-primary)]" />
+                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Phân tích file âm thanh (Spectrogram &amp; Phổ tần)
+                </h2>
+              </div>
+              <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                Giải mã trực tiếp file nhạc gốc bằng Rust Native Analyzer để kiểm tra Spectrogram, phổ tần FFT, Waveform và chỉ số LUFS/True Peak mà không làm gián đoạn phát nhạc.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {availableTracks.length > 0 && (
+                <select
+                  value={currentLocalTrack?.id ?? ''}
+                  onChange={(e) => setSelectedAnalyzeTrackId(e.target.value)}
+                  aria-label="Chọn bài hát để phân tích phổ âm"
+                  className="lp-surface-input h-9 max-w-[260px] rounded-full px-3.5 text-[12.5px]"
+                >
+                  {availableTracks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} — {t.artist}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                data-testid="audio-lab-analyze-btn"
+                disabled={!currentLocalTrack}
+                onClick={() => setAnalyzerOpen(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-full bg-[var(--text-primary)] px-4 text-[12.5px] font-semibold text-[var(--bg-deep)] transition hover:opacity-90 disabled:opacity-40"
+              >
+                <Activity className="h-3.5 w-3.5" />
+                <span>Phân tích phổ âm</span>
+              </button>
+            </div>
+          </div>
+          {!currentLocalTrack && (
+            <p className="mt-2 text-[11.5px] text-[var(--text-muted)]">
+              Chưa có bài hát khả dụng trong Thư viện. Hãy thêm nhạc trước khi phân tích.
+            </p>
+          )}
+        </section>
+      )}
+
+      {analyzerOpen && currentLocalTrack && (
+        <AudioSpectrumAnalyzerModal
+          track={{
+            id: currentLocalTrack.id,
+            title: currentLocalTrack.title,
+            artist: currentLocalTrack.artist,
+            artworkUrl: currentLocalTrack.artwork_url ?? currentLocalTrack.artwork_thumb_url ?? null,
+            codec: currentLocalTrack.codec,
+            sampleRateHz: currentLocalTrack.sample_rate_hz,
+            bitDepth: currentLocalTrack.bit_depth,
+            fileSizeBytes: currentLocalTrack.file_size_bytes,
+          }}
+          onClose={() => setAnalyzerOpen(false)}
+        />
+      )}
     </div>
   );
 }

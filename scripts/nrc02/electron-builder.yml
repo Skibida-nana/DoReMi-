@@ -1,0 +1,10 @@
+extends: ./electron-builder.yml
+productName: NOT NRC-02 Experimental
+appId: com.losslessplayer.nrc02.experimental
+directories:
+  output: qa/packaged/nrc02
+extraMetadata:
+  main: ./out/main/nrc02-entry.js
+extraResources:
+  - from: native/target/nrc02/addon.node
+    to: nrc02/addon.node

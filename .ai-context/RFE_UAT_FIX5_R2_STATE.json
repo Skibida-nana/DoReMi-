@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX5-R2",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "status": "RFE_UAT_FIX5_R2_COMPLETE_PHYSICAL_UAT_REQUIRED",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T15:50:00+07:00",
+  "ownerEvidence": {
+    "fix5r1Statement": "Vào được rồi nhưng bị lỗi, xem xong không tắt được.",
+    "lyricsAuditRequest": "Check xem cả lyric đã được import đầy đủ chưa."
+  },
+  "packagedArtifact": {
+    "path": "qa/packaged/nrc14-tauri-uat-fix5-r2/NOT NRC-14 Tauri UAT FIX5 R2 Experimental.exe",
+    "sha256": "31877E145A31FBCFE84CE3568621F4D9056F1C51EDE9EBB4A57992EC28946BE8"
+  },
+  "tracks": {
+    "ALC": { "status": "VERIFIED_FIXED", "rootCause": "OverlayPortal pointer-events-none inherited by AudioSpectrumAnalyzerModal + layer=popover + missing Escape/focus-trap" },
+    "AVR": { "status": "VERIFIED_FIXED", "details": "Spectrogram dB color legend, Sàn dB selector, m:ss time axis, Hz/kHz frequency axis, hover telemetry, MiB unit fix" },
+    "LIA": { "status": "VERIFIED_FIXED", "details": "lyrics_engine.rs embedded FLAC/ALAC/WAV + UTF-8/BOM/UTF-16 sidecar .lrc + multi-ts/offset + track_lyrics mtime recovery" }
+  }
+}

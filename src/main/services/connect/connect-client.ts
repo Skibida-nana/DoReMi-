@@ -623,6 +623,18 @@ export class ConnectClientService {
     };
   }
 
+  applyResourceBudgets(rawBudgetBytes: number, workBudgetBytes: number): void {
+    this.remoteBuffer.setByteBudgets(rawBudgetBytes, workBudgetBytes);
+  }
+
+  reclaimBufferOnPressure(targetBytes: number): number {
+    return this.remoteBuffer.reclaimToBudget(targetBytes);
+  }
+
+  getRemoteBufferSnapshot() {
+    return this.remoteBuffer.snapshot();
+  }
+
   getSnapshot(): ConnectClientSnapshot {
     const remembered = this.connectRepo.listRememberedHosts().map(toPublicRememberedHost);
     return {

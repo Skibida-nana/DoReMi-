@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -35,9 +35,48 @@ const targets =
         .sort()
         .map((f) => path.join('tests', f));
 
-const res = spawnSync(process.execPath, [tsxCli, '--test', ...targets], {
-  cwd: projectRoot,
-  stdio: 'inherit',
-  windowsHide: true,
+const concurrency =
+  process.env.DOREMI_TEST_CONCURRENCY ?? (forwarded.length === 0 ? '4' : undefined);
+const concurrencyArgs = concurrency ? [`--test-concurrency=${concurrency}`] : [];
+const perTestTimeoutMs = process.env.DOREMI_PER_TEST_TIMEOUT_MS ?? '120000';
+const overallDeadlineMs = Number(
+  process.env.DOREMI_TEST_DEADLINE_MS ?? (forwarded.length === 0 ? 900_000 : 180_000),
+);
+
+const startedAt = Date.now();
+const child = spawn(
+  process.execPath,
+  [tsxCli, '--test', `--test-timeout=${perTestTimeoutMs}`, ...concurrencyArgs, ...targets],
+  {
+    cwd: projectRoot,
+    stdio: 'inherit',
+    windowsHide: true,
+  },
+);
+
+const heartbeat = setInterval(() => {
+  const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+  console.log(
+    `[NODE-REGRESSION][HEARTBEAT] files=${targets.length} elapsed=${elapsedSec}s deadline=${Math.round(overallDeadlineMs / 1000)}s`,
+  );
+}, 20_000);
+heartbeat.unref?.();
+
+const watchdog = setTimeout(() => {
+  const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+  console.error(
+    `[NODE-REGRESSION][TIMEOUT] Exceeded ${Math.round(overallDeadlineMs / 1000)}s (elapsed=${elapsedSec}s); terminating pid=${child.pid}`,
+  );
+  try {
+    child.kill('SIGKILL');
+  } catch {
+    // ignore
+  }
+  process.exit(124);
+}, overallDeadlineMs);
+
+child.on('exit', (code) => {
+  clearInterval(heartbeat);
+  clearTimeout(watchdog);
+  process.exit(code ?? 1);
 });
-process.exit(res.status ?? 1);

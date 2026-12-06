@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX2",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T13:23:00+07:00",
+  "ownerFeedback": "Giao diện cũng OK rồi nhưng không thêm được nhạc. Bấm nút nhưng không mở cửa sổ chọn file.",
+  "rootCauses": [
+    "LibraryPage 'Thêm thư mục nhạc' & HomePage 'Thêm nhạc' called libraryStore.importFolder() -> tauri-preload-shim.importFolder() which was an unimplemented stub returning { ok: false }.",
+    "LibraryPage 'Thêm file nhạc lẻ' called library_import_files which ran Win32 GetOpenFileNameW on a Tokio async worker thread without owner HWND or UI-thread message loop.",
+    "tauri-preload-shim.getLibrarySnapshot() returned hardcoded empty { tracks: [], roots: [] }, Track JSON used camelCase instead of snake_case TrackRecord, and SQLite used :memory: instead of persistent disk DB."
+  ],
+  "issues": [
+    { "id": "RFE-FIX-10", "priority": "P0", "title": "File Dialog does not open", "status": "IMPLEMENTED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-11", "priority": "P0", "title": "End-to-end Library Import verification", "status": "BACKEND_UNIT_VERIFIED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-12", "priority": "P0", "title": "Imported-file playback verification", "status": "RANGE_206_BACKEND_VERIFIED_PHYSICAL_UAT_REQUIRED" },
+    { "id": "RFE-FIX-13", "priority": "P1", "title": "Imported-library persistence verification", "status": "SQLITE_V10_VERIFIED_PHYSICAL_UAT_REQUIRED" }
+  ],
+  "artifact": {
+    "exe": "qa/packaged/nrc14-tauri-uat-fix2/NOT NRC-14 Tauri UAT FIX2 Experimental.exe",
+    "sha256": "37B4B5AB8E435A847F0F21687E29F581959F8122CFBAEC36A198E30EFAEE5BD8"
+  }
+}

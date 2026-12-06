@@ -3,7 +3,13 @@ export const IPC_CHANNELS = {
   APP_GET_RUNTIME_DIAGNOSTICS_IDENTITY: 'app:get-runtime-diagnostics-identity',
   APP_EXPORT_PLAYBACK_DIAGNOSTICS_JSON: 'app:export-playback-diagnostics-json',
   APP_PROBE_CODECS: 'app:probe-codecs',
+  APP_VISIBILITY_CHANGED: 'app:visibility-changed',
+  ADPO_GET_STATE: 'adpo:get-state',
   LIBRARY_GET_SNAPSHOT: 'library:get-snapshot',
+  LIBRARY_GET_SUMMARY: 'library:get-summary',
+  LIBRARY_QUERY_PAGE: 'library:query-page',
+  LIBRARY_QUERY_IDS: 'library:query-ids',
+  LIBRARY_DELTA: 'library:delta',
   LIBRARY_IMPORT_FILES: 'library:import-files',
   LIBRARY_IMPORT_FOLDER: 'library:import-folder',
   LIBRARY_RESCAN: 'library:rescan',
@@ -157,6 +163,8 @@ export const IPC_CHANNELS = {
   MINI_PLAYER_HIDE: 'mini-player:hide',
   MINI_PLAYER_SET_MODE: 'mini-player:set-mode',
   MINI_PLAYER_SET_PIN: 'mini-player:set-pin',
+  NATIVE_AUDIO_REQUEST: 'native-audio:request',
+  NATIVE_AUDIO_EVENT: 'native-audio:event',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

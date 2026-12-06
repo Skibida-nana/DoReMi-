@@ -40,6 +40,7 @@ import {
   LibrarySourcesAndMissingModal,
   type SourcesModalTab,
 } from '../components/LibrarySourcesAndMissingModal';
+import { AudioSpectrumAnalyzerModal } from '../components/AudioSpectrumAnalyzerModal';
 import { OverlayPortal } from '../components/OverlayLayer';
 import { PlaylistPickerModal } from '../components/PlaylistPickerModal';
 import {
@@ -163,6 +164,16 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
   const [confirmDeletePlaylistId, setConfirmDeletePlaylistId] = useState<string | null>(null);
   const [showManageMenu, setShowManageMenu] = useState(false);
   const [showFilterBar, setShowFilterBar] = useState(false);
+  const [analyzerTrack, setAnalyzerTrack] = useState<{
+    id: string;
+    title: string;
+    artist: string;
+    artworkUrl: string | null;
+    codec: string | null;
+    sampleRateHz: number | null;
+    bitDepth: number | null;
+    fileSizeBytes: number | null;
+  } | null>(null);
 
   const pageRootRef = useRef<HTMLDivElement | null>(null);
   const trackListContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1314,6 +1325,26 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         actions={[
                           { label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) },
                           { label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) },
+                          ...(Boolean(window.losslessApi?.analyzeTrackSpectrum) && !isMissing
+                            ? [
+                                {
+                                  label: 'Phân tích phổ âm',
+                                  run: () => {
+                                    const raw = library.tracks.find((r) => r.id === track.id);
+                                    setAnalyzerTrack({
+                                      id: track.id,
+                                      title: track.title,
+                                      artist: track.artist,
+                                      artworkUrl: track.coverUrl ?? null,
+                                      codec: raw?.codec ?? null,
+                                      sampleRateHz: raw?.sample_rate_hz ?? null,
+                                      bitDepth: raw?.bit_depth ?? null,
+                                      fileSizeBytes: raw?.file_size_bytes ?? null,
+                                    });
+                                  },
+                                },
+                              ]
+                            : []),
                         ]}
                         info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
                       <button
@@ -1691,6 +1722,11 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
             uiStore.showToast('Đã khôi phục ảnh bìa gốc');
           }
         }}
+      />
+
+      <AudioSpectrumAnalyzerModal
+        track={analyzerTrack}
+        onClose={() => setAnalyzerTrack(null)}
       />
 
       {/* Shared Add-to-Playlist / Create-from-Selection Modal */}

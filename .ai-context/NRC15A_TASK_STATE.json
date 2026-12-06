@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-15A",
+  "mode": "ANTIGRAVITY_ONLY",
+  "currentStage": "FINAL_NRC15A_OWNER_REVIEW_GATE",
+  "verdict": "NRC15A_COMPLETE_PHYSICAL_UAT_REQUIRED",
+  "approvedRuntime": "RUNTIME_OPTION_B_APPROVED (WINDOWS_RUNTIME_ELECTRON, RUST_NATIVE_CORE_RETAINED)",
+  "branch": "feature/nrc-windows-native-core",
+  "gitHead": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T20:20:00+07:00",
+  "artifact": {
+    "path": "qa/packaged/nrc15a/win-unpacked/NOT NRC-15A Native Core Experimental.exe",
+    "sha256": "7B898FF2A53CDF0E228D4B21D90F3DB47E00458BD4667D2ECBF52F1FC6425654",
+    "addonSha256": "698CB9CB3E51EC743E87116EB18C111AF9DC210CCCEF330C31710E81955596CB"
+  },
+  "benchmark": {
+    "baselineDefault": { "ttiMs": 321, "processes": 4, "privateMiB": 281.32, "wsMiB": 405.89 },
+    "nrc15aCandidate": { "ttiMs": 332, "processes": 5, "privateMiB": 309.94, "wsMiB": 496.91 }
+  },
+  "testResults": {
+    "lint": "PASS",
+    "build": "PASS",
+    "docsSync": "PASS",
+    "codecsVerify": "PASS",
+    "smokeElectron": "PASS",
+    "nativeRust": "31 PASS / 0 FAIL / 3 ignored",
+    "nodeFull": "386 PASS / 0 FAIL / 11 SKIP (29.01s)",
+    "electronFull": "386 PASS / 0 FAIL / 11 SKIP (23.15s)",
+    "packagedE2e": "11/11 routes, 0 crashes, 0 console errors, 0 residual"
+  },
+  "physicalBlockers": [
+    "Physical DAC Exclusive / hardware bit-perfect verification",
+    "Physical 8 GB / battery / Sleep-Resume UAT",
+    "60-minute physical stability soak"
+  ],
+  "nextAction": "Stop at Final NRC-15A Owner Review Gate; await Owner approval before NRC-15B"
+}

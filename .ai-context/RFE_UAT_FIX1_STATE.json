@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX1",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T12:25:00+07:00",
+  "verdict": "RFE_UAT_FIX1_COMPLETE_PHYSICAL_UAT_REQUIRED",
+  "runtimeDecision": "RUNTIME_MIGRATION_DECISION_PENDING",
+  "artifact": {
+    "path": "qa/packaged/nrc14-tauri-uat-fix1/NOT NRC-14 Tauri UAT FIX1 Experimental.exe",
+    "sha256": "1526F42D5BF73A9CA1A3766B1059654FE41EF07E36E338A75AEC3E34A31B963E"
+  },
+  "originalOwnerUat": {
+    "verdict": "RFE_PRODUCT_OWNER_UAT_FAILED",
+    "summary": { "pass": 1, "fail": 9, "na": 0, "notRun": 0, "total": 10 },
+    "results": {
+      "RFE-UAT-01": "PASS",
+      "RFE-UAT-02": "FAIL",
+      "RFE-UAT-03": "FAIL",
+      "RFE-UAT-04": "FAIL",
+      "RFE-UAT-05": "FAIL",
+      "RFE-UAT-06": "FAIL",
+      "RFE-UAT-07": "FAIL",
+      "RFE-UAT-08": "FAIL",
+      "RFE-UAT-09": "FAIL",
+      "RFE-UAT-10": "FAIL"
+    }
+  },
+  "issues": [
+    {
+      "id": "RFE-FIX-01",
+      "priority": "P0",
+      "title": "Frontend CSS/Tailwind build and loading",
+      "status": "AUTOMATED_VERIFIED",
+      "rootCause": "Case A: Tailwind CSS v4 (@tailwindcss/vite) scanned from Vite root (qa/experiments/nrc14-tauri) instead of src/renderer/src/**, producing 16,226 B CSS without layout utilities vs Electron 142,809 B.",
+      "evidence": ["qa/logs/rfe-uat-fix1/css-audit-before.json", "tests/nrc14-rfe-fix1.test.ts (113,939 B CSS)"]
+    },
+    {
+      "id": "RFE-FIX-02",
+      "priority": "P0",
+      "title": "Layout and Design System restoration",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "rootCause": "Downstream consequence of RFE-FIX-01 missing Tailwind utilities"
+    },
+    {
+      "id": "RFE-FIX-03",
+      "priority": "P0",
+      "title": "Theme Provider and Glass UI",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "rootCause": "Missing Tailwind utilities; restored via tauri-styles.css (@source) + preferences hydration"
+    },
+    {
+      "id": "RFE-FIX-04",
+      "priority": "P0",
+      "title": "Runtime Adapter and IPC",
+      "status": "AUTOMATED_VERIFIED",
+      "rootCause": "tauri-preload-shim.ts updated with library_import_files, onLibraryDelta, onAppVisibilityChanged, and synced fixture lyrics"
+    },
+    {
+      "id": "RFE-FIX-05",
+      "priority": "P0",
+      "title": "Local Audio Playback",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "rootCause": "Added lossless-media:// HTTP 206 Range protocol, valid UUIDs, 10s demo-440hz.wav, Win32 GetOpenFileNameW import, and WebView2 WebAudio routing"
+    },
+    {
+      "id": "RFE-FIX-06",
+      "priority": "P0",
+      "title": "Focus Vinyl and Radial Lyrics",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "rootCause": "Unblocked by RFE-FIX-01 CSS + RFE-FIX-05 playback clock + synced fixture lyrics"
+    },
+    {
+      "id": "RFE-FIX-07",
+      "priority": "P1",
+      "title": "Window Lifecycle",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "rootCause": "Added app:visibility-changed emission on WindowEvent::Resized/Focused"
+    },
+    {
+      "id": "RFE-FIX-08",
+      "priority": "P1",
+      "title": "Process Cleanup",
+      "status": "AUTOMATED_VERIFIED",
+      "rootCause": "Isolated identifier com.losslessplayer.nrc14.tauri.fix1 + RunEvent::ExitRequested teardown; 0 residual attributable processes"
+    },
+    {
+      "id": "RFE-FIX-09",
+      "priority": "P0",
+      "title": "Comparable Benchmark Recovery",
+      "status": "AUTOMATED_VERIFIED",
+      "rootCause": "Restored Tauri FIX1 measured at 250.30 MiB Private (-10.6% vs Electron 280.04 MiB) and 401.84 MiB WS (-0.7% vs Electron 404.86 MiB)"
+    }
+  ]
+}

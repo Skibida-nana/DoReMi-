@@ -35,7 +35,15 @@ import {
 } from '../player/playback-trace';
 import { useConnectState } from '../stores/connect-store';
 import { useLibraryState } from '../stores/library-store';
-import { useAudioDspState } from '../stores/player-store';
+import {
+  playerActions,
+  useAudioDspState,
+  useNativeAudioState,
+} from '../stores/player-store';
+import {
+  describeNativeErrorCode,
+  formatVerificationBadge,
+} from '../player/native-audio-adapter';
 import { uiStore, useUiState } from '../stores/ui-store';
 
 const AboutSection = lazy(() =>
@@ -106,6 +114,7 @@ export function SettingsPage() {
   const library = useLibraryState();
   const connect = useConnectState();
   const dsp = useAudioDspState();
+  const nativeAudio = useNativeAudioState();
   const userAccent = uiStore.getUserAccentPalette();
   const [section, setSection] = useState<SettingsSection>(() => {
     return uiStore.getPendingSettingsSection().section ?? 'playback';
@@ -653,6 +662,193 @@ export function SettingsPage() {
                 </div>
               </div>
 
+              {nativeAudio.capabilities.enabled && (
+                <div
+                  data-testid="settings-native-audio-section"
+                  className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                        Native Audio Output (Experimental · NRC-03/04)
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                        Giải mã Rust (FLAC/ALAC/WAV) và đầu ra WASAPI trên Windows. Mặc định tắt; giữ nguyên Existing Engine làm fallback.
+                      </p>
+                    </div>
+                    <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                      {nativeAudio.activeEngine === 'native'
+                        ? formatVerificationBadge(nativeAudio.signalPath?.verification)
+                        : 'Existing Engine'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        { id: 'existing', label: 'Existing Engine (Web Audio)' },
+                        { id: 'native', label: 'Native Audio — Experimental' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = nativeAudio.requestedEngine === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`settings-engine-${opt.id}`}
+                          onClick={() => void playerActions.setPlaybackEngineMode(opt.id)}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                                  borderColor: `rgba(${userAccent.glowRgb}, 0.45)`,
+                                  color: userAccent.activeHex,
+                                }
+                              : undefined
+                          }
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition ${
+                            selected
+                              ? ''
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {selected && <Check className="h-3.5 w-3.5" />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {nativeAudio.requestedEngine === 'native' && (
+                    <div className="space-y-3.5 border-t border-[var(--border-subtle)] pt-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="native-output-device-select"
+                          className="text-[12.5px] font-medium text-[var(--text-secondary)]"
+                        >
+                          Thiết bị đầu ra (WASAPI)
+                        </label>
+                        <button
+                          type="button"
+                          data-testid="settings-native-refresh-devices"
+                          onClick={() => void playerActions.refreshNativeOutputDevices()}
+                          className="text-[11.5px] font-medium text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                        >
+                          Làm mới thiết bị
+                        </button>
+                      </div>
+                      <select
+                        id="native-output-device-select"
+                        data-testid="settings-native-device-select"
+                        value={nativeAudio.selectedDeviceId ?? ''}
+                        onChange={(e) =>
+                          void playerActions.selectNativeOutputDevice(e.target.value || null)
+                        }
+                        className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                      >
+                        <option value="">System Default (Thiết bị mặc định Windows)</option>
+                        {nativeAudio.outputDevices.map((dev) => (
+                          <option key={dev.id} value={dev.id}>
+                            {dev.name}
+                            {dev.isDefault ? ' (Default)' : ''}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="space-y-2">
+                        <span className="block text-[12.5px] font-medium text-[var(--text-secondary)]">
+                          Chế độ WASAPI
+                        </span>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {(
+                            [
+                              { id: 'shared', label: 'WASAPI Shared' },
+                              { id: 'exclusive', label: 'WASAPI Exclusive (Opt-in)' },
+                            ] as const
+                          ).map((modeOpt) => {
+                            const selected = nativeAudio.requestedOutputMode === modeOpt.id;
+                            const supported =
+                              nativeAudio.capabilities.outputModes[modeOpt.id] !== 'unsupported';
+                            return (
+                              <button
+                                key={modeOpt.id}
+                                type="button"
+                                disabled={!supported}
+                                data-testid={`settings-native-mode-${modeOpt.id}`}
+                                onClick={() =>
+                                  void playerActions.setNativeOutputMode(
+                                    modeOpt.id,
+                                    modeOpt.id === 'exclusive' && nativeAudio.pureAudioRequested
+                                      ? 'stop'
+                                      : 'shared',
+                                  )
+                                }
+                                style={
+                                  selected
+                                    ? {
+                                        backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                                        borderColor: `rgba(${userAccent.glowRgb}, 0.45)`,
+                                        color: userAccent.activeHex,
+                                      }
+                                    : undefined
+                                }
+                                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                  selected
+                                    ? ''
+                                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {selected && <Check className="h-3.5 w-3.5" />}
+                                <span>{modeOpt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {nativeAudio.requestedOutputMode === 'exclusive' && (
+                          <p className="text-[11.5px] text-[var(--text-muted)]">
+                            Exclusive Mode giữ quyền truy cập trực tiếp thiết bị phát và có thể tạm ngăn ứng dụng khác phát âm thanh trên cùng endpoint.
+                          </p>
+                        )}
+                      </div>
+
+                      {nativeAudio.capabilities.pureAudio !== 'unsupported' && (
+                        <div className="border-t border-[var(--border-subtle)] pt-3">
+                          <SettingToggleRow
+                            variant="compact"
+                            label="Pure Audio (Experimental)"
+                            description="Digital gain = 1.0, bỏ qua EQ, ReplayGain và Fade; yêu cầu WASAPI Exclusive khớp định dạng gốc."
+                            checked={nativeAudio.pureAudioRequested}
+                            onChange={(next) => void playerActions.setNativePureAudio(next)}
+                            accentHex={userAccent.activeHex}
+                            testId="settings-native-pure-audio-toggle"
+                          />
+                          {nativeAudio.pureAudioConflict && (
+                            <p
+                              data-testid="settings-native-pure-conflict"
+                              className="mt-1.5 text-[11.5px] text-amber-600 dark:text-amber-300"
+                            >
+                              {nativeAudio.pureAudioConflict}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {(nativeAudio.lastFallbackReason || nativeAudio.lastErrorCode) && (
+                        <p
+                          data-testid="settings-native-status-note"
+                          className="text-[11.5px] text-[var(--text-muted)]"
+                        >
+                          {nativeAudio.lastFallbackReason ||
+                            (nativeAudio.lastErrorCode
+                              ? describeNativeErrorCode(nativeAudio.lastErrorCode)
+                              : '')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px] text-[var(--text-secondary)]">
                 <p className="font-semibold text-[var(--text-primary)]">Khôi phục phiên phát (Session Restore)</p>
                 <p className="mt-1">
@@ -814,6 +1010,193 @@ export function SettingsPage() {
                   </div>
                 </div>
               </div>
+
+              {nativeAudio.capabilities.enabled && (
+                <div
+                  data-testid="settings-native-audio-section"
+                  className="space-y-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[14px] font-semibold text-[var(--text-primary)]">
+                        Native Audio Output (Experimental · NRC-03/04)
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                        Giải mã Rust (FLAC/ALAC/WAV) và đầu ra WASAPI trên Windows. Mặc định tắt; giữ nguyên Existing Engine làm fallback.
+                      </p>
+                    </div>
+                    <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                      {nativeAudio.activeEngine === 'native'
+                        ? formatVerificationBadge(nativeAudio.signalPath?.verification)
+                        : 'Existing Engine'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        { id: 'existing', label: 'Existing Engine (Web Audio)' },
+                        { id: 'native', label: 'Native Audio — Experimental' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = nativeAudio.requestedEngine === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`settings-engine-${opt.id}`}
+                          onClick={() => void playerActions.setPlaybackEngineMode(opt.id)}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                                  borderColor: `rgba(${userAccent.glowRgb}, 0.45)`,
+                                  color: userAccent.activeHex,
+                                }
+                              : undefined
+                          }
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition ${
+                            selected
+                              ? ''
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {selected && <Check className="h-3.5 w-3.5" />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {nativeAudio.requestedEngine === 'native' && (
+                    <div className="space-y-3.5 border-t border-[var(--border-subtle)] pt-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="native-output-device-select"
+                          className="text-[12.5px] font-medium text-[var(--text-secondary)]"
+                        >
+                          Thiết bị đầu ra (WASAPI)
+                        </label>
+                        <button
+                          type="button"
+                          data-testid="settings-native-refresh-devices"
+                          onClick={() => void playerActions.refreshNativeOutputDevices()}
+                          className="text-[11.5px] font-medium text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                        >
+                          Làm mới thiết bị
+                        </button>
+                      </div>
+                      <select
+                        id="native-output-device-select"
+                        data-testid="settings-native-device-select"
+                        value={nativeAudio.selectedDeviceId ?? ''}
+                        onChange={(e) =>
+                          void playerActions.selectNativeOutputDevice(e.target.value || null)
+                        }
+                        className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                      >
+                        <option value="">System Default (Thiết bị mặc định Windows)</option>
+                        {nativeAudio.outputDevices.map((dev) => (
+                          <option key={dev.id} value={dev.id}>
+                            {dev.name}
+                            {dev.isDefault ? ' (Default)' : ''}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="space-y-2">
+                        <span className="block text-[12.5px] font-medium text-[var(--text-secondary)]">
+                          Chế độ WASAPI
+                        </span>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {(
+                            [
+                              { id: 'shared', label: 'WASAPI Shared' },
+                              { id: 'exclusive', label: 'WASAPI Exclusive (Opt-in)' },
+                            ] as const
+                          ).map((modeOpt) => {
+                            const selected = nativeAudio.requestedOutputMode === modeOpt.id;
+                            const supported =
+                              nativeAudio.capabilities.outputModes[modeOpt.id] !== 'unsupported';
+                            return (
+                              <button
+                                key={modeOpt.id}
+                                type="button"
+                                disabled={!supported}
+                                data-testid={`settings-native-mode-${modeOpt.id}`}
+                                onClick={() =>
+                                  void playerActions.setNativeOutputMode(
+                                    modeOpt.id,
+                                    modeOpt.id === 'exclusive' && nativeAudio.pureAudioRequested
+                                      ? 'stop'
+                                      : 'shared',
+                                  )
+                                }
+                                style={
+                                  selected
+                                    ? {
+                                        backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                                        borderColor: `rgba(${userAccent.glowRgb}, 0.45)`,
+                                        color: userAccent.activeHex,
+                                      }
+                                    : undefined
+                                }
+                                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                                  selected
+                                    ? ''
+                                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {selected && <Check className="h-3.5 w-3.5" />}
+                                <span>{modeOpt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {nativeAudio.requestedOutputMode === 'exclusive' && (
+                          <p className="text-[11.5px] text-[var(--text-muted)]">
+                            Exclusive Mode giữ quyền truy cập trực tiếp thiết bị phát và có thể tạm ngăn ứng dụng khác phát âm thanh trên cùng endpoint.
+                          </p>
+                        )}
+                      </div>
+
+                      {nativeAudio.capabilities.pureAudio !== 'unsupported' && (
+                        <div className="border-t border-[var(--border-subtle)] pt-3">
+                          <SettingToggleRow
+                            variant="compact"
+                            label="Pure Audio (Experimental)"
+                            description="Digital gain = 1.0, bỏ qua EQ, ReplayGain và Fade; yêu cầu WASAPI Exclusive khớp định dạng gốc."
+                            checked={nativeAudio.pureAudioRequested}
+                            onChange={(next) => void playerActions.setNativePureAudio(next)}
+                            accentHex={userAccent.activeHex}
+                            testId="settings-native-pure-audio-toggle"
+                          />
+                          {nativeAudio.pureAudioConflict && (
+                            <p
+                              data-testid="settings-native-pure-conflict"
+                              className="mt-1.5 text-[11.5px] text-amber-600 dark:text-amber-300"
+                            >
+                              {nativeAudio.pureAudioConflict}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {(nativeAudio.lastFallbackReason || nativeAudio.lastErrorCode) && (
+                        <p
+                          data-testid="settings-native-status-note"
+                          className="text-[11.5px] text-[var(--text-muted)]"
+                        >
+                          {nativeAudio.lastFallbackReason ||
+                            (nativeAudio.lastErrorCode
+                              ? describeNativeErrorCode(nativeAudio.lastErrorCode)
+                              : '')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px] text-[var(--text-secondary)]">
                 <p className="font-semibold text-[var(--text-primary)]">Độ trung thực chuỗi phát nhạc</p>

@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
+import type {
+  LibraryIdsQuery,
+  LibraryPageQuery,
+  LibrarySortDirection,
+  LibrarySortField,
+  LibraryTrackRowDto,
+} from '../../shared/types/nali-library';
 import type { TrackAvailabilityState, TrackRecord, TrackStatus } from '../../shared/types/track';
+import { normalizeVietnameseText } from '../../shared/utils/library-search';
 import { extractFileNameFromPath } from '../../shared/utils/natural-sort';
 
 export interface UpsertTrackInput {
@@ -134,6 +142,13 @@ export class TrackRepository {
   private readonly stmtUpdateStatus: Database.Statement;
 
   constructor(private readonly db: Database.Database) {
+    try {
+      db.function('norm_search', { deterministic: true }, (value: unknown) =>
+        typeof value === 'string' ? normalizeVietnameseText(value) : '',
+      );
+    } catch {
+      // Ignore if already registered on same connection
+    }
     this.stmtFindAll = db.prepare(`
       SELECT ${SELECT_TRACK_COLUMNS}
       FROM tracks t
@@ -292,6 +307,160 @@ export class TrackRepository {
 
   findAll(): TrackRecord[] {
     return this.stmtFindAll.all() as TrackRecord[];
+  }
+
+  getSummaryCounts(): {
+    totalCount: number;
+    availableCount: number;
+    missingCount: number;
+    totalDurationMs: number;
+  } {
+    const row = this.db
+      .prepare(
+        `
+        SELECT
+          COUNT(*) AS totalCount,
+          COALESCE(SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END), 0) AS availableCount,
+          COALESCE(SUM(CASE WHEN status = 'missing' THEN 1 ELSE 0 END), 0) AS missingCount,
+          COALESCE(SUM(COALESCE(duration_ms, 0)), 0) AS totalDurationMs
+        FROM tracks
+      `,
+      )
+      .get() as {
+      totalCount: number;
+      availableCount: number;
+      missingCount: number;
+      totalDurationMs: number;
+    };
+    return row;
+  }
+
+  private buildQueryClauses(query: LibraryIdsQuery): {
+    whereSql: string;
+    params: unknown[];
+    orderSql: string;
+  } {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+
+    const filterMode = query.filterMode ?? 'all';
+    if (filterMode === 'available') {
+      conditions.push(`t.status = 'available'`);
+    } else if (filterMode === 'missing') {
+      conditions.push(`t.status = 'missing'`);
+    } else if (filterMode === 'source_unavailable') {
+      conditions.push(`t.availability_state = 'source_unavailable'`);
+    } else if (filterMode === 'access_error') {
+      conditions.push(`t.availability_state = 'access_error'`);
+    }
+
+    if (query.album && query.album.trim()) {
+      conditions.push(`COALESCE(NULLIF(TRIM(m.album_override), ''), t.album) = ?`);
+      params.push(query.album.trim());
+    }
+    if (query.artist && query.artist.trim()) {
+      conditions.push(`COALESCE(NULLIF(TRIM(m.artist_override), ''), t.artist) = ?`);
+      params.push(query.artist.trim());
+    }
+    const normalizedSearch = query.searchQuery ? normalizeVietnameseText(query.searchQuery) : '';
+    if (normalizedSearch) {
+      const like = `%${normalizedSearch}%`;
+      conditions.push(
+        `(norm_search(COALESCE(NULLIF(TRIM(m.title_override), ''), t.title)) LIKE ? OR norm_search(COALESCE(NULLIF(TRIM(m.artist_override), ''), t.artist)) LIKE ? OR norm_search(COALESCE(NULLIF(TRIM(m.album_override), ''), t.album)) LIKE ?)`,
+      );
+      params.push(like, like, like);
+    }
+
+    const sortMap: Record<LibrarySortField, string> = {
+      added_at: 't.added_at',
+      title: `COALESCE(NULLIF(TRIM(m.title_override), ''), t.title) COLLATE NOCASE`,
+      artist: `COALESCE(NULLIF(TRIM(m.artist_override), ''), t.artist) COLLATE NOCASE`,
+      album: `COALESCE(NULLIF(TRIM(m.album_override), ''), t.album) COLLATE NOCASE`,
+      duration_ms: 'COALESCE(t.duration_ms, 0)',
+    };
+    const sortCol = sortMap[query.sortBy ?? 'added_at'] ?? sortMap.added_at;
+    const sortDir: LibrarySortDirection = query.sortDir === 'desc' ? 'desc' : 'asc';
+    const dirSql = sortDir === 'desc' ? 'DESC' : 'ASC';
+
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const orderSql = `ORDER BY ${sortCol} ${dirSql}, t.id ASC`;
+    return { whereSql, params, orderSql };
+  }
+
+  queryPage(query: LibraryPageQuery): {
+    items: LibraryTrackRowDto[];
+    totalMatching: number;
+    offset: number;
+    limit: number;
+  } {
+    const safeOffset = Math.max(0, Math.floor(query.offset || 0));
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(query.limit || 100)));
+    const { whereSql, params, orderSql } = this.buildQueryClauses(query);
+
+    const countRow = this.db
+      .prepare(
+        `
+        SELECT COUNT(*) AS totalMatching
+        FROM tracks t
+        LEFT JOIN track_metadata_overrides m ON m.track_id = t.id
+        ${whereSql}
+      `,
+      )
+      .get(...params) as { totalMatching: number };
+
+    const items = this.db
+      .prepare(
+        `
+        SELECT
+          t.id,
+          COALESCE(NULLIF(TRIM(m.title_override), ''), t.title) AS title,
+          COALESCE(NULLIF(TRIM(m.artist_override), ''), t.artist) AS artist,
+          COALESCE(NULLIF(TRIM(m.album_override), ''), t.album) AS album,
+          COALESCE(NULLIF(TRIM(m.album_artist_override), ''), t.album_artist) AS album_artist,
+          t.duration_ms,
+          t.codec,
+          t.sample_rate_hz,
+          t.bit_depth,
+          t.status,
+          t.availability_state,
+          t.added_at
+        FROM tracks t
+        LEFT JOIN track_metadata_overrides m ON m.track_id = t.id
+        ${whereSql}
+        ${orderSql}
+        LIMIT ? OFFSET ?
+      `,
+      )
+      .all(...params, safeLimit, safeOffset) as LibraryTrackRowDto[];
+
+    return {
+      items,
+      totalMatching: countRow.totalMatching,
+      offset: safeOffset,
+      limit: safeLimit,
+    };
+  }
+
+  queryTrackIds(query: LibraryIdsQuery): {
+    trackIds: string[];
+    totalMatching: number;
+  } {
+    const { whereSql, params, orderSql } = this.buildQueryClauses(query);
+    const rows = this.db
+      .prepare(
+        `
+        SELECT t.id
+        FROM tracks t
+        LEFT JOIN track_metadata_overrides m ON m.track_id = t.id
+        ${whereSql}
+        ${orderSql}
+      `,
+      )
+      .all(...params) as Array<{ id: string }>;
+    return {
+      trackIds: rows.map((r) => r.id),
+      totalMatching: rows.length,
+    };
   }
 
   findAvailableTracksNeedingMetadataRevalidation(

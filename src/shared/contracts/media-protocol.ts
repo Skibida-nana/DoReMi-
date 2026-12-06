@@ -49,6 +49,15 @@ export function buildTrackMediaUrl(trackId: string): string {
   if (!isValidTrackUuid(trackId)) {
     throw new Error(`Invalid track UUID: ${String(trackId)}`);
   }
+  // Windows WebView2 (Tauri v2 / wry) maps custom URI schemes to http(s)://<scheme>.localhost/
+  // whereas Electron & Node tests use lossless-media://track/<uuid>.
+  if (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+  ) {
+    const proto = window.location?.protocol === 'https:' ? 'https' : 'http';
+    return `${proto}://${MEDIA_PROTOCOL_SCHEME}.localhost/${MEDIA_PROTOCOL_HOST}/${trackId}`;
+  }
   return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_PROTOCOL_HOST}/${trackId}`;
 }
 
@@ -372,6 +381,13 @@ export function buildRemoteTrackMediaUrl(hostId: string, trackId: string): strin
   if (!isValidTrackUuid(hostId) || !isValidTrackUuid(trackId)) {
     throw new Error(`Invalid remote track media identifier: ${String(hostId)}/${String(trackId)}`);
   }
+  if (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+  ) {
+    const proto = window.location?.protocol === 'https:' ? 'https' : 'http';
+    return `${proto}://${MEDIA_PROTOCOL_SCHEME}.localhost/${MEDIA_REMOTE_TRACK_HOST}/${hostId.toLowerCase()}/${trackId.toLowerCase()}`;
+  }
   return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_REMOTE_TRACK_HOST}/${hostId.toLowerCase()}/${trackId.toLowerCase()}`;
 }
 
@@ -436,6 +452,13 @@ export function buildRemoteArtworkMediaUrl(
   const params = new URLSearchParams({ size });
   if (versionHash && /^[0-9a-f]{4,64}$/i.test(versionHash)) {
     params.set('v', versionHash.slice(0, 16));
+  }
+  if (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+  ) {
+    const proto = window.location?.protocol === 'https:' ? 'https' : 'http';
+    return `${proto}://${MEDIA_PROTOCOL_SCHEME}.localhost/${MEDIA_REMOTE_ARTWORK_HOST}/${hostId.toLowerCase()}/${trackId.toLowerCase()}?${params.toString()}`;
   }
   return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_REMOTE_ARTWORK_HOST}/${hostId.toLowerCase()}/${trackId.toLowerCase()}?${params.toString()}`;
 }

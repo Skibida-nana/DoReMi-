@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-14-CCA-FIX-02",
+  "mode": "ANTIGRAVITY_ONLY",
+  "incidentStatus": "RESOLVED_VERIFIED",
+  "nodeSuiteStatus": "383 PASS / 0 FAIL / 11 SKIP (28.73s, natural exit)",
+  "electronSuiteStatus": "383 PASS / 0 FAIL / 11 SKIP (23.24s, natural exit)",
+  "failedRegressionTests": [
+    "tests/nrc14-rfe-fix2.test.ts (Category B: hardcoded FIX[2345] profile regex)",
+    "tests/nrc14-rfe-fix3.test.ts (Category B: hardcoded FIX[345] & fix5-r2-library.db)",
+    "tests/nrc14-rfe-fix4.test.ts (Category B: hardcoded FIX[45] & fix4..fix5-r2-library.db)",
+    "tests/nrc14-rfe-fix5.test.ts (Category B: hardcoded FIX5 & fix5..fix5-r2-library.db)",
+    "tests/nrc14-rfe-fix5-r2.test.ts (Category B: hardcoded FIX5 R2 productName/identifier/db)"
+  ],
+  "confirmedRootCauses": [
+    "5 RFE tests failed solely on historical FIX2..FIX5-R2 productName/identifier/dbName strings after CCA isolated its profile to com.losslessplayer.nrc14.tauri.cca / cca-library.db.",
+    "FFmpeg 9.1 binary existed at C:\\Users\\Admin\\AppData\\Local\\Temp\\not-final-audit-ffmpeg\\ffmpeg-9.1-essentials_build\\bin but DOREMI_REAL_FFMPEG_DIR and PATH were not configured in the test shell.",
+    "scripts/run-tests-node.mjs and scripts/run-tests-electron.mjs lacked per-test timeouts (--test-timeout=120000), heartbeats, and an overall parent watchdog (900s)."
+  ],
+  "ffmpegEnvironmentStatus": "RESTORED (FFmpeg 9.1-essentials_build via DOREMI_REAL_FFMPEG_DIR + PATH; 23/23 FFmpeg tests PASS, 8 optional foobar/QAAC skips)",
+  "runnerLifecycleStatus": "REPAIRED (bounded --test-timeout=120000 + 20s heartbeat + 900s watchdog + natural exit verified)",
+  "targetedTestResults": {
+    "rfeFix1ToFix5R2": "14 PASS / 0 FAIL",
+    "ffmpegTargeted": "23 PASS / 0 FAIL / 8 SKIP",
+    "ccaSidecarPoc": "1 PASS / 0 FAIL",
+    "ccaConnectE2e": "3 PASS / 0 FAIL (x3 repeatability)"
+  },
+  "fullRegressionResults": {
+    "lint": "PASS",
+    "build": "PASS",
+    "docsSync": "PASS",
+    "codecsVerify": "PASS",
+    "smokeElectron": "PASS",
+    "nativeRust": "31 PASS / 0 FAIL / 3 ignored",
+    "tauriRust": "14 PASS / 0 FAIL",
+    "nodeFull": "383 PASS / 0 FAIL / 11 SKIP",
+    "electronFull": "383 PASS / 0 FAIL / 11 SKIP"
+  },
+  "artifactStatus": "VERIFIED (qa/packaged/nrc14-cca/NOT NRC-14 CCA Experimental.exe SHA-256 7A31E2BFEFD80D28A80FF153D005E59FD8A3F88C3F567A7ECAD5A4ACFFA68F05; FIX5-R2 SHA-256 preserved)",
+  "remainingCcaStages": ["Physical two-machine Owner UAT"],
+  "nextAction": "Stop at Final NRC-14 CCA Owner Review & Runtime Decision Gate"
+}

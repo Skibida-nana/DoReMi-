@@ -2,7 +2,7 @@
 
 **Audit Date:** 2026-12-03  
 **Target Version:** NỐT Windows v1.0.0 (`NOT-WINDOWS-STABLE-FINALIZATION`)  
-**Audit Method:** Source-code inspection across Main/Renderer/Shared audio modules + deterministic bit-exact PCM SHA-256, HTTP 206 byte-range, DSP unity-gain, and Remote HTTPS transport tests executed inside Electron 40 (`tests/audio-fidelity-audit.test.ts`, `tests/phase63-remote-playback-e2e.test.ts`).
+**Audit Method:** Source-code inspection across Main/Renderer/Shared audio modules + deterministic bit-exact PCM SHA-256, HTTP 206 byte-range, DSP unity-gain, and Remote HTTPS transport tests. NRC-01 reran these suites with Electron 45.4.1 and FFmpeg 9.1 (`tests/audio-fidelity-audit.test.ts`, `tests/phase63-remote-playback-e2e.test.ts`).
 
 ---
 
@@ -23,7 +23,7 @@
 
 Product Owner asked whether audio quality degraded across development phases (including NỐT Immersive Editorial UI rebuild, Connect LAN/Remote streaming, and performance optimizations).
 
-- **Conclusion:** **No audio signal degradation was introduced.**
+- **Conclusion:** The audited transport, decoder and unity-gain fixtures preserve their respective reference results. Hardware output remains unverified.
 - **Evidence:**
   - `audio-engine.ts`, `audio-dsp.ts`, `audio-stream-handler.ts`, `flac-stream-sanitizer.ts`, and `alac-decoder.ts` remained isolated from UI/theme/layout refactors.
   - No hidden compressor, limiter, normalizer, or lossy transcoding stage was added to playback.

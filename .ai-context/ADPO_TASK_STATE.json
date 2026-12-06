@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "workstream": "ADPO-NRC-10-11",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "orchestrator": "antigravity",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-05T22:00:00+07:00",
+  "fix1Acceptance": {
+    "verdict": "NALI_UAT_FIX1_PRODUCT_OWNER_PASS",
+    "summary": { "pass": 12, "fail": 0, "na": 0, "notRun": 0, "total": 12 }
+  },
+  "verdict": "ADPO_EXPERIMENTAL_PHYSICAL_UAT_REQUIRED",
+  "nrc10Verdict": "NRC_10_EXPERIMENTAL_PHYSICAL_UAT_REQUIRED",
+  "nrc11Verdict": "NRC_11_EXPERIMENTAL_PHYSICAL_UAT_REQUIRED",
+  "artifact": {
+    "path": "qa/packaged/nrc11/win-unpacked/NOT NRC-11 ADPO Experimental.exe",
+    "sha256": "2C2DFEF62C7437C1853B86AF50CEDAE290B05FA4F131DBEC5C399D24BFB39EF9"
+  },
+  "tasks": [
+    {
+      "id": "ADPO-STAGE-0",
+      "phase": "Stage 0-1",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["Hardware & 7/7 SHA-256 verified", "qa/logs/adpo/baseline-fix1.json"],
+      "blocker": null,
+      "nextAction": "Done"
+    },
+    {
+      "id": "ADPO-CONTRACT-AND-CORE",
+      "phase": "Stage 2-3",
+      "owner": "codex",
+      "dependencies": ["ADPO-STAGE-0"],
+      "fileOwnership": ["docs/native-core/ADPO_ADAPTIVE_RUNTIME_CONTRACT.md", "native/crates/**", "qa/logs/adpo/dsp-benchmark.json"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "31/31 Rust tests PASS (incl. 5 deterministic ADPO policy tests)",
+        "qa/logs/adpo/dsp-benchmark.json (27.8us p99 Graphic, 32.7us p99 Parametric)",
+        "docs/native-core/ADPO_BACKEND_CHECKPOINT.md"
+      ],
+      "blocker": null,
+      "nextAction": "Done"
+    },
+    {
+      "id": "ADPO-ELECTRON-RENDERER",
+      "phase": "Stage 3-5",
+      "owner": "antigravity",
+      "dependencies": ["ADPO-STAGE-0"],
+      "fileOwnership": ["src/main/services/resource/**", "src/main/index.ts", "src/renderer/src/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "IroResourceCoordinator extended with orthogonal ADPO states & adaptive budgets",
+        "Main Visibility Authority + powerMonitor + Host protection + clean quit cleanup",
+        "FrequencyResponseGraph stops hidden RAF; tests/adpo-policy-and-lifecycle.test.ts PASS"
+      ],
+      "blocker": null,
+      "nextAction": "Done"
+    },
+    {
+      "id": "ADPO-BENCHMARKS-AND-GATE",
+      "phase": "Stage 8-11",
+      "owner": "both",
+      "dependencies": ["ADPO-CONTRACT-AND-CORE", "ADPO-ELECTRON-RENDERER"],
+      "fileOwnership": ["scripts/nrc11/**", "qa/packaged/nrc11/**", "docs/native-core/ADPO_OWNER_REVIEW.md", ".ai-context/**"],
+      "status": "READY_FOR_OWNER_REVIEW",
+      "contractVersion": "v1",
+      "evidence": [
+        "Full Node 361 PASS / 0 FAIL / 11 SKIP; Full Electron 361 PASS / 0 FAIL / 11 SKIP",
+        "Packaged NOT NRC-11 ADPO Experimental.exe smoke & Audio Lab E2E PASS",
+        "qa/logs/adpo/adpo-after.json + ADPO_OWNER_REVIEW.md + ADPO_PHYSICAL_UAT_GUIDE.md"
+      ],
+      "blocker": "Physical 8 GB / Battery laptop UAT pending",
+      "nextAction": "Product Owner reviews ADPO_OWNER_REVIEW.md and runs ADPO-UAT-01..08; do not start NRC-12 until approved."
+    }
+  ]
+}

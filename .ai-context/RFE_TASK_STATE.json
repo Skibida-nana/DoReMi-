@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-NRC-14",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "orchestrator": "antigravity",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T12:00:00+07:00",
+  "verdict": "NRC_14_EXPERIMENTAL_PHYSICAL_COMPARISON_REQUIRED",
+  "combinedVerdict": "RFE_READY_FOR_OWNER_RUNTIME_DECISION",
+  "recommendation": "RECOMMEND_HYBRID_CROSS_PLATFORM",
+  "ownerDecision": "RUNTIME_MIGRATION_DECISION_PENDING",
+  "priorCheckpoints": {
+    "nrc04": "NRC_04_PRODUCT_OWNER_UAT_PASS",
+    "iro": "IRO_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "naliFix1": "NALI_UAT_FIX1_PRODUCT_OWNER_PASS",
+    "adpo": "ADPO_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "nrc12": "NRC_12_PHYSICAL_UAT_PENDING",
+    "nrc13": "NRC_13_RESEARCH_COMPLETE_POC_VERIFIED",
+    "hardwareBitPerfect": "HARDWARE_BIT_PERFECT_NOT_VERIFIED",
+    "d13": "DEFERRED_PRESERVED",
+    "android": "PAUSED"
+  },
+  "tasks": [
+    {
+      "id": "RFE-STAGE-0-CONTRACTS",
+      "phase": "Stage 0-2",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["10/10 protected SHA-256 verified", "WebView2 158.0.4370.61", "docs/native-core/RFE_RUNTIME_CONTRACT.md"],
+      "blocker": null,
+      "nextAction": "Dispatch Codex RFE-TAURI-BACKEND and run Antigravity Electron/Node audit + Tauri frontend PoC"
+    },
+    {
+      "id": "RFE-TAURI-BACKEND",
+      "phase": "Stage 2-5",
+      "owner": "antigravity",
+      "dependencies": ["RFE-STAGE-0-CONTRACTS"],
+      "fileOwnership": ["qa/experiments/nrc14-tauri/src-tauri/**", "docs/native-core/NRC_14_RUST_PORTABILITY_REPORT.md"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "Codex built Tauri v2 src-tauri backend + NRC_14_RUST_PORTABILITY_REPORT.md before quota limit at 2026-12-06T04:48:53Z",
+        "Antigravity verified 4/4 cargo tests and built release NOT NRC-14 Tauri Experimental.exe (SHA-256 4597679540CF3159B2D53AB10AB9D552A69FF26E6C58FFEFF1D98A8FF1C7EA95)"
+      ],
+      "blocker": null,
+      "nextAction": "Completed"
+    },
+    {
+      "id": "RFE-UI-BENCH-AND-DECISION",
+      "phase": "Stage 1-10",
+      "owner": "antigravity",
+      "dependencies": ["RFE-STAGE-0-CONTRACTS"],
+      "fileOwnership": ["qa/experiments/nrc14-tauri/**", "docs/native-core/NRC_14_*.md", "docs/native-core/RFE_OWNER_REVIEW.md", "scripts/nrc14/**", ".ai-context/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "1,783 shared React modules built via tauri-preload-shim.ts",
+        "qa/logs/rfe/rfe-benchmark.json & electron-nrc12-baseline.json",
+        "34/34 native Rust, 4/4 Tauri Rust, 365/376 Node & Electron, 7/7 DB+NRC-09, 11/11 SHA-256 verified",
+        "docs/native-core/RFE_OWNER_REVIEW.md"
+      ],
+      "blocker": null,
+      "nextAction": "Awaiting Product Owner Runtime Decision (Option A/B/C); NRC_14M_NOT_STARTED, NRC_15_NOT_STARTED"
+    }
+  ]
+}

@@ -42,6 +42,14 @@ import type {
   StatisticsQuery,
 } from './stage5';
 import type {
+  LibraryDeltaEvent,
+  LibraryIdsQuery,
+  LibraryIdsResult,
+  LibraryPageQuery,
+  LibraryPageResult,
+  LibrarySummaryDto,
+} from './nali-library';
+import type {
   ResolvedTrackLyrics,
   TrackMetadataOverrideInput,
   TrackRecord,
@@ -68,12 +76,28 @@ export interface ProfileMediaActionResult {
   error?: string;
 }
 
+export interface AppVisibilityState {
+  mainVisible: boolean;
+  minimized: boolean;
+  miniPlayerVisible: boolean;
+  onBattery: boolean | null;
+  policyMode: string;
+  allowNonessentialVisuals?: boolean;
+  pressure?: 'normal' | 'elevated' | 'critical';
+}
+
 export interface LosslessDesktopApi {
   getAppInfo(): Promise<AppRuntimeInfo>;
   getRuntimeDiagnosticsIdentity?(): Promise<RuntimeDiagnosticsIdentity>;
   exportPlaybackDiagnosticsJson?(input: ExportPlaybackDiagnosticsInput): Promise<ExportPlaybackDiagnosticsResult>;
   probeOptionalCodecs?(forceRefresh?: boolean): Promise<OptionalCodecStatusReport>;
+  getAdpoPolicyState?(): Promise<AppVisibilityState | null>;
+  onAppVisibilityChanged?(callback: (state: AppVisibilityState) => void): () => void;
   getLibrarySnapshot(): Promise<LibrarySnapshot>;
+  getLibrarySummary?(): Promise<LibrarySummaryDto>;
+  queryLibraryPage?(query: LibraryPageQuery): Promise<LibraryPageResult>;
+  queryLibraryIds?(query: LibraryIdsQuery): Promise<LibraryIdsResult>;
+  onLibraryDelta?(callback: (event: LibraryDeltaEvent) => void): () => void;
   importFiles(): Promise<ImportSummary>;
   importFolder(): Promise<ImportSummary>;
   rescanLibrary(): Promise<ImportSummary>;
@@ -376,4 +400,70 @@ export interface LosslessDesktopApi {
   miniPlayerSetPin?(
     alwaysOnTop: boolean,
   ): Promise<import('./mini-player').MiniPlayerWindowState>;
+
+  // NRC-03/04: Experimental Native Audio Engine & WASAPI Output
+  nativeAudioRequest?<C extends import('./native-audio').NativeAudioCommand>(
+    request: import('./native-audio').NativeAudioRequest<C>,
+  ): Promise<import('./native-audio').NativeAudioResponse<C>>;
+  onNativeAudioEvent?(
+    callback: (event: import('./native-audio').NativeAudioEvent) => void,
+  ): () => void;
+
+  // NRC-14 FIX5 (D13_AMENDMENT_ANALYZER_EXPERIMENTAL_INTEGRATION_APPROVED):
+  getTrackSourceDetails?(trackId: string): Promise<{
+    trackId: string;
+    originalPath: string;
+    fileName: string;
+    directory: string;
+    extension: string;
+    exists: boolean;
+    isFile: boolean;
+    status: string;
+    fileSizeBytes: number | null;
+    modifiedAtMs: number | null;
+    error: string | null;
+  } | null>;
+  analyzeTrackSpectrum?(
+    trackId: string,
+    options?: { fftSize?: number; channelMode?: 'combined' | 'left' | 'right' },
+  ): Promise<FullSpectrumAnalysisReport>;
+  cancelTrackSpectrumAnalysis?(): Promise<{ canceled: boolean }>;
+  onAudioAnalyzeProgress?(
+    callback: (ev: { trackId: string; stage: string; percent: number }) => void,
+  ): () => void;
+}
+
+export interface FullSpectrumAnalysisReport {
+  trackId: string;
+  sourcePath: string;
+  sourceFileSizeBytes: number;
+  codec: string;
+  sampleRateHz: number;
+  nyquistHz: number;
+  validBitDepth: number;
+  channels: number;
+  totalFrames: number;
+  durationSec: number;
+  fftSize: number;
+  channelMode: 'combined' | 'left' | 'right';
+  samplePeakDbfs: number;
+  truePeakDbtp: number;
+  rmsDbfs: number;
+  crestFactorDb: number;
+  integratedLoudnessLufs: number | null;
+  shortTermMaxLufs: number | null;
+  loudnessRangeLu: number | null;
+  dcOffsetPerChannel: number[];
+  channelBalanceDb: number | null;
+  clippedSamples: number;
+  clippedSegments: number;
+  silenceDurationSec: number;
+  bandwidthIndicator: string;
+  waveformBins: Array<{ min: number; max: number; rms: number }>;
+  spectrumBinsDb: number[];
+  peakSpectrumBinsDb: number[];
+  spectrogramFrames: number;
+  spectrogramBins: number;
+  spectrogramMatrixDb: number[][];
+  cached: boolean;
 }

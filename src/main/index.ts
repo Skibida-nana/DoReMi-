@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, session, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, Tray } from 'electron';
+import { IPC_CHANNELS } from '../shared/contracts/channels';
+import type { AppVisibilityState } from '../shared/types/ipc';
 import { ArtworkRepository } from './database/artwork-repository';
 import { openLibraryDatabase, type DatabaseConnection } from './database/connection';
 import { ExclusionRepository } from './database/exclusion-repository';
@@ -38,6 +40,11 @@ import {
 import { resolveSafeUserDataPath } from './utils/user-data-path';
 import { registerQuitCleanup } from './utils/quit-cleanup';
 import { DEFAULT_MINI_PLAYER_PREFERENCES } from '../shared/types/mini-player';
+import { IroResourceCoordinator } from './services/resource/iro-resource-coordinator';
+import {
+  getNativeAudioResourceMetrics,
+  updateNativeAudioResourcePolicy,
+} from './native/audio-ipc';
 import { createMainWindow } from './windows/main-window';
 import { MiniPlayerWindowManager } from './windows/mini-player-window';
 
@@ -45,6 +52,26 @@ import { MiniPlayerWindowManager } from './windows/mini-player-window';
 // so renaming the packaged display/productName to "DoReMi" never creates an empty data directory.
 const isolatedDiagnosticProfile = process.argv.includes('--diagnostic-profile');
 const gpuDisabledDiagnostic = process.argv.includes('--diagnostic-disable-gpu');
+const nrc15aEnabled =
+  process.argv.includes('--nrc15a') || process.env.DOREMI_ENABLE_NRC15A === '1';
+const isdeEnabled =
+  nrc15aEnabled || process.argv.includes('--nrc12-isde') || process.env.DOREMI_ENABLE_ISDE === '1';
+const adpoEnabled =
+  isdeEnabled || process.argv.includes('--nrc11-adpo') || process.env.DOREMI_ENABLE_ADPO === '1';
+const iroEnabled =
+  adpoEnabled ||
+  process.argv.includes('--nrc07-iro') ||
+  process.argv.includes('--nrc04-native-audio');
+let activeIroConcurrency = 4;
+let currentAdpoState: AppVisibilityState = {
+  mainVisible: true,
+  minimized: false,
+  miniPlayerVisible: false,
+  onBattery: null,
+  policyMode: 'balanced',
+};
+let applyAdpoPolicy: ((lifecycle?: 'running' | 'suspending' | 'resuming' | 'shutting-down') => void) | null = null;
+let cleanupAdpoListeners: (() => void) | null = null;
 const diagnosticUserDataDir = isolatedDiagnosticProfile
   ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'doremi-diag-profile-')))
   : null;
@@ -254,6 +281,7 @@ function initializeApplication(): void {
     lyricsRepo,
     metadataOverrideRepo,
     exclusionRepo,
+    getBackgroundConcurrency: iroEnabled ? () => activeIroConcurrency : undefined,
   });
   activeLibraryService = libraryService;
 
@@ -275,13 +303,136 @@ function initializeApplication(): void {
   activeConnectHostService = connectHostService;
   activeConnectClientService = connectClientService;
 
-  powerMonitor.on('suspend', () => {
+  ipcMain.removeHandler(IPC_CHANNELS.ADPO_GET_STATE);
+  ipcMain.handle(IPC_CHANNELS.ADPO_GET_STATE, () => currentAdpoState);
+
+  if (iroEnabled) {
+    const iro = new IroResourceCoordinator();
+    iro.registerMemoryOwner(
+      {
+        owner: 'artwork-thumb-cache',
+        priority: 2,
+        allocatedBytes: { kind: 'measured', value: artworkService.getThumbCacheStats().bytes },
+        reclaimPolicy: 'on-pressure',
+        reason: 'bounded-thumbnail-lru',
+      },
+      (targetBytes) => artworkService.reclaimThumbCache(targetBytes),
+    );
+    iro.registerMemoryOwner(
+      {
+        owner: 'remote-playback-buffer',
+        priority: 1,
+        allocatedBytes: {
+          kind: 'measured',
+          value: connectClientService.getRemoteBufferSnapshot().managedBytes,
+        },
+        reclaimPolicy: 'on-idle',
+        reason: 'connect-demand-buffer',
+      },
+      (targetBytes) => connectClientService.reclaimBufferOnPressure(targetBytes),
+    );
+    iro.registerMemoryOwner({
+      owner: 'native-audio-pcm-ring',
+      priority: 0,
+      allocatedBytes: (() => {
+        const snap = getNativeAudioResourceMetrics();
+        if (!snap || snap.buffer.kind === 'unknown') {
+          return { kind: 'unknown', value: null };
+        }
+        return {
+          kind: 'measured',
+          value: snap.buffer.value.occupancyFrames * 8,
+        };
+      })(),
+      reclaimPolicy: 'protected',
+      reason: 'foreground-native-playback',
+    });
+    const evaluatePolicy = (
+      lifecycle: 'running' | 'suspending' | 'resuming' | 'shutting-down' = 'running',
+    ) => {
+      const minimized = mainWindow ? mainWindow.isMinimized() : false;
+      const visible = mainWindow ? mainWindow.isVisible() && !minimized : true;
+      const miniVisible = Boolean(miniPlayerManager?.getWindowState().visible);
+      const onBattery = typeof powerMonitor.isOnBatteryPower === 'function'
+        ? powerMonitor.isOnBatteryPower()
+        : null;
+      const hostSnap = activeConnectHostService?.getSnapshot();
+      const hostState = !hostSnap || !hostSnap.config.enabled
+        ? 'disabled'
+        : hostSnap.activeSessions.length > 0
+          ? 'active-client-streams'
+          : hostSnap.state === 'ACTIVE'
+            ? 'active'
+            : 'standby';
+      const visibilityState = !visible
+        ? miniVisible
+          ? 'mini-player-visible'
+          : minimized
+            ? 'minimized'
+            : 'hidden'
+        : miniVisible
+          ? 'multiple-windows-visible'
+          : 'foreground';
+      const res = iro.evaluate(
+        {
+          playbackActivity: 'idle',
+          rendererVisible: visible,
+          networkRttMs: null,
+          networkThroughputBps: null,
+          activeScanRunning: false,
+          visibilityState,
+          powerState: onBattery === true ? 'battery' : onBattery === false ? 'ac' : 'unknown',
+          hostState,
+          lifecycleState: lifecycle,
+        },
+        onBattery,
+      );
+      activeIroConcurrency = res.backgroundConcurrency;
+      artworkService.setThumbCacheBudget(res.artworkThumbCacheBytes);
+      connectClientService.applyResourceBudgets(res.remoteRawBudgetBytes, res.remoteWorkBudgetBytes);
+      updateNativeAudioResourcePolicy({
+        pressure: { kind: 'measured', value: res.pressure },
+      });
+      currentAdpoState = {
+        mainVisible: visible,
+        minimized,
+        miniPlayerVisible: miniVisible,
+        onBattery,
+        policyMode: res.mode,
+        allowNonessentialVisuals: res.allowNonessentialVisuals,
+        pressure: res.pressure,
+      };
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.APP_VISIBILITY_CHANGED, currentAdpoState);
+      }
+    };
+    applyAdpoPolicy = evaluatePolicy;
+    const onPowerChange = () => evaluatePolicy('running');
+    const onPowerResume = () => evaluatePolicy('resuming');
+    const unsubscribeHost = connectHostService.subscribe(() => evaluatePolicy('running'));
+    evaluatePolicy('running');
+    powerMonitor.on('on-ac', onPowerChange);
+    powerMonitor.on('on-battery', onPowerChange);
+    powerMonitor.on('resume', onPowerResume);
+    cleanupAdpoListeners = () => {
+      unsubscribeHost();
+      powerMonitor.removeListener('on-ac', onPowerChange);
+      powerMonitor.removeListener('on-battery', onPowerChange);
+      powerMonitor.removeListener('resume', onPowerResume);
+    };
+  }
+
+  const onSuspend = () => {
+    applyAdpoPolicy?.('suspending');
     activeConnectClientService?.handleSystemSuspend();
-  });
-  powerMonitor.on('resume', () => {
+  };
+  const onResume = () => {
+    applyAdpoPolicy?.('resuming');
     activeConnectClientService?.handleSystemResume();
     miniPlayerManager?.revalidateBounds();
-  });
+  };
+  powerMonitor.on('suspend', onSuspend);
+  powerMonitor.on('resume', onResume);
 
   // Enforce strict offline CSP header on all loaded renderer documents
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -370,9 +521,17 @@ function initializeApplication(): void {
   mainWindow = createMainWindow();
   mainWindow.on('minimize', () => {
     miniPlayerManager?.handleMainWindowMinimize();
+    applyAdpoPolicy?.('running');
   });
   mainWindow.on('restore', () => {
     miniPlayerManager?.handleMainWindowRestore();
+    applyAdpoPolicy?.('running');
+  });
+  mainWindow.on('hide', () => {
+    applyAdpoPolicy?.('running');
+  });
+  mainWindow.on('show', () => {
+    applyAdpoPolicy?.('running');
   });
   mainWindow.on('closed', () => {
     miniPlayerManager?.destroyOnQuit();
@@ -875,6 +1034,10 @@ app.on('window-all-closed', () => {
 });
 
 registerQuitCleanup(app, async () => {
+  applyAdpoPolicy?.('shutting-down');
+  cleanupAdpoListeners?.();
+  cleanupAdpoListeners = null;
+  applyAdpoPolicy = null;
   activeSystemAppearanceService?.dispose();
   activeSystemAppearanceService = null;
   miniPlayerManager?.destroyOnQuit();
