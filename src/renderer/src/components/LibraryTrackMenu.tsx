@@ -68,6 +68,20 @@ export function LibraryTrackMenu({ trackId, unavailable, play, queue, actions = 
               <button key={action.label} type="button" role="menuitem" className="lp-btn-ghost block w-full rounded-xl px-2.5 py-2 text-left"
                 onClick={() => { close(); action.run(); }}>{action.label}</button>
             ))}
+            {isRemoteTrackId(trackId) && (
+              <button
+                type="button"
+                role="menuitem"
+                title="Chỉ áp dụng trên thiết bị này. Không xóa bài hát trên máy chủ."
+                className="lp-btn-ghost block w-full rounded-xl px-2.5 py-2 text-left text-amber-300"
+                onClick={() => {
+                  close();
+                  void uiStore.excludeRemoteTrack(trackId);
+                }}
+              >
+                Loại bỏ khỏi thư viện của tôi
+              </button>
+            )}
             {info && <button type="button" role="menuitem" className="lp-btn-ghost block w-full rounded-xl px-2.5 py-2 text-left"
               onClick={() => setPanel('info')}>Thông tin bài hát</button>}
           </>

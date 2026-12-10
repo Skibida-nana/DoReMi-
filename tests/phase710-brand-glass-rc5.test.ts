@@ -103,7 +103,7 @@ test('RC5 Brand Assets: SVG masters, raster PNGs (16..1024), multi-res ICOs, and
   const iconIco = fs.readFileSync(path.resolve('build/icon.ico'));
   assert.equal(iconIco.readUInt16LE(0), 0);
   assert.equal(iconIco.readUInt16LE(2), 1);
-  assert.equal(iconIco.readUInt16LE(4), 9, 'build/icon.ico must embed 9 resolutions (16..256)');
+  assert.equal(iconIco.readUInt16LE(4), 10, 'build/icon.ico must embed 10 resolutions (16..256 including 96px)');
 
   const trayIco = fs.readFileSync(path.resolve('build/tray.ico'));
   assert.equal(trayIco.readUInt16LE(4), 5, 'build/tray.ico must embed 5 resolutions (16..48)');
@@ -111,7 +111,7 @@ test('RC5 Brand Assets: SVG masters, raster PNGs (16..1024), multi-res ICOs, and
   const pkg = JSON.parse(read('package.json')) as { name: string; version: string };
   assert.equal(pkg.name, 'lossless-player');
   assert.equal(pkg.version, '1.0.0');
-  assert.match(read('src/main/index.ts'), /setAppUserModelId\('com\.losslessplayer\.desktop'\)/);
+  assert.match(read('src/main/index.ts'), /setAppUserModelId\('com\.notmusic\.desktop'\)/);
 });
 
 test('Adaptive Editorial Identity: Windows accent parsing and dot tint preserve the approved mark', () => {

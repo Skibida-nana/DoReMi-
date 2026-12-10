@@ -110,15 +110,17 @@ export function resolveUiAnimationPolicy(
   options?: {
     osReducedMotion?: boolean;
     isWindowHidden?: boolean;
+    allowNonessentialVisuals?: boolean;
   },
 ): UiAnimationPolicy {
   const qualityPreset: UiQualityPreset = preferences.uiQualityPreset ?? 'balanced';
   const reducedMotionEffective = Boolean(preferences.reducedMotion || options?.osReducedMotion);
   const isWindowHidden = Boolean(options?.isWindowHidden);
+  const allowNonessentialVisuals = options?.allowNonessentialVisuals !== false;
 
   const effectiveMotion: EffectiveMotionLevel = reducedMotionEffective
     ? 'none'
-    : qualityPreset === 'power-saver'
+    : qualityPreset === 'power-saver' || !allowNonessentialVisuals
       ? 'reduced'
       : 'full';
 
@@ -141,8 +143,11 @@ export function resolveUiAnimationPolicy(
     lyricsTransitionMs,
     vinylSpinAllowed:
       Boolean(preferences.vinylAnimation) && !reducedMotionEffective && !isWindowHidden,
-    artworkBlurEnabled: qualityPreset !== 'power-saver',
-    diffuseBackdropEnabled: Boolean(preferences.backgroundEffects) && qualityPreset !== 'power-saver',
+    artworkBlurEnabled: qualityPreset !== 'power-saver' && allowNonessentialVisuals,
+    diffuseBackdropEnabled:
+      Boolean(preferences.backgroundEffects) &&
+      qualityPreset !== 'power-saver' &&
+      allowNonessentialVisuals,
     dynamicAlbumColors: Boolean(preferences.dynamicAlbumColors),
   };
 }
@@ -159,6 +164,7 @@ let sharedResumeState: ForegroundResumeState = {
 };
 
 const resumeListeners = new Set<() => void>();
+let adpoVisualsAllowed = true;
 let visibilityAttached = false;
 let snapRafId1 = 0;
 let snapRafId2 = 0;
@@ -259,6 +265,17 @@ function ensureSingletonVisibilityListeners(): void {
   window.addEventListener('pointerdown', onUserActive, { passive: true });
   window.addEventListener('keydown', onUserActive, { passive: true });
   window.addEventListener('blur', onBlur);
+  window.losslessApi?.onAppVisibilityChanged?.((vis) => {
+    const nextVisuals = vis.allowNonessentialVisuals !== false && vis.pressure !== 'critical';
+    const visualsChanged = nextVisuals !== adpoVisualsAllowed;
+    adpoVisualsAllowed = nextVisuals;
+    dispatchLifecycleEvent(vis.mainVisible && !vis.minimized ? 'show' : 'hide');
+    if (visualsChanged) {
+      for (const listener of resumeListeners) {
+        listener();
+      }
+    }
+  });
 }
 
 export function getForegroundResumeSnapshot(): ForegroundResumeState {
@@ -318,5 +335,6 @@ export function useUiAnimationPolicy(
   return resolveUiAnimationPolicy(preferences, {
     osReducedMotion,
     isWindowHidden: foregroundResume.isHidden,
+    allowNonessentialVisuals: adpoVisualsAllowed,
   });
 }

@@ -727,17 +727,32 @@ export class RemoteAlacStreamManager {
       return { kind: 'passthrough', codec: 'unknown', lastAccessMs: Date.now() };
     }
 
-    // Walk top-level ISO-BMFF boxes jumping directly over mdat if moov is at EOF
+    // Walk top-level ISO-BMFF boxes jumping directly over mdat if moov is at EOF.
+    // Keep a bounded 128 KiB tail window when jumping past headBuf so box header + moov
+    // arrive in a single HTTP Range round trip instead of a separate 16-byte header probe.
     let offset = 0;
     let moovBuf: Buffer | null = null;
+    let tailWindowStart = -1;
+    let tailWindowBuf: Buffer = Buffer.alloc(0);
+
+    const sliceFromCached = (start: number, endExclusive: number): Buffer => {
+      if (endExclusive <= headBuf.length) {
+        return headBuf.subarray(start, endExclusive);
+      }
+      if (tailWindowStart >= 0 && start >= tailWindowStart && endExclusive <= tailWindowStart + tailWindowBuf.length) {
+        return tailWindowBuf.subarray(start - tailWindowStart, endExclusive - tailWindowStart);
+      }
+      return Buffer.alloc(0);
+    };
 
     while (offset + 8 <= fileSize) {
       const hdrEnd = Math.min(fileSize, offset + 16);
-      const prefix = headBuf.subarray(offset, hdrEnd);
-      let hdr = prefix;
-      if (prefix.length < hdrEnd - offset) {
-        const tail = await readRange(offset + prefix.length, hdrEnd - 1);
-        hdr = prefix.length ? Buffer.concat([prefix, tail]) : tail;
+      let hdr = sliceFromCached(offset, hdrEnd);
+      if (hdr.length < hdrEnd - offset) {
+        const fetchLen = Math.min(fileSize - offset, INITIAL_PROBE_BYTES);
+        tailWindowStart = offset;
+        tailWindowBuf = await readRange(offset, offset + fetchLen - 1);
+        hdr = tailWindowBuf.subarray(0, Math.min(tailWindowBuf.length, hdrEnd - offset));
       }
       if (hdr.length < 8) {
         break;
@@ -764,10 +779,14 @@ export class RemoteAlacStreamManager {
           onWarmupLimit?.();
           return { kind: 'passthrough', codec: 'unknown', lastAccessMs: Date.now() };
         }
-        if (offset + boxSize <= headBuf.length) {
-          moovBuf = headBuf.subarray(offset, offset + boxSize);
+        const cachedMoov = sliceFromCached(offset, offset + boxSize);
+        if (cachedMoov.length === boxSize) {
+          moovBuf = cachedMoov;
         } else {
-          const available = headBuf.subarray(offset);
+          const available =
+            tailWindowStart >= 0 && offset >= tailWindowStart && offset < tailWindowStart + tailWindowBuf.length
+              ? tailWindowBuf.subarray(offset - tailWindowStart)
+              : headBuf.subarray(offset);
           const alreadyRead = (available.length > hdr.length ? available : hdr).subarray(0, boxSize);
           const tail = alreadyRead.length < boxSize
             ? await readRange(offset + alreadyRead.length, offset + boxSize - 1)

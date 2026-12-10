@@ -1,0 +1,18 @@
+extends: ./electron-builder.yml
+productName: NỐT
+appId: com.losslessplayer.desktop
+electronDist: node_modules/electron/dist
+directories:
+  output: qa/packaged/bia01-fix1-taskbar-uat
+extraMetadata:
+  main: ./out/main/nrc15b-stable-entry.js
+  version: "1.1.0"
+extraResources:
+  - from: native/target/nrc04/addon.node
+    to: nrc04/addon.node
+win:
+  icon: build/icon.ico
+  target:
+    - target: dir
+      arch:
+        - x64

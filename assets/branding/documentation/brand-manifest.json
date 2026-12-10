@@ -1,0 +1,38 @@
+{
+  "brandName": "NỐT",
+  "stylizedName": "nốt.",
+  "designDirection": "Editorial Signature (Concept 03)",
+  "generatedAt": "2026-12-07T07:10:33.725Z",
+  "windows": {
+    "ico": "assets/branding/windows/icon.ico",
+    "icoResolutions": [
+      16,
+      20,
+      24,
+      32,
+      40,
+      48,
+      64,
+      96,
+      128,
+      256
+    ],
+    "trayIco": "assets/branding/tray/tray.ico",
+    "trayResolutions": [
+      16,
+      20,
+      24,
+      32,
+      48
+    ]
+  },
+  "platforms": [
+    "windows",
+    "web",
+    "android/phone",
+    "android/tablet",
+    "android/car",
+    "android/tv",
+    "ios"
+  ]
+}

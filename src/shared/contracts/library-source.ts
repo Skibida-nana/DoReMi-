@@ -1,7 +1,7 @@
 import { parseRemoteTrackId } from './connect-api';
 import type { ConnectClientSnapshot } from '../types/connect';
 
-export type LibrarySourceId = 'local' | `connect:${string}`;
+export type LibrarySourceId = 'all' | 'local' | `connect:${string}`;
 export type LibrarySourceStatus = 'ready' | 'offline' | 'unavailable' | 'revoked' | 'connecting';
 
 const localCapabilities = {
@@ -42,5 +42,14 @@ export function librarySources(snapshot: ConnectClientSnapshot | null) {
       status: hostLibraryStatus(snapshot, host.hostId),
       capabilities: hostCapabilities,
     })),
+  ];
+}
+
+export function unifiedLibrarySources(snapshot: ConnectClientSnapshot | null) {
+  const base = librarySources(snapshot);
+  if (base.length < 2) return base;
+  return [
+    { id: 'all' as const, name: 'Tất cả nguồn', status: 'ready' as const, capabilities: localCapabilities },
+    ...base,
   ];
 }

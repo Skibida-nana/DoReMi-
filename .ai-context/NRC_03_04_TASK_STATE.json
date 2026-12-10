@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-03-04",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "contractVersion": "1.0.0",
+  "contractPath": "docs/native-core/NRC_03_04_NATIVE_AUDIO_CONTRACT.md",
+  "lastUpdated": "2026-12-04T17:22:00+07:00",
+  "tasks": [
+    {
+      "id": "NRC-03-CONTRACT",
+      "title": "Publish canonical NRC-03/04 Native Audio Contract & shared TS types",
+      "owner": "codex",
+      "dependencies": [],
+      "status": "CONTRACT_READY",
+      "fileOwnership": [
+        "docs/native-core/NRC_03_04_NATIVE_AUDIO_CONTRACT.md",
+        "src/shared/types/native-audio.ts",
+        "src/shared/contracts/channels.ts"
+      ],
+      "checkpoint": "Canonical v1 documentation, schema and IPC channel names published",
+      "evidence": [
+        "docs/native-core/NRC_03_04_NATIVE_AUDIO_CONTRACT.md",
+        "src/shared/types/native-audio.ts",
+        "src/shared/contracts/channels.ts"
+      ],
+      "blocker": null,
+      "nextAction": "Agent B can wire the renderer against the published schema"
+    },
+    {
+      "id": "NRC-03-CORE",
+      "title": "Rust Native Audio Core (Symphonia FLAC/ALAC/WAV, PCM contract, seek, lifecycle, fidelity & benchmark)",
+      "owner": "codex",
+      "dependencies": [
+        "NRC-03-CONTRACT"
+      ],
+      "status": "VERIFIED",
+      "fileOwnership": [
+        "native/Cargo.toml",
+        "native/Cargo.lock",
+        "native/crates/not-core/**",
+        "native/crates/not-audio/**",
+        "native/crates/not-windows/**",
+        "tests/nrc03-*.test.ts"
+      ],
+      "checkpoint": "Offline dependencies restored. PCM transport and eight fixture SHA-256 comparisons, seeks and corrupt input verified.",
+      "evidence": [
+        "docs/native-core/NRC_03_BACKEND_CHECKPOINT.md"
+      ],
+      "blocker": null,
+      "nextAction": "Consume the verified local decoder from the WASAPI Utility Process."
+    },
+    {
+      "id": "NRC-04-WASAPI",
+      "title": "Windows WASAPI Shared/Exclusive output, device discovery, controller, Main IPC & experimental package",
+      "owner": "codex",
+      "dependencies": [
+        "NRC-03-CORE"
+      ],
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "fileOwnership": [
+        "native/crates/not-windows/**",
+        "src/main/native/**",
+        "src/main/ipc/register-ipc.ts",
+        "scripts/nrc04/**",
+        "qa/packaged/nrc04/**"
+      ],
+      "checkpoint": "WASAPI Shared/Exclusive, Main IPC, audio-service.ts generation fix, and qa/packaged/nrc04 verified (11/11 packaged E2E PASS).",
+      "evidence": [
+        "docs/native-core/NRC_04_BACKEND_CHECKPOINT.md",
+        "qa/logs/nrc04/packaged-enabled.json",
+        "qa/logs/nrc04/packaged-disabled.json"
+      ],
+      "blocker": "Physical USB DAC / laptop 8 GB / hotplug / 60-min soak UAT pending.",
+      "nextAction": "Run NRC_04_PHYSICAL_UAT_GUIDE.md on physical hardware."
+    },
+    {
+      "id": "NRC-04-UI-PREP",
+      "title": "Antigravity independent renderer compatibility audit & regression test preparation",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "VERIFIED",
+      "fileOwnership": [
+        "tests/nrc04-renderer-integration.test.ts"
+      ],
+      "checkpoint": "Stage 1 read-only audit & 20/20 targeted + 323/323 full non-FFmpeg suites PASS",
+      "evidence": [
+        "tsc --noEmit PASS",
+        "tests/nrc04-renderer-integration.test.ts PASS",
+        "qa/logs/nrc04/electron-non-ffmpeg.log"
+      ],
+      "blocker": null,
+      "nextAction": "Done"
+    },
+    {
+      "id": "NRC-04-UI-INTEGRATION",
+      "title": "Renderer adapter, AudioEngine single ownership, Settings Output controls & Audio Lab Signal Path",
+      "owner": "antigravity",
+      "dependencies": [
+        "NRC-03-CONTRACT"
+      ],
+      "status": "COMPLETE",
+      "fileOwnership": [
+        "src/preload/index.ts",
+        "src/shared/types/ipc.ts",
+        "src/renderer/src/player/audio-engine.ts",
+        "src/renderer/src/player/native-audio-adapter.ts",
+        "src/renderer/src/stores/player-store.ts",
+        "src/renderer/src/stores/ui-store.ts",
+        "src/renderer/src/pages/SettingsPage.tsx",
+        "src/renderer/src/pages/AudioLabPage.tsx"
+      ],
+      "checkpoint": "Agent B completed renderer integration per owner handoff.",
+      "evidence": [
+        "Agent B reported tsc --noEmit and 20/20 Electron PASS",
+        "Integrated native renderer tests passed in Codex targeted run"
+      ],
+      "blocker": null,
+      "nextAction": "Physical UAT with the experimental package."
+    },
+    {
+      "id": "NRC-03-04-INTEGRATION",
+      "title": "Joint integration, benchmarks, full regression, experimental packaging & Owner Review",
+      "owner": "both",
+      "dependencies": [
+        "NRC-04-WASAPI",
+        "NRC-04-UI-INTEGRATION"
+      ],
+      "status": "OWNER_REVIEW",
+      "fileOwnership": [
+        "docs/native-core/**",
+        ".ai-context/**"
+      ],
+      "checkpoint": "Joint integration, packaged E2E (11/11 PASS), Rust (12/12 PASS), Node/Electron non-FFmpeg (323/323 PASS), and Owner Review complete.",
+      "evidence": [
+        "docs/native-core/NRC_03_04_OWNER_REVIEW.md",
+        "qa/logs/nrc04/packaged-enabled.json",
+        "qa/logs/nrc04/electron-non-ffmpeg.log"
+      ],
+      "blocker": null,
+      "nextAction": "Owner Review Gate (do not start NRC-05 without approval)."
+    }
+  ],
+  "issues": []
+}

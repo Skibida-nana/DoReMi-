@@ -3,6 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type net from 'node:net';
 import tls from 'node:tls';
+import { ConnectCatalogCache, type CachedHostCatalog } from './catalog-cache';
 import {
   CONNECT_API_PREFIX,
   CONNECT_API_VERSION,
@@ -86,6 +87,7 @@ import {
 import { formatSha256Fingerprint } from './x509-cert';
 
 const CLIENT_REQUEST_TIMEOUT_MS = 10_000;
+const LAN_PROBE_TIMEOUT_MS = 2_500;
 const REMOTE_HTTPS_REQUEST_TIMEOUT_MS = 15_000;
 
 export interface PublicHttpsTlsOptions {
@@ -313,6 +315,7 @@ export class ConnectClientService {
   private rotatingCredential = false;
   readonly smartManager: SmartConnectionManager;
   readonly networkMonitor: NetworkChangeMonitor;
+  private readonly catalogCache: ConnectCatalogCache | null;
 
   constructor(options: {
     connectRepo: ConnectRepository;
@@ -323,12 +326,14 @@ export class ConnectClientService {
     smartPolicy?: Partial<SmartConnectionPolicyConfig>;
     nowMs?: () => number;
     demandCacheEnabled?: boolean;
+    catalogCacheDir?: string;
   }) {
     this.connectRepo = options.connectRepo;
     this.secrets = options.secrets;
     this.discovery = options.discovery ?? new LanDiscoveryService();
     this.publicHttpsOptions = options.publicHttpsOptions;
     this.demandCacheEnabled = options.demandCacheEnabled !== false;
+    this.catalogCache = options.catalogCacheDir ? new ConnectCatalogCache(options.catalogCacheDir) : null;
     this.networkMonitor =
       options.networkMonitor ??
       new NetworkChangeMonitor({
@@ -346,7 +351,7 @@ export class ConnectClientService {
           this.inspectRemoteDescriptorEligibilityInternal(host),
         discoverLanCandidates: async (_hostId, signal) => {
           if (signal.aborted) return [];
-          const found = await this.discovery.scanLanHosts(1200);
+          const found = await this.discovery.scanLanHosts(800);
           this.discoveredHosts = found;
           return found;
         },
@@ -621,6 +626,18 @@ export class ConnectClientService {
     return () => {
       this.stateListeners.delete(listener);
     };
+  }
+
+  applyResourceBudgets(rawBudgetBytes: number, workBudgetBytes: number): void {
+    this.remoteBuffer.setByteBudgets(rawBudgetBytes, workBudgetBytes);
+  }
+
+  reclaimBufferOnPressure(targetBytes: number): number {
+    return this.remoteBuffer.reclaimToBudget(targetBytes);
+  }
+
+  getRemoteBufferSnapshot() {
+    return this.remoteBuffer.snapshot();
   }
 
   getSnapshot(): ConnectClientSnapshot {
@@ -1482,6 +1499,7 @@ export class ConnectClientService {
         method: 'GET',
         apiPath: '/capabilities',
         signal,
+        timeoutMs: LAN_PROBE_TIMEOUT_MS,
       });
 
       if (caps.hostId.toLowerCase() !== remembered.hostId.toLowerCase()) {
@@ -1928,6 +1946,7 @@ export class ConnectClientService {
       await this.disconnect();
     }
     const removed = this.connectRepo.removeRememberedHost(hostId);
+    this.catalogCache?.remove(hostId);
     if (removed) {
       await this.secrets.deleteSecret(removed.credentialRef);
       if (removed.remoteCredentialRef) {
@@ -2344,6 +2363,17 @@ export class ConnectClientService {
                 disarmTimeoutAfterHeaders: params.disarmTimeoutAfterHeaders,
               });
       } catch (err) {
+        const errCode = mapNetworkErrorCode(err);
+        const isTransientNet = errCode === 'NETWORK_INTERRUPTED' || errCode === 'HOST_UNAVAILABLE';
+        if (!params.speculative && isTransientNet && attempt < maxRetries && !streamAbort.signal.aborted) {
+          try {
+            await delayAbortable(STREAM_TRANSIENT_RETRY_DELAYS_MS[attempt], streamAbort.signal);
+          } catch (delayErr) {
+            cleanupAbortTracking();
+            throw delayErr;
+          }
+          continue;
+        }
         cleanupAbortTracking();
         throw err;
       }
@@ -2456,8 +2486,11 @@ export class ConnectClientService {
     if (context.state !== 'active' || (previous && previous.playbackGeneration !== context.playbackGeneration)) {
       for (const pending of this.pendingBodyRecoveries) pending.abort();
     }
-    if (context.state === 'inactive' || (previous && (previous.trackId !== context.trackId
-        || previous.hostId !== context.hostId || previous.owner !== owner))) this.clearManagedBuffer();
+    // Preserve bounded LRU remoteBuffer across track changes on the same Host & owner
+    // to support Dual-Buffer next-track reuse and Smart Previous Cache (ITT-04 / ITT-06).
+    if (context.state === 'inactive' || (previous && (previous.hostId !== context.hostId || previous.owner !== owner))) {
+      this.clearManagedBuffer();
+    }
     this.maybeWarmNextTrack(context, owner);
   }
 
@@ -3189,10 +3222,18 @@ export class ConnectClientService {
           return span && span.revision !== revision ? retryAtRevision(span.revision) : null;
         }
       }
+      const isRemoteHttps = this.activeTransport === 'remote-https';
+      const trackBitrate = this.remoteTrackMetaCache.get(host.hostId + '::' + trackId)?.bitrateBps ?? null;
+      const adaptiveBufferBytes = isRemoteHttps
+        ? this.remoteBuffer.computeAdaptiveBufferTargetBytes(trackBitrate, 'remote-https')
+        : 0;
       const body = createUpstreamWebStream({
         upstream: opened.upstream,
         prefixChunk: headerSlice,
         signal: request.signal,
+        bufferTargetBytes: adaptiveBufferBytes,
+        maxConsecutiveRecoveries: isRemoteHttps ? 5 : 1,
+        maxTotalRecoveries: isRemoteHttps ? 20 : 1,
         onComplete: (bytesDelivered, streamErr) => {
           this.recordStreamTrace({
             timestamp: new Date(startedAtMs).toISOString(),
@@ -3549,12 +3590,21 @@ export class ConnectClientService {
       const generation = this.smartManager.getConnectionGeneration();
       const span = kind === 'stream' && transport === 'remote-https'
         ? describeDirectAudioSpan(status, upstream.headers) : null;
+      const trackBitrate = span
+        ? (this.remoteTrackMetaCache.get(host.hostId + '::' + trackId)?.bitrateBps ?? null)
+        : null;
+      const adaptiveBufferBytes = span
+        ? this.remoteBuffer.computeAdaptiveBufferTargetBytes(trackBitrate, 'remote-https')
+        : 0;
       let recovered = false;
       const webBody = createUpstreamWebStream({
         upstream,
         signal: request.signal,
         measureBackpressure: span !== null,
         expectedBytes: span ? span.end - span.start + 1 : undefined,
+        bufferTargetBytes: adaptiveBufferBytes,
+        maxConsecutiveRecoveries: span ? 5 : 1,
+        maxTotalRecoveries: span ? 20 : 1,
         recover: span ? async (delivered, signal) => {
           const start = span.start + delivered;
           const canRecover = () => {
@@ -3836,6 +3886,7 @@ export class ConnectClientService {
     bodyBuffer?: Buffer;
     signal?: AbortSignal;
     disarmTimeoutAfterHeaders?: boolean;
+    timeoutMs?: number;
   }): Promise<http.IncomingMessage> {
     const normalizedPinned = normalizeFullFingerprint(params.pinnedFingerprint);
     if (!normalizedPinned) {
@@ -3868,7 +3919,7 @@ export class ConnectClientService {
           headers: params.headers,
           rejectUnauthorized: false, // Verification is strictly enforced via pinned SPKI SHA-256 on fresh & reused sockets before any bytes are sent
           agent: scopedAgent,
-          timeout: CLIENT_REQUEST_TIMEOUT_MS,
+          timeout: params.timeoutMs ?? CLIENT_REQUEST_TIMEOUT_MS,
         },
         (res) => {
           const statusCode = res.statusCode ?? 0;
@@ -3960,6 +4011,23 @@ export class ConnectClientService {
     });
   }
 
+  getCachedCatalog(hostId: string): CachedHostCatalog | null {
+    const clean = hostId.trim().toLowerCase();
+    const remembered = this.connectRepo.findRememberedHost(clean);
+    if (!remembered) {
+      this.catalogCache?.remove(clean);
+      return null;
+    }
+    return this.catalogCache?.load(clean) ?? null;
+  }
+
+  saveCachedCatalog(hostId: string, summaryUpdatedAt: string | null, tracks: readonly RemoteTrackDto[]): boolean {
+    const clean = hostId.trim().toLowerCase();
+    const remembered = this.connectRepo.findRememberedHost(clean);
+    if (!remembered) return false;
+    return this.catalogCache?.save(clean, summaryUpdatedAt, tracks) ?? false;
+  }
+
   private async pinnedJsonRequest<T>(params: {
     hostId?: string;
     address: string;
@@ -3971,6 +4039,7 @@ export class ConnectClientService {
     body?: unknown;
     signal?: AbortSignal;
     speculative?: boolean;
+    timeoutMs?: number;
   }): Promise<T> {
     const bodyBuffer =
       params.body !== undefined ? Buffer.from(JSON.stringify(params.body), 'utf8') : undefined;
@@ -3997,6 +4066,7 @@ export class ConnectClientService {
       headers,
       bodyBuffer,
       signal: params.signal,
+      timeoutMs: params.timeoutMs,
     });
 
     const text = params.speculative
@@ -4443,40 +4513,88 @@ function describeDirectAudioSpan(status: number, headers: http.IncomingHttpHeade
   return { start, end, total, etag, revision };
 }
 
-function createUpstreamWebStream(params: {
+export function createUpstreamWebStream(params: {
   upstream: http.IncomingMessage;
   prefixChunk?: Uint8Array | null;
   signal?: AbortSignal;
   onChunk?: (bytes: Uint8Array) => void;
   measureBackpressure?: boolean;
   expectedBytes?: number;
+  bufferTargetBytes?: number;
+  maxConsecutiveRecoveries?: number;
+  maxTotalRecoveries?: number;
   recover?: (delivered: number, signal: AbortSignal) => Promise<http.IncomingMessage | null>;
   onComplete: (bytesDelivered: number, errorCode: string | null, complete: boolean, backpressureMs: number) => void;
 }): ReadableStream<Uint8Array> {
   const { prefixChunk, signal, onComplete } = params;
+  const bufferTargetBytes = Math.max(0, Math.floor(params.bufferTargetBytes ?? 0));
+  const lowWatermarkBytes = Math.floor(bufferTargetBytes * 0.5);
+  const maxConsecutiveRecoveries = Math.max(1, Math.floor(params.maxConsecutiveRecoveries ?? 1));
+  const maxTotalRecoveries = Math.max(maxConsecutiveRecoveries, Math.floor(params.maxTotalRecoveries ?? maxConsecutiveRecoveries));
   let upstream = params.upstream;
   const lifetime = new AbortController();
   let bytesDelivered = 0;
   let completed = false;
-  let recoveryAttempted = false;
+  let consecutiveRecoveries = 0;
+  let totalRecoveries = 0;
+  let recovering = false;
   let cleanup = () => {};
   let prefixPending = prefixChunk ?? null;
   let pauseStartedAt: number | null = null;
   let backpressureMs = 0;
+  const queue: Uint8Array[] = [];
+  let queuedBytes = 0;
+  let upstreamFinished = false;
+  let upstreamComplete = false;
+  let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
 
   const finish = (errCode: string | null, complete = false) => {
     if (completed) return;
     completed = true;
+    queue.length = 0;
+    queuedBytes = 0;
     const pausedFor = pauseStartedAt === null ? 0 : performance.now() - pauseStartedAt;
     onComplete(bytesDelivered, errCode, complete, backpressureMs + pausedFor);
   };
 
+  const drainQueue = (controller: ReadableStreamDefaultController<Uint8Array>): boolean => {
+    while (queue.length > 0 && (controller.desiredSize ?? 0) > 0) {
+      const next = queue.shift()!;
+      queuedBytes -= next.byteLength;
+      try {
+        controller.enqueue(next);
+      } catch {
+        return false;
+      }
+    }
+    if (queuedBytes <= lowWatermarkBytes && !completed && !recovering && !upstreamFinished) {
+      if (pauseStartedAt !== null) {
+        backpressureMs += performance.now() - pauseStartedAt;
+        pauseStartedAt = null;
+      }
+      upstream.resume();
+    }
+    if (upstreamFinished && queue.length === 0 && !completed) {
+      cleanup();
+      finish(null, upstreamComplete);
+      try {
+        controller.close();
+      } catch {
+        // already closed
+      }
+    }
+    return true;
+  };
+
   return new ReadableStream<Uint8Array>({
     start(controller) {
+      streamController = controller;
       if (prefixPending && prefixPending.byteLength > 0) {
         bytesDelivered += prefixPending.byteLength;
-        controller.enqueue(prefixPending);
+        queue.push(prefixPending);
+        queuedBytes += prefixPending.byteLength;
         prefixPending = null;
+        drainQueue(controller);
       }
 
       const detachUpstream = () => {
@@ -4494,7 +4612,9 @@ function createUpstreamWebStream(params: {
         upstream.once('close', onClose);
         upstream.once('end', onEnd);
         upstream.on('data', onData);
-        if ((controller.desiredSize ?? 0) <= 0) upstream.pause();
+        if (queuedBytes >= bufferTargetBytes && (controller.desiredSize ?? 0) <= 0) {
+          upstream.pause();
+        }
       };
 
       const onSignalAbort = () => {
@@ -4520,16 +4640,29 @@ function createUpstreamWebStream(params: {
           chunk.buffer.byteLength > chunk.byteLength * 2
             ? Uint8Array.from(chunk)
             : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        if (out.byteLength > 0) {
+          consecutiveRecoveries = 0;
+        }
         bytesDelivered += out.byteLength;
-        try {
-          controller.enqueue(out);
-          params.onChunk?.(out);
-          if ((controller.desiredSize ?? 0) <= 0) {
-            if (params.measureBackpressure) pauseStartedAt ??= performance.now();
-            upstream.pause();
+        params.onChunk?.(out);
+        if (queue.length === 0 && (controller.desiredSize ?? 0) > 0) {
+          try {
+            controller.enqueue(out);
+          } catch {
+            fail(new Error('The media response could not accept another audio chunk'));
+            return;
           }
-        } catch {
-          fail(new Error('The media response could not accept another audio chunk'));
+        } else {
+          queue.push(out);
+          queuedBytes += out.byteLength;
+          if (!drainQueue(controller)) {
+            fail(new Error('The media response could not accept another audio chunk'));
+            return;
+          }
+        }
+        if (queuedBytes >= bufferTargetBytes && (controller.desiredSize ?? 0) <= 0) {
+          if (params.measureBackpressure) pauseStartedAt ??= performance.now();
+          upstream.pause();
         }
       };
 
@@ -4538,12 +4671,16 @@ function createUpstreamWebStream(params: {
           onError(new Error('Incomplete audio body'));
           return;
         }
-        cleanup();
-        finish(null, upstream.complete);
-        try {
-          controller.close();
-        } catch {
-          // already closed
+        upstreamFinished = true;
+        upstreamComplete = upstream.complete;
+        if (queue.length === 0) {
+          cleanup();
+          finish(null, upstreamComplete);
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
         }
       };
 
@@ -4560,16 +4697,36 @@ function createUpstreamWebStream(params: {
       };
 
       const onError = (err: Error) => {
-        if (completed) return;
-        if (!params.recover || recoveryAttempted || signal?.aborted ||
-            bytesDelivered === params.expectedBytes) {
+        if (completed || recovering || upstreamFinished) return;
+        if (
+          !params.recover ||
+          consecutiveRecoveries >= maxConsecutiveRecoveries ||
+          totalRecoveries >= maxTotalRecoveries ||
+          signal?.aborted ||
+          bytesDelivered === params.expectedBytes
+        ) {
           fail(err);
           return;
         }
-        recoveryAttempted = true;
+        recovering = true;
+        const attemptIndex = consecutiveRecoveries;
+        consecutiveRecoveries += 1;
+        totalRecoveries += 1;
         detachUpstream();
         upstream.destroy();
-        void params.recover(bytesDelivered, lifetime.signal).then((replacement) => {
+        const backoffMs =
+          attemptIndex === 0
+            ? 0
+            : Math.round(Math.min(2500, 150 * 2 ** (attemptIndex - 1)) * (0.8 + Math.random() * 0.4));
+        const runRecovery = async () => {
+          if (backoffMs > 0) {
+            await delayAbortable(backoffMs, lifetime.signal);
+          }
+          if (completed || lifetime.signal.aborted) return null;
+          return params.recover!(bytesDelivered, lifetime.signal);
+        };
+        void runRecovery().then((replacement) => {
+          recovering = false;
           if (completed) {
             replacement?.destroy();
           } else if (replacement) {
@@ -4578,7 +4735,10 @@ function createUpstreamWebStream(params: {
           } else {
             fail(err);
           }
-        }).catch(() => { if (!completed) fail(err); });
+        }).catch(() => {
+          recovering = false;
+          if (!completed) fail(err);
+        });
       };
       const onClose = () => onError(new Error('Upstream socket closed unexpectedly'));
 
@@ -4589,13 +4749,10 @@ function createUpstreamWebStream(params: {
       signal?.addEventListener('abort', onSignalAbort, { once: true });
       attachUpstream();
     },
-    pull() {
+    pull(controller) {
+      const target = streamController ?? controller;
       if (!completed) {
-        if (pauseStartedAt !== null) {
-          backpressureMs += performance.now() - pauseStartedAt;
-          pauseStartedAt = null;
-        }
-        upstream.resume();
+        drainQueue(target);
       }
     },
     cancel() {

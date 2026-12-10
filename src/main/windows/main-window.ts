@@ -7,16 +7,35 @@ const moduleDirname = path.dirname(fileURLToPath(import.meta.url));
 
 export function resolveWindowIconPath(): string | undefined {
   if (app.isPackaged) {
-    const bundled = path.join(process.resourcesPath, 'icon.ico');
-    return fs.existsSync(bundled) ? bundled : undefined;
+    const packagedCandidates = [
+      path.join(process.resourcesPath, 'icon.ico'),
+      path.join(process.resourcesPath, 'brand', 'icon-256.png'),
+      path.join(app.getAppPath(), 'build', 'icon.ico'),
+    ];
+    return packagedCandidates.find((candidate) => fs.existsSync(candidate));
   }
   const candidates = [
     path.resolve(moduleDirname, '../../build/icon.ico'),
     path.resolve(moduleDirname, '../../build/icon.png'),
     path.resolve(process.cwd(), 'build/icon.ico'),
     path.resolve(process.cwd(), 'build/icon.png'),
+    path.resolve(process.cwd(), 'assets/branding/windows/icon.ico'),
   ];
   return candidates.find((candidate) => fs.existsSync(candidate));
+}
+
+export function applyWindowsTaskbarIdentity(win: BrowserWindow, iconPath?: string): void {
+  if (process.platform !== 'win32' || win.isDestroyed()) {
+    return;
+  }
+  if (typeof win.setAppDetails === 'function') {
+    win.setAppDetails({
+      appId: 'com.notmusic.desktop',
+      ...(iconPath ? { appIconPath: iconPath, appIconIndex: 0 } : {}),
+      relaunchCommand: process.execPath,
+      relaunchDisplayName: 'NỐT',
+    });
+  }
 }
 
 /**
@@ -56,6 +75,8 @@ export function createMainWindow(): BrowserWindow {
       mainWindow.show();
     }
   });
+
+  applyWindowsTaskbarIdentity(mainWindow, iconPath);
 
   // Strictly block opening new browser windows or external popups
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

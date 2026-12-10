@@ -17,7 +17,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { libraryStore } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { naturalCompare } from '../../../shared/utils/natural-sort';
@@ -165,10 +164,7 @@ export function PlaylistDetailPage() {
         .filter((item) => item.track.status === 'available')
         .map((item) => item.track.id),
     };
-    const localRecord = libraryStore.getSnapshot().tracks.find((r) => r.id === trackId);
-    if (localRecord) {
-      void uiStore.playLocalElectronTrack(localRecord, context);
-    }
+    void uiStore.playTrack(trackId, context);
   };
 
   const handleCoverClick = () => {

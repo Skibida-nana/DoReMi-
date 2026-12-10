@@ -1,0 +1,158 @@
+{
+    "schemaVersion":  1,
+    "workstream":  "IRO-NRC-05-06-07",
+    "mode":  "AUTONOMOUS_MULTI_AGENT",
+    "orchestrator":  "antigravity",
+    "branch":  "feature/nrc-windows-native-core",
+    "baseCommit":  "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+    "contractVersion":  "1.0.0",
+    "contractPath":  "docs/native-core/IRO_RESOURCE_CONTRACT.md",
+    "lastUpdated":  "2026-12-05T09:48:49.8149452+07:00",
+    "tasks":  [
+                  {
+                      "id":  "IRO-STAGE-0",
+                      "phase":  "Stage 0",
+                      "owner":  "antigravity",
+                      "dependencies":  [
+
+                                       ],
+                      "status":  "IN_PROGRESS",
+                      "fileOwnership":  [
+                                            ".ai-context/IRO_COORDINATION.md",
+                                            ".ai-context/IRO_TASK_STATE.json"
+                                        ],
+                      "evidence":  [
+                                       "release/v1.0.0 SHA-256 verified",
+                                       "qa/packaged/nrc04 SHA-256 verified"
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Recover FFmpeg and run full FFmpeg-dependent regression"
+                  },
+                  {
+                      "id":  "IRO-CONTRACT",
+                      "phase":  "Stage 1",
+                      "owner":  "codex",
+                      "dependencies":  [
+                                           "IRO-STAGE-0"
+                                       ],
+                      "status":  "CONTRACT_READY",
+                      "fileOwnership":  [
+                                            "docs/native-core/IRO_RESOURCE_CONTRACT.md",
+                                            "src/shared/types/iro-resource.ts",
+                                            "src/shared/contracts/channels.ts"
+                                        ],
+                      "evidence":  [
+                                       "docs/native-core/IRO_RESOURCE_CONTRACT.md",
+                                       "src/shared/types/iro-resource.ts"
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Consume canonical v1 schema in backend and application coordinator"
+                  },
+                  {
+                      "id":  "IRO-BASELINE",
+                      "phase":  "Stage 1",
+                      "owner":  "antigravity",
+                      "dependencies":  [
+                                           "IRO-STAGE-0"
+                                       ],
+                      "status":  "READY",
+                      "fileOwnership":  [
+                                            "docs/native-core/IRO_BASELINE_REPORT.md",
+                                            "qa/logs/iro/**"
+                                        ],
+                      "evidence":  [
+
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Capture comparable NRC-04 baseline across Existing, Disabled, Ready, Shared, Exclusive"
+                  },
+                  {
+                      "id":  "NRC-05-BUFFER",
+                      "phase":  "Stage 2-3",
+                      "owner":  "both",
+                      "dependencies":  [
+                                           "IRO-CONTRACT",
+                                           "IRO-BASELINE"
+                                       ],
+                      "status":  "READY",
+                      "fileOwnership":  [
+                                            "native/crates/not-audio/**",
+                                            "src/main/native/**",
+                                            "src/main/services/connect/remote-playback-buffer.ts",
+                                            "src/main/services/connect/connect-client.ts"
+                                        ],
+                      "evidence":  [
+                                       "docs/native-core/IRO_BACKEND_CHECKPOINT.md",
+                                       "qa/logs/iro/backend-node-tests.txt",
+                                       "qa/logs/iro/backend-electron-tests.txt"
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Adaptive buffering, seek preemption, Remote ALAC first-PCM investigation",
+                      "backendStatus":  "BACKEND_VERIFIED"
+                  },
+                  {
+                      "id":  "NRC-06-RESOURCE",
+                      "phase":  "Stage 4",
+                      "owner":  "both",
+                      "dependencies":  [
+                                           "IRO-CONTRACT"
+                                       ],
+                      "status":  "READY",
+                      "fileOwnership":  [
+                                            "native/crates/not-core/**",
+                                            "src/main/services/resource/**",
+                                            "src/renderer/src/**"
+                                        ],
+                      "evidence":  [
+                                       "docs/native-core/IRO_BACKEND_CHECKPOINT.md",
+                                       "qa/logs/iro/backend-rust-tests.txt",
+                                       "qa/logs/iro/backend-electron-utility.json"
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Unified Resource Policy, Budget Manager, Hysteresis, Background Scheduler, Renderer awareness",
+                      "backendStatus":  "BACKEND_VERIFIED"
+                  },
+                  {
+                      "id":  "NRC-07-MEMORY",
+                      "phase":  "Stage 5",
+                      "owner":  "both",
+                      "dependencies":  [
+                                           "NRC-05-BUFFER",
+                                           "NRC-06-RESOURCE"
+                                       ],
+                      "status":  "READY",
+                      "fileOwnership":  [
+                                            "native/crates/**",
+                                            "src/main/services/artwork-service.ts",
+                                            "src/main/services/library-service.ts"
+                                        ],
+                      "evidence":  [
+                                       "docs/native-core/IRO_BACKEND_CHECKPOINT.md",
+                                       "qa/logs/iro/backend-rust-tests.txt",
+                                       "qa/logs/iro/backend-addon-regression.json"
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Memory ownership map, native buffer reuse, artwork/metadata cache optimization, soak",
+                      "backendStatus":  "BACKEND_VERIFIED"
+                  },
+                  {
+                      "id":  "IRO-FINAL-GATE",
+                      "phase":  "Stage 6-9",
+                      "owner":  "antigravity",
+                      "dependencies":  [
+                                           "NRC-07-MEMORY"
+                                       ],
+                      "status":  "READY",
+                      "fileOwnership":  [
+                                            "qa/packaged/nrc07/**",
+                                            "docs/native-core/IRO_OWNER_REVIEW.md",
+                                            ".ai-context/**"
+                                        ],
+                      "evidence":  [
+
+                                   ],
+                      "blocker":  null,
+                      "nextAction":  "Before/After benchmark, full regression, experimental packaging, Owner Review"
+                  }
+              ]
+}

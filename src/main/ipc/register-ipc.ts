@@ -18,6 +18,10 @@ import type {
   ProfileMediaActionResult,
 } from '../../shared/types/ipc';
 import type {
+  LibraryIdsQuery,
+  LibraryPageQuery,
+} from '../../shared/types/nali-library';
+import type {
   AppRuntimeInfo,
   ImportSummary,
   OptionalCodecStatusReport,
@@ -64,6 +68,8 @@ import {
 } from '../../shared/types/mini-player';
 import type { MiniPlayerWindowManager } from '../windows/mini-player-window';
 import { APP_DISPLAY_NAME } from '../utils/user-data-path';
+import { registerNativeAudioIpc } from '../native/audio-ipc';
+import { registerAudioAnalyzerIpc } from '../native/analyzer-ipc';
 import { assertValidTrackId, assertValidUuid, assertValidUuidList } from './validators';
 
 export interface RegisterIpcOptions {
@@ -331,6 +337,26 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
 
   ipcMain.handle(IPC_CHANNELS.LIBRARY_GET_SNAPSHOT, () => {
     return libraryService.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_GET_SUMMARY, () => {
+    return libraryService.getLibrarySummary();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_QUERY_PAGE, (_event, query: LibraryPageQuery) => {
+    return libraryService.queryLibraryPage(query);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LIBRARY_QUERY_IDS, (_event, query: LibraryIdsQuery) => {
+    return libraryService.queryLibraryIds(query);
+  });
+
+  libraryService?.subscribeDelta?.((delta) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IPC_CHANNELS.LIBRARY_DELTA, delta);
+      }
+    }
   });
 
   ipcMain.handle(IPC_CHANNELS.LIBRARY_IMPORT_FILES, async (event) => {
@@ -1096,6 +1122,36 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         return playlistService.setFavorites(trackIds, Boolean(rawFavorite));
       },
     );
+
+    ipcMain.handle(IPC_CHANNELS.CLIENT_EXCLUSIONS_LIST, () => {
+      return playlistService.listClientRemoteExclusions();
+    });
+
+    ipcMain.handle(IPC_CHANNELS.CLIENT_EXCLUSIONS_ADD, (_event, rawRecord: unknown) => {
+      if (!rawRecord || typeof rawRecord !== 'object') return playlistService.listClientRemoteExclusions();
+      const obj = rawRecord as Record<string, unknown>;
+      if (typeof obj.trackId !== 'string' || typeof obj.hostId !== 'string' || typeof obj.remoteTrackId !== 'string') {
+        return playlistService.listClientRemoteExclusions();
+      }
+      return playlistService.addClientRemoteExclusion({
+        trackId: obj.trackId,
+        hostId: obj.hostId,
+        remoteTrackId: obj.remoteTrackId,
+        title: typeof obj.title === 'string' ? obj.title : '',
+        artist: typeof obj.artist === 'string' ? obj.artist : '',
+        album: typeof obj.album === 'string' ? obj.album : null,
+        excludedAtMs: typeof obj.excludedAtMs === 'number' ? obj.excludedAtMs : Date.now(),
+      });
+    });
+
+    ipcMain.handle(IPC_CHANNELS.CLIENT_EXCLUSIONS_REMOVE, (_event, rawTrackId: unknown) => {
+      if (typeof rawTrackId !== 'string') return playlistService.listClientRemoteExclusions();
+      return playlistService.removeClientRemoteExclusion(rawTrackId);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.CLIENT_EXCLUSIONS_CLEAR, () => {
+      return playlistService.clearClientRemoteExclusions();
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -1451,6 +1507,21 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       });
     });
 
+    handleConnect(IPC_CHANNELS.CONNECT_CLIENT_GET_CACHED_CATALOG, (_event, rawHostId: unknown) => {
+      const hostId = assertValidUuid(rawHostId, 'hostId');
+      return connectClientService.getCachedCatalog(hostId);
+    });
+
+    handleConnect(
+      IPC_CHANNELS.CONNECT_CLIENT_SAVE_CACHED_CATALOG,
+      (_event, rawHostId: unknown, rawUpdatedAt: unknown, rawTracks: unknown) => {
+        const hostId = assertValidUuid(rawHostId, 'hostId');
+        const summaryUpdatedAt = typeof rawUpdatedAt === 'string' ? rawUpdatedAt : null;
+        const tracks = Array.isArray(rawTracks) ? (rawTracks as import('../../shared/types/connect').RemoteTrackDto[]) : [];
+        return connectClientService.saveCachedCatalog(hostId, summaryUpdatedAt, tracks);
+      },
+    );
+
     handleConnect(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, (_event, rawOpts?: unknown) => {
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       return connectClientService.listRemoteAlbums({
@@ -1522,6 +1593,10 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         event.senderFrame === mainWin.webContents.mainFrame,
     );
   };
+  registerNativeAudioIpc(trackRepo, isMainRendererSender);
+  if (typeof app.getPath === 'function') {
+    registerAudioAnalyzerIpc(trackRepo, app.getPath('userData'), isMainRendererSender);
+  }
 
   ipcMain.handle(IPC_CHANNELS.MINI_PLAYER_GET_STATE, (event) => {
     if (!miniPlayer || !isAuthorizedMiniSender(event)) {

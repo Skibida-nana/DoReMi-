@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX5-R1",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "status": "RFE_UAT_FIX5_R1_COMPLETE_PHYSICAL_UAT_REQUIRED",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T15:00:00+07:00",
+  "ownerEvidence": {
+    "fix4Pass": "22/22",
+    "fix5Crashes": [
+      "Cannot read properties of undefined (reading 'displayName')",
+      "Cannot read properties of undefined (reading 'length')"
+    ],
+    "analyzerAccessibilityFailed": true
+  },
+  "packagedArtifact": {
+    "path": "qa/packaged/nrc14-tauri-uat-fix5-r1/NOT NRC-14 Tauri UAT FIX5 R1 Experimental.exe",
+    "sha256": "CFB8069744D9E656DF2CC6ABE842167958B9212476A62806C4887E1A77C62BD1"
+  },
+  "issues": [
+    { "id": "FIX5-R1-01", "priority": "P0", "title": "Undefined displayName & maxActiveClients runtime crash in Connect", "status": "VERIFIED_FIXED" },
+    { "id": "FIX5-R1-02", "priority": "P0", "title": "Undefined length runtime crash in Statistics", "status": "VERIFIED_FIXED" },
+    { "id": "FIX5-R1-03", "priority": "P0", "title": "Complete FIX5 runtime contract audit & 11-route WebView2 UI E2E", "status": "VERIFIED_FIXED" },
+    { "id": "FIX5-R1-04", "priority": "P0", "title": "Audio Spectrum Analyzer Entry Point C in AudioLabPage", "status": "VERIFIED_FIXED" }
+  ]
+}

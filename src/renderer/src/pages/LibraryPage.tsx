@@ -35,11 +35,13 @@ import { LibraryFoldersTab } from '../components/LibraryFoldersTab';
 import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
 import { CustomSelect } from '../components/CustomSelect';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
-import { RemoteLibraryBrowser } from '../components/RemoteLibraryBrowser';
+import { trackLibrarySource, type LibrarySourceId } from '../../../shared/contracts/library-source';
+import { useConnectState } from '../stores/connect-store';
 import {
   LibrarySourcesAndMissingModal,
   type SourcesModalTab,
 } from '../components/LibrarySourcesAndMissingModal';
+import { AudioSpectrumAnalyzerModal } from '../components/AudioSpectrumAnalyzerModal';
 import { OverlayPortal } from '../components/OverlayLayer';
 import { PlaylistPickerModal } from '../components/PlaylistPickerModal';
 import {
@@ -106,24 +108,15 @@ function availabilityChipInfo(track: PrototypeTrack): { label: string; className
 
 export function LibraryPage() {
   const { librarySourceId } = useUiState();
-  const { source, sources, snapshot } = useLibrarySource(librarySourceId);
+  const { source, sources } = useLibrarySource(librarySourceId);
   const sourcePicker = <LibrarySourcePicker sources={sources} value={source.id} />;
-  if (source.id === 'local') return <LocalLibraryPage sourcePicker={sourcePicker} />;
-
-  return (
-    <div className="mx-auto w-full max-w-[1360px] space-y-5 pb-36">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-[30px] font-semibold">Thư viện nhạc</h1>
-        {sourcePicker}
-      </header>
-      <RemoteLibraryBrowser key={source.id} source={source} snapshot={snapshot} />
-    </div>
-  );
+  return <LocalLibraryPage sourceId={source.id} sourcePicker={sourcePicker} />;
 }
 
-function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
+function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId; sourcePicker: ReactNode }) {
   const ui = useUiState();
   const library = useLibraryState();
+  const connect = useConnectState();
   const activeTrackId = usePlaybackTrackId() ?? '';
   const palette = uiStore.getCurrentPalette();
   const userAccent = uiStore.getUserAccentPalette();
@@ -163,16 +156,35 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
   const [confirmDeletePlaylistId, setConfirmDeletePlaylistId] = useState<string | null>(null);
   const [showManageMenu, setShowManageMenu] = useState(false);
   const [showFilterBar, setShowFilterBar] = useState(false);
+  const [analyzerTrack, setAnalyzerTrack] = useState<{
+    id: string;
+    title: string;
+    artist: string;
+    artworkUrl: string | null;
+    codec: string | null;
+    sampleRateHz: number | null;
+    bitDepth: number | null;
+    fileSizeBytes: number | null;
+  } | null>(null);
 
   const pageRootRef = useRef<HTMLDivElement | null>(null);
   const trackListContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const allTracks = useMemo(() => uiStore.getUnifiedTracks(), [library.tracks]);
+  const allTracks = useMemo(() => {
+    const unified = uiStore.getUnifiedTracks();
+    if (sourceId === 'all') return unified;
+    return unified.filter((t) => (t.sourceId ?? (t.source === 'remote' ? trackLibrarySource(t.id) : 'local')) === sourceId);
+  }, [library.tracks, connect.unifiedRemoteTracks, sourceId]);
   const playableTrackCount = useMemo(
     () => allTracks.filter((t) => t.status === 'available').length,
     [allTracks],
   );
-  const allAlbums = useMemo(() => uiStore.getDerivedAlbums(), [library.tracks]);
+  const allAlbums = useMemo(() => {
+    const albums = uiStore.getDerivedAlbums();
+    if (sourceId === 'all') return albums;
+    const activeAlbumIds = new Set(allTracks.map((t) => t.albumId));
+    return albums.filter((a) => activeAlbumIds.has(a.id));
+  }, [library.tracks, connect.unifiedRemoteTracks, sourceId, allTracks]);
   const favoriteSet = useMemo(() => uiStore.getFavoriteIdSet(), [ui.favoriteIds]);
 
   const issueTracksCount = useMemo(
@@ -440,15 +452,12 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
       kind: 'library' as const,
       trackIds: filteredTracks.filter((t) => t.status === 'available').map((t) => t.id),
       libraryScope: {
-        source: 'local' as const,
+        source: ui.librarySourceId,
         closed: ui.libraryTab === 'favorites' || Boolean(query.trim()) || statusFilter !== 'all' ||
           Boolean(facet && facetValue.trim()),
       },
     };
-    const realTrack = libraryStore.getTrackById(track.id);
-    if (realTrack) {
-      void uiStore.playLocalElectronTrack(realTrack, context);
-    }
+    void uiStore.playTrack(track.id, context);
   };
 
   const handleRowInteraction = (
@@ -567,6 +576,11 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {connect.isSyncingUnifiedCatalog && (
+            <span className="inline-flex h-8 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2.5 text-[11px] text-[var(--text-secondary)]">
+              Đang đồng bộ nguồn...
+            </span>
+          )}
           {sourcePicker}
 
           <button
@@ -1314,6 +1328,26 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
                         actions={[
                           { label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) },
                           { label: 'Đến Nghệ sĩ', run: () => uiStore.openArtistDetail(track.artist) },
+                          ...(Boolean(window.losslessApi?.analyzeTrackSpectrum) && !isMissing
+                            ? [
+                                {
+                                  label: 'Phân tích phổ âm',
+                                  run: () => {
+                                    const raw = library.tracks.find((r) => r.id === track.id);
+                                    setAnalyzerTrack({
+                                      id: track.id,
+                                      title: track.title,
+                                      artist: track.artist,
+                                      artworkUrl: track.coverUrl ?? null,
+                                      codec: raw?.codec ?? null,
+                                      sampleRateHz: raw?.sample_rate_hz ?? null,
+                                      bitDepth: raw?.bit_depth ?? null,
+                                      fileSizeBytes: raw?.file_size_bytes ?? null,
+                                    });
+                                  },
+                                },
+                              ]
+                            : []),
                         ]}
                         info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
                       <button
@@ -1691,6 +1725,11 @@ function LocalLibraryPage({ sourcePicker }: { sourcePicker: ReactNode }) {
             uiStore.showToast('Đã khôi phục ảnh bìa gốc');
           }
         }}
+      />
+
+      <AudioSpectrumAnalyzerModal
+        track={analyzerTrack}
+        onClose={() => setAnalyzerTrack(null)}
       />
 
       {/* Shared Add-to-Playlist / Create-from-Selection Modal */}

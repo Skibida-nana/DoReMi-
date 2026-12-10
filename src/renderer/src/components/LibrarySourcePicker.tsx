@@ -1,9 +1,9 @@
-import { librarySources, type LibrarySourceId } from '../../../shared/contracts/library-source';
+import { unifiedLibrarySources, type LibrarySourceId } from '../../../shared/contracts/library-source';
 import { uiStore } from '../stores/ui-store';
 import { CustomSelect } from './CustomSelect';
 
 export function LibrarySourcePicker({ sources, value }: {
-  sources: ReturnType<typeof librarySources>;
+  sources: ReturnType<typeof unifiedLibrarySources>;
   value: LibrarySourceId;
 }) {
   if (sources.length < 2) return null;

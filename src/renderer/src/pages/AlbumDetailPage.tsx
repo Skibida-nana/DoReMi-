@@ -1,13 +1,12 @@
 import { ArrowLeft, Play, Shuffle } from 'lucide-react';
+import { trackLibrarySource } from '../../../shared/contracts/library-source';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
-import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 
 export function AlbumDetailPage() {
   const ui = useUiState();
-  const library = useLibraryState();
   const isLight = ui.preferences.themeMode === 'light';
   const album = uiStore.getAlbumById(ui.selectedAlbumId);
   const tracks = album ? uiStore.getAlbumTracksSorted(album.id) : [];
@@ -34,15 +33,12 @@ export function AlbumDetailPage() {
     contextId: `album-${album.id}`,
     label: album.title,
     kind: 'album' as const,
-    libraryScope: { source: 'local' as const, closed: true },
+    libraryScope: { source: tracks[0] ? trackLibrarySource(tracks[0].id) : ui.librarySourceId, closed: true },
     trackIds: tracks.filter((t) => t.status === 'available').map((t) => t.id),
   };
 
   const playAlbumTrack = (trackId: string) => {
-    const localRecord = library.tracks.find((r) => r.id === trackId);
-    if (localRecord) {
-      void uiStore.playLocalElectronTrack(localRecord, albumContext);
-    }
+    void uiStore.playTrack(trackId, albumContext);
   };
 
   return (

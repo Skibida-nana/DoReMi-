@@ -62,6 +62,7 @@ extraResources:
 npmRebuild: true
 
 win:
+  executableName: NOT
   icon: build/icon.ico
   target:
     - target: nsis

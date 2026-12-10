@@ -133,8 +133,10 @@ export class SystemAppearanceService {
     try {
       if (mode === 'default') {
         if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-          const pngImg = this.loadIcon('brand/icon-256.png', 'brand/raster/icon-256.png');
-          const img = !pngImg.isEmpty() ? pngImg : this.loadIcon('icon.ico', 'icon.ico');
+          const icoImg = this.loadIcon('icon.ico', 'icon.ico');
+          const img = !icoImg.isEmpty()
+            ? icoImg
+            : this.loadIcon('brand/icon-256.png', 'brand/raster/icon-256.png');
           if (!img.isEmpty()) this.mainWindow.setIcon(img);
         }
         if (this.tray && !this.tray.isDestroyed()) {

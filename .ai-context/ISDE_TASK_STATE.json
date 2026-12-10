@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "workstream": "ISDE-NRC-12",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "orchestrator": "antigravity",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-05T22:25:00+07:00",
+  "verdict": "ISDE_EXPERIMENTAL_PHYSICAL_UAT_REQUIRED",
+  "adpoOwnerUat": {
+    "verdict": "ADPO_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "nrc10Verdict": "NRC_10_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "nrc11Verdict": "NRC_11_PRODUCT_OWNER_UAT_PASS_WITH_OPEN_ITEMS",
+    "summary": { "pass": 26, "fail": 0, "na": 4, "notRun": 0, "total": 30 },
+    "openItems": ["Physical 8 GB laptop", "Battery playback", "AC/battery transition", "Battery Saver"]
+  },
+  "tasks": [
+    {
+      "id": "ISDE-STAGE-0-1",
+      "phase": "Stage 0-1",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["8/8 protected SHA-256 verified", ".ai-context/ISDE_COORDINATION.md"],
+      "blocker": null,
+      "nextAction": "Completed"
+    },
+    {
+      "id": "ISDE-NATIVE-SOURCE-EVAL",
+      "phase": "Stage 2-4",
+      "owner": "codex",
+      "dependencies": ["ISDE-STAGE-0-1"],
+      "fileOwnership": ["docs/native-core/ISDE_STREAMING_CONTRACT.md", "docs/native-core/NRC_12_NATIVE_SOURCE_EVALUATION.md", "native/crates/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["docs/native-core/NRC_12_NATIVE_SOURCE_EVALUATION.md", "qa/logs/isde/native-source-eval.json", "32/32 Rust tests PASS"],
+      "blocker": null,
+      "nextAction": "Option C retained"
+    },
+    {
+      "id": "ISDE-CONNECT-OPT",
+      "phase": "Stage 4-7",
+      "owner": "antigravity",
+      "dependencies": ["ISDE-STAGE-0-1"],
+      "fileOwnership": ["src/main/services/connect/**", "src/main/services/audio-protocol.ts", "src/main/services/alac-decoder.ts"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": ["tests/nrc12-isde-streaming.test.ts (2/2 PASS)", "qa/logs/isde/tail-moov-probe-benchmark.json"],
+      "blocker": null,
+      "nextAction": "Completed"
+    },
+    {
+      "id": "ISDE-BENCH-AND-GATE",
+      "phase": "Stage 10-12",
+      "owner": "both",
+      "dependencies": ["ISDE-NATIVE-SOURCE-EVAL", "ISDE-CONNECT-OPT"],
+      "fileOwnership": ["scripts/nrc12/**", "qa/packaged/nrc12/**", "docs/native-core/ISDE_OWNER_REVIEW.md", ".ai-context/**"],
+      "status": "DONE",
+      "contractVersion": "v1",
+      "evidence": [
+        "qa/logs/isde/streaming-benchmark.json",
+        "qa/packaged/nrc12/win-unpacked/NOT NRC-12 ISDE Experimental.exe (SHA-256 F98A508E896AC0521ED0310C8445C7288AA907EF77E7F182ABEE7224676153AC)",
+        "Node 363/374 PASS (0 FAIL, 11 SKIP)",
+        "Electron 363/374 PASS (0 FAIL, 11 SKIP)",
+        "docs/native-core/ISDE_OWNER_REVIEW.md"
+      ],
+      "blocker": null,
+      "nextAction": "Run Before/After network benchmark, full regression, packaged Connect E2E, package nrc12, and prepare Owner Review"
+    }
+  ]
+}

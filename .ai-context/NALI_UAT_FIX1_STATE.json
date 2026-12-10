@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NALI-UAT-FIX1",
+  "mode": "CODEX_ONLY_REQUESTED_SESSION_COMPLETED",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-05T18:50:00+07:00",
+  "originalOwnerUat": {
+    "verdict": "NALI_PRODUCT_OWNER_UAT_NEEDS_FIX",
+    "nrc09ProposedStatus": "NRC_09_PRODUCT_OWNER_UAT_PASS_WITH_TECHNICAL_OPEN_ITEMS",
+    "summary": { "pass": 29, "fail": 3, "na": 0, "notRun": 1, "total": 33 },
+    "separateCrash": "Minified React error #185 on dedicated Equalizer / Audio Lab page"
+  },
+  "verdict": "NALI_UAT_FIX1_COMPLETE_PHYSICAL_UAT_REQUIRED",
+  "artifact": {
+    "path": "qa/packaged/nrc09-uat-fix1/win-unpacked/NOT NRC-09 NALI UAT FIX1 Experimental.exe",
+    "sha256": "B7F365362F545C9D9FC708CDBA3678137F6EBB394A2B967E983B43EC0F06425C"
+  },
+  "issues": [
+    {
+      "id": "NALI-FIX-01",
+      "priority": "P0",
+      "title": "Audio Lab / Equalizer Crash (Minified React error #185)",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "reproductionStatus": "REPRODUCED",
+      "confirmedRootCause": "NativeAudioAdapter.getSnapshot() returned an uncached object literal + cloned outputDevices array on every call, triggering useSyncExternalStore infinite loop in AudioLabPage.",
+      "affectedFiles": ["src/renderer/src/player/native-audio-adapter.ts", "src/renderer/src/pages/AudioLabPage.tsx"],
+      "evidence": ["qa/logs/nali-uat-fix1/original-dev.json", "qa/logs/nali-uat-fix1/fix1-packaged-e2e.json", "tests/nrc08-renderer-dsp.test.ts"],
+      "blocker": "Physical UAT confirmation on packaged FIX1",
+      "nextAction": "Product Owner verifies FIX1-01 in NALI_UAT_FIX1_PHYSICAL_UAT_GUIDE.md"
+    },
+    {
+      "id": "NALI-FIX-02",
+      "priority": "P0",
+      "title": "Graphic EQ 10 Band",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "reproductionStatus": "ROOT_CAUSE_CONFIRMED",
+      "confirmedRootCause": "AudioLabPage crash blocked 10-band UI; AudioEngine sent setDsp to retiring generation before openTrack and rapid slider drags were uncoalesced.",
+      "affectedFiles": ["src/renderer/src/player/native-audio-adapter.ts", "src/renderer/src/player/audio-engine.ts"],
+      "evidence": ["native/crates/not-audio/tests/dsp.rs::graphic_eq_all_10_bands_and_bypass"],
+      "blocker": "Physical UAT listening check",
+      "nextAction": "Product Owner verifies FIX1-02"
+    },
+    {
+      "id": "NALI-FIX-03",
+      "priority": "P0",
+      "title": "Parametric EQ 8 Band",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "reproductionStatus": "ROOT_CAUSE_CONFIRMED",
+      "confirmedRootCause": "AudioLabPage crash blocked 8-band Parametric UI; AudioLabPage read dsp.sampleRate (0->48000) instead of Native signalPath.pcm.sampleRateHz.",
+      "affectedFiles": ["src/renderer/src/pages/AudioLabPage.tsx", "src/renderer/src/player/native-audio-adapter.ts"],
+      "evidence": ["native/crates/not-audio/tests/dsp.rs::parametric_eq_all_6_filter_types"],
+      "blocker": "Physical UAT listening check",
+      "nextAction": "Product Owner verifies FIX1-03"
+    },
+    {
+      "id": "NALI-FIX-04",
+      "priority": "P0",
+      "title": "Click/pop when toggling EQ",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "reproductionStatus": "REPRODUCED",
+      "confirmedRootCause": "WebAudio AudioDspGraph.transitionEqBranch snapped param.value = target immediately after linearRampToValueAtTime AND syncEqRoutingAndParams mutated parametricFilters[i].type to peaking while parametricBranchGain was still 1.0 (maxStep=0.25 -> 0.000372).",
+      "affectedFiles": ["src/renderer/src/player/audio-dsp.ts"],
+      "evidence": ["qa/logs/nali-uat-fix1/web-audio-before.json", "qa/logs/nali-uat-fix1/web-audio-after.json", "native/crates/not-audio/tests/dsp.rs::eq_toggle_transition_eliminates_step_click"],
+      "blocker": "Physical listening UAT check",
+      "nextAction": "Product Owner verifies FIX1-04"
+    },
+    {
+      "id": "NALI-FIX-05",
+      "priority": "P1",
+      "title": "Preamp and Auto Headroom verification (Owner UAT: NOT_RUN)",
+      "status": "PHYSICAL_UAT_REQUIRED",
+      "reproductionStatus": "AUTOMATED_VERIFIED",
+      "confirmedRootCause": "No defect found; Preamp (10^(db/20)) and Auto Headroom verified mathematically and on PCM.",
+      "affectedFiles": [],
+      "evidence": ["native/crates/not-audio/tests/dsp.rs::preamp_auto_headroom_and_replay_gain_accuracy"],
+      "blocker": "Owner UAT originally NOT_RUN",
+      "nextAction": "Product Owner verifies FIX1-06 and FIX1-07"
+    }
+  ]
+}

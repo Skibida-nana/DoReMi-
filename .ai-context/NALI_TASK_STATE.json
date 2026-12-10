@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NALI-NRC-08-09",
+  "mode": "AUTONOMOUS_MULTI_AGENT",
+  "orchestrator": "antigravity",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-05T10:35:00+07:00",
+  "tasks": [
+    {
+      "id": "NALI-STAGE-0",
+      "phase": "Stage 0",
+      "owner": "antigravity",
+      "dependencies": [],
+      "status": "DONE",
+      "evidence": [
+        "Stable, NRC-04, NRC-07 SHA-256 verified",
+        "IRO-FIX-01 resolved in scripts/run-tests-node.mjs (--test-concurrency=4)",
+        "IRO-UAT-01 automated test PASS in tests/nrc09-library-query.test.ts"
+      ],
+      "blocker": null,
+      "nextAction": "Resolve IRO-FIX-01 Node concurrency regression & automate IRO-UAT-01/02 checks"
+    },
+    {
+      "id": "NALI-DSP-CONTRACT",
+      "phase": "Stage 1",
+      "owner": "codex",
+      "dependencies": ["NALI-STAGE-0"],
+      "status": "CONTRACT_READY",
+      "fileOwnership": ["docs/native-core/NALI_NATIVE_DSP_CONTRACT.md", "src/shared/types/nali-dsp.ts"],
+      "evidence": ["DSP contract v1 and shared TypeScript schema published"],
+      "blocker": null,
+      "nextAction": "Integrate the published v1 commands and capability check in the renderer. See docs/native-core/NALI_BACKEND_CHECKPOINT.md for backend evidence."
+    },
+    {
+      "id": "NALI-LIB-CONTRACT",
+      "phase": "Stage 1",
+      "owner": "antigravity",
+      "dependencies": ["NALI-STAGE-0"],
+      "status": "DONE",
+      "fileOwnership": ["docs/native-core/NALI_LIBRARY_CONTRACT.md", "src/shared/types/nali-library.ts"],
+      "evidence": ["Library query contract v1 and shared TypeScript DTOs published"],
+      "blocker": null,
+      "nextAction": "Antigravity audits LibraryService/SQLite/50k baseline and publishes Library query contract v1"
+    },
+    {
+      "id": "NRC-08-DSP",
+      "phase": "Stage 2-3",
+      "owner": "both",
+      "dependencies": ["NALI-DSP-CONTRACT"],
+      "status": "DONE",
+      "fileOwnership": ["native/crates/**", "src/main/native/**", "src/renderer/src/**"],
+      "evidence": [
+        "Rust 22/22 PASS (incl. 6 DSP tests, zero-alloc render callback, 5 PCM encodings unity)",
+        "Renderer NativeAudioAdapter + AudioEngine single-ownership + AudioLabPage spectrum wired",
+        "tests/nrc08-renderer-dsp.test.ts 2/2 PASS"
+      ],
+      "blocker": null,
+      "nextAction": "Implement Rust EQ/ReplayGain/Volume/Fade/PureAudio/Visualization + Renderer AudioLab & Engine wiring"
+    },
+    {
+      "id": "NRC-09-LIBRARY",
+      "phase": "Stage 4-5",
+      "owner": "both",
+      "dependencies": ["NALI-LIB-CONTRACT"],
+      "status": "DONE",
+      "fileOwnership": ["src/main/database/**", "src/main/services/library-service.ts", "src/renderer/src/stores/library-store.ts"],
+      "evidence": [
+        "1k-50k benchmark: 97.85%-99.96% IPC reduction (qa/logs/nali/library-benchmark.json)",
+        "Symphonia vs music-metadata evaluated: music-metadata + SQLite v10 retained (docs/native-core/NALI_BACKEND_CHECKPOINT.md)",
+        "tests/nrc09-library-query.test.ts + database.test.ts + library-service.test.ts 7/7 PASS"
+      ],
+      "blocker": null,
+      "nextAction": "Implement bounded Library queries, pagination, incremental updates, metadata parity & 50k benchmarks"
+    },
+    {
+      "id": "NALI-FINAL-GATE",
+      "phase": "Stage 6-9",
+      "owner": "antigravity",
+      "dependencies": ["NRC-08-DSP", "NRC-09-LIBRARY"],
+      "status": "READY_FOR_OWNER_REVIEW",
+      "fileOwnership": ["qa/packaged/nrc09/**", "docs/native-core/NALI_OWNER_REVIEW.md", ".ai-context/**"],
+      "evidence": [
+        "Packaged NOT NRC-09 NALI Experimental.exe built & smoke PASS in disabled/enabled modes",
+        "Full Node 357 PASS / 0 FAIL / 11 SKIP; Full Electron 357 PASS / 0 FAIL / 11 SKIP",
+        "docs/native-core/NALI_OWNER_REVIEW.md + NALI_PHYSICAL_UAT_GUIDE.md published"
+      ],
+      "blocker": null,
+      "nextAction": "Product Owner reviews NALI_OWNER_REVIEW.md and runs UAT-NALI-01..06; do not start NRC-10 until approved."
+    }
+  ]
+}

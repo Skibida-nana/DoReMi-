@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024];
-const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 const TRAY_ICO_SIZES = [16, 20, 24, 32, 48];
 
 const buildDir = path.resolve('build');
@@ -95,6 +95,7 @@ async function main() {
 
     const lightPngBuf = await rasterizeSvg(win, darkSvg, size);
     fs.writeFileSync(path.join(rasterDir, `icon-light-${size}.png`), lightPngBuf);
+    fs.writeFileSync(path.join(rasterDir, `icon-dark-${size}.png`), pngBuf);
 
     if (ICO_SIZES.includes(size)) {
       icoEntries.push({ size, png: pngBuf });

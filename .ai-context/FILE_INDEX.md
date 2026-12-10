@@ -1,5 +1,11 @@
 # FILE_INDEX.md — Bản đồ điều hướng Source Code DoReMi
 
+- **NRC-03/04** native/crates/not-audio giữ decoder và PCM ring; native/crates/not-windows/src/audio giữ WASAPI và thiết bị. src/main/native/audio-*.ts giữ giao thức, IPC, controller và Utility Process. scripts/nrc03 và scripts/nrc04 tái lập benchmark và gói thử nghiệm. [Hợp đồng](../docs/native-core/NRC_03_04_NATIVE_AUDIO_CONTRACT.md)
+
+- **NRC-01.1/NRC-02** `scripts/nrc01/run-physical-benchmark.ps1` export desktop/owner evidence. `native/` giữ hai crate và toolchain pin. `src/main/native/` giữ typed bridge/worker và entry experimental, `scripts/nrc02/` giữ build/benchmark verification. [Hồ sơ](../docs/native-core/NRC_02_FINAL_REPORT.md)
+
+- **NRC-01** `docs/native-core/` lưu audit, benchmark matrix và thiết kế Hybrid. `scripts/nrc01/` tạo fixture và đo packaged Windows. [Điểm vào hồ sơ](../docs/native-core/NRC_01_FINAL_REPORT.md) · [Resource baseline và lệnh tái lập](../docs/native-core/NRC_01_RESOURCE_BASELINE.md)
+
 - **Phase 7.3–7.4** `src/shared/contracts/library-source.ts` sở hữu Source ID/capability. `src/renderer/src/stores/library-browse-memory.ts` giữ browse state qua UiStore. `src/renderer/src/components/RemoteLibraryBrowser.tsx` dùng ConnectStore theo trang. `src/main/database/backup-safety.ts` là W11-B0 fixture. [Tiến độ](../docs/phase-7/DOREMI_PHASE7_PROGRESS.md)
 
 - **Last Updated**: 2026-11-30

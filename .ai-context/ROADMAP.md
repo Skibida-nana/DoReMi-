@@ -1,5 +1,7 @@
 # ROADMAP.md — DoReMi Master Roadmap
 
+- **04/12/2026 · NRC** Product Owner phê duyệt Rust Hybrid Windows-first, Android `PAUSED`, và NRC-01.1 → NRC-02 PoC cô lập nếu physical baseline còn mở. NRC-03 và Tauri migration ở ngoài phạm vi đã duyệt. [NRC master roadmap](../docs/native-core/NRC_MASTER_ROADMAP.md) · [Owner Review](../docs/native-core/NRC_02_FINAL_REPORT.md)
+
 > **Cập nhật trạng thái 02/12/2026.** Phase 6.6 đã `PRODUCT_OWNER_UAT_PASS` trên FIX4-R3. Phase 6.7/6.8 `UNKNOWN`. Giữ nguyên scope và số Phase 07/08/09. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)
 
 - **Last Updated**: 2026-12-02

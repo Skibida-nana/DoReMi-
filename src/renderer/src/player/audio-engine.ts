@@ -46,6 +46,26 @@ import {
   type MediaErrorContext,
 } from './playback-error';
 import { playbackTrace, type TraceValue } from './playback-trace';
+import {
+  NativeAudioAdapter,
+  createBrowserNativeAudioTransport,
+  describeNativeErrorCode,
+  detectPureAudioConflict,
+  type NativeAudioRuntimeSnapshot,
+  type NativeAudioTransport,
+  type PlaybackEngineMode,
+} from './native-audio-adapter';
+import type {
+  FallbackPolicy,
+  NativeAudioCapabilities,
+  NativeAudioEvent,
+  OutputDeviceInfo,
+  OutputMode,
+} from '../../../shared/types/native-audio';
+import {
+  NALI_SPECTRUM_BINS,
+  type NaliDspSettings,
+} from '../../../shared/types/nali-dsp';
 
 export interface MediaErrorLike {
   readonly code: number;
@@ -137,6 +157,17 @@ export interface AudioEngineDependencies {
   fadeStepMs?: number;
   /** Optional clock override in ms for deterministic unit tests */
   nowMs?: () => number;
+  /** Optional NRC-03/04 Native Audio transport override (defaults to browser IPC if available) */
+  nativeTransport?: NativeAudioTransport | null;
+}
+
+function isNativeCandidateCodec(track: TrackRecord): boolean {
+  const codec = (track.codec || '').toUpperCase();
+  const container = (track.container || '').toUpperCase();
+  if (codec.includes('FLAC') || container === 'FLAC') return true;
+  if (codec.includes('ALAC')) return true;
+  if (codec.includes('WAV') || codec.includes('PCM') || container === 'WAV') return true;
+  return false;
 }
 
 const DEFAULT_VOLUME = 0.85;
@@ -286,6 +317,13 @@ export class AudioEngine implements AudioEngineController {
   // Stage 5: Real active listening session tracker
   private activeSession: ActiveListeningSession | null = null;
 
+  // NRC-03/04: Experimental Native Audio Engine & WASAPI controller
+  private readonly nativeAdapter: NativeAudioAdapter;
+  private activeTrackEngine: PlaybackEngineMode = 'existing';
+  private unsubscribeNativeEvents: (() => void) | null = null;
+  private nativeInterpTimer: ReturnType<typeof setInterval> | null = null;
+  private lastNativeVizPollMs = 0;
+
   constructor(deps: AudioEngineDependencies = {}) {
     const createEl =
       deps.createAudioElement ??
@@ -331,6 +369,14 @@ export class AudioEngine implements AudioEngineController {
       typeof deps.autoContinueEnabled === 'boolean' ? deps.autoContinueEnabled : true;
     this.fadeStepMs = Math.max(8, deps.fadeStepMs ?? 24);
     this.nowMs = deps.nowMs ?? (() => Date.now());
+    const nativeTransport =
+      deps.nativeTransport !== undefined
+        ? deps.nativeTransport
+        : createBrowserNativeAudioTransport();
+    this.nativeAdapter = new NativeAudioAdapter(nativeTransport, this.nowMs);
+    this.unsubscribeNativeEvents = this.nativeAdapter.subscribeEvents((event) => {
+      this.handleNativeAudioEvent(event);
+    });
 
     this.queueController =
       deps.queueController ??
@@ -602,16 +648,21 @@ export class AudioEngine implements AudioEngineController {
 
   setAudioLabSettings(settings: AudioLabSettings): void {
     this.dsp.setSettings(settings);
-    // Lazily initialize DSP if user enables EQ while a track is already active/playing
+    // Lazily initialize WebAudio DSP only when Existing Engine owns playback (no double DSP in Native mode)
     if (
+      this.activeTrackEngine !== 'native' &&
       settings.enabled &&
       this.dsp.canInitialize() &&
       !this.dsp.isActive() &&
       (this.status === 'playing' || this.status === 'paused' || this.status === 'loading')
     ) {
       void this.ensureDspReady();
+      this.syncNativePureAudioConflict();
+      this.syncNativeDsp();
       return;
     }
+    this.syncNativePureAudioConflict();
+    this.syncNativeDsp();
     this.emitDspState();
   }
 
@@ -625,6 +676,8 @@ export class AudioEngine implements AudioEngineController {
       ...partial,
     });
     this.recomputeTrackReplayGain(this.getCurrentTrack(), false);
+    this.syncNativePureAudioConflict();
+    this.syncNativeDsp();
     this.emitDspState();
   }
 
@@ -644,11 +697,73 @@ export class AudioEngine implements AudioEngineController {
   }
 
   readSpectrumData(target: Uint8Array): boolean {
+    if (this.activeTrackEngine === 'native') {
+      const settings = this.dsp.getSettings();
+      const snap = this.nativeAdapter.getSnapshot();
+      if (!settings.spectrumEnabled || snap.pureAudioRequested || this.status !== 'playing') {
+        return false;
+      }
+      const now = this.nowMs();
+      if (now - this.lastNativeVizPollMs >= 100) {
+        this.lastNativeVizPollMs = now;
+        void this.nativeAdapter.queryVisualization();
+      }
+      const frame = snap.visualizationFrame;
+      if (!frame || frame.spectrum.length === 0) {
+        return false;
+      }
+      const count = Math.min(target.length, frame.spectrum.length);
+      for (let i = 0; i < count; i += 1) {
+        const mag = frame.spectrum[i] ?? 0;
+        target[i] = Math.min(255, Math.max(0, Math.round(mag * 255)));
+      }
+      for (let i = count; i < target.length; i += 1) {
+        target[i] = 0;
+      }
+      return true;
+    }
     return this.dsp.readSpectrumData(target);
   }
 
   getAnalyserBinCount(): number {
+    if (this.activeTrackEngine === 'native') {
+      const settings = this.dsp.getSettings();
+      const snap = this.nativeAdapter.getSnapshot();
+      if (!settings.spectrumEnabled || snap.pureAudioRequested) {
+        return 0;
+      }
+      return NALI_SPECTRUM_BINS;
+    }
     return this.dsp.getAnalyserBinCount();
+  }
+
+  private buildNaliDspPayload(
+    track: TrackRecord | null = this.getCurrentTrack(),
+  ): Omit<NaliDspSettings, 'version' | 'revision'> {
+    const settings = this.dsp.getSettings();
+    const slot = settings.slots[settings.activeSlot];
+    return {
+      audioLab: {
+        enabled: settings.enabled,
+        spectrumEnabled: settings.spectrumEnabled,
+        slot,
+      },
+      replayGain: { ...this.replayGainSettings },
+      trackReplayGain: extractTrackReplayGainMeta(track),
+      volume: this.volume,
+      muted: this.muted,
+      transition: { ...this.transitionConfig },
+    };
+  }
+
+  private syncNativeDsp(track: TrackRecord | null = this.getCurrentTrack()): void {
+    if (
+      this.nativeAdapter.getRequestedEngine() !== 'native' ||
+      !this.nativeAdapter.isBackendEnabled()
+    ) {
+      return;
+    }
+    void this.nativeAdapter.setDsp(this.buildNaliDspPayload(track));
   }
 
   getDspDebugNodes() {
@@ -658,12 +773,238 @@ export class AudioEngine implements AudioEngineController {
   dispose(): void {
     this.finalizeSession(true);
     this.cancelActiveFade(true);
+    this.stopNativeInterpolation();
     this.audio.pause();
     this.dsp.dispose();
+    void this.nativeAdapter.stop();
+    this.unsubscribeNativeEvents?.();
+    this.unsubscribeNativeEvents = null;
+    this.nativeAdapter.dispose();
     this.unsubscribeQueueController?.();
     this.unsubscribeQueueController = null;
     this.listeners.clear();
     this.dspListeners.clear();
+  }
+
+  // ---------------------------------------------------------------------------
+  // NRC-03/04 Native Audio Control & Single Playback Ownership
+  // ---------------------------------------------------------------------------
+
+  async initializeNativeAudio(): Promise<NativeAudioCapabilities> {
+    this.syncNativePureAudioConflict();
+    return this.nativeAdapter.initialize();
+  }
+
+  getNativeAudioSnapshot(): NativeAudioRuntimeSnapshot {
+    return this.nativeAdapter.getSnapshot();
+  }
+
+  subscribeNativeAudio(listener: (snapshot: NativeAudioRuntimeSnapshot) => void): () => void {
+    return this.nativeAdapter.subscribeSnapshot(listener);
+  }
+
+  async refreshNativeOutputDevices(): Promise<OutputDeviceInfo[]> {
+    return this.nativeAdapter.refreshDevices();
+  }
+
+  async setNativeOutputMode(mode: OutputMode, fallbackPolicy: FallbackPolicy = 'shared') {
+    const res = await this.nativeAdapter.setOutputMode(mode, fallbackPolicy);
+    return res;
+  }
+
+  async selectNativeOutputDevice(deviceId: string | null) {
+    return this.nativeAdapter.selectOutputDevice(deviceId);
+  }
+
+  async setNativePureAudio(enabled: boolean) {
+    const conflict = this.computePureAudioConflict();
+    this.nativeAdapter.setPureAudioConflict(conflict);
+    return this.nativeAdapter.setPureAudio(enabled, conflict);
+  }
+
+  async setPlaybackEngineMode(targetMode: PlaybackEngineMode): Promise<void> {
+    const prevRequested = this.nativeAdapter.getRequestedEngine();
+    if (prevRequested === targetMode && this.activeTrackEngine === targetMode) {
+      return;
+    }
+    const capturedTrackId = this.currentTrackId;
+    const capturedPos = this.currentTimeSeconds;
+    const wasPlaying =
+      this.playIntent && (this.status === 'playing' || this.status === 'loading');
+    const currentEntry = this.queueController.getState().currentEntry;
+
+    // Release active output cleanly before granting ownership to target engine
+    this.switchingTrack = true;
+    this.audio.pause();
+    this.switchingTrack = false;
+    this.activeAudioSrc = null;
+    this.mediaRunning = false;
+    this.stopNativeInterpolation();
+    if (this.activeTrackEngine === 'native') {
+      await this.nativeAdapter.stop();
+    }
+
+    this.nativeAdapter.setRequestedEngine(targetMode);
+    this.activeTrackEngine = 'existing';
+
+    if (currentEntry && capturedTrackId === currentEntry.trackId) {
+      await this.playQueueEntry(currentEntry, {
+        fromAutoAdvance: false,
+        startPaused: !wasPlaying,
+      });
+      if (
+        capturedPos > 0 &&
+        this.currentTrackId === capturedTrackId &&
+        (this.status === 'playing' || this.status === 'paused')
+      ) {
+        this.seek(capturedPos);
+      }
+    }
+  }
+
+  private computePureAudioConflict(): string | null {
+    return detectPureAudioConflict({
+      audioLab: this.dsp.getSettings(),
+      replayGain: this.replayGainSettings,
+      transition: this.transitionConfig,
+    });
+  }
+
+  private syncNativePureAudioConflict(): void {
+    this.nativeAdapter.setPureAudioConflict(this.computePureAudioConflict());
+  }
+
+  private startNativeInterpolation(): void {
+    if (this.nativeInterpTimer) return;
+    this.nativeInterpTimer = setInterval(() => {
+      if (this.activeTrackEngine !== 'native' || this.status !== 'playing') {
+        this.stopNativeInterpolation();
+        return;
+      }
+      const nextPos = this.nativeAdapter.getInterpolatedPositionSeconds();
+      if (Math.abs(nextPos - this.currentTimeSeconds) >= 0.05) {
+        this.currentTimeSeconds = nextPos;
+        this.emitState();
+      }
+    }, 200);
+  }
+
+  private stopNativeInterpolation(): void {
+    if (this.nativeInterpTimer) {
+      clearInterval(this.nativeInterpTimer);
+      this.nativeInterpTimer = null;
+    }
+  }
+
+  private handleNativeAudioEvent(event: NativeAudioEvent): void {
+    if (this.activeTrackEngine !== 'native') {
+      return;
+    }
+    if (event.type === 'deviceChanged') {
+      return;
+    }
+    if (event.type === 'processFailure') {
+      this.stopNativeInterpolation();
+      this.finalizeSession(true);
+      this.activeTrackEngine = 'existing';
+      this.nativeAdapter.markActiveEngine('existing', describeNativeErrorCode(event.data.code));
+      this.mediaRunning = false;
+      this.playIntent = false;
+      this.setErrorState(
+        buildPlaybackErrorDetails({
+          attemptId: this.currentAttemptId,
+          stage: 'runtime-media',
+          track: this.getCurrentTrack(),
+          explicitCode: 'ERR_AUDIO_OUTPUT_INIT',
+          explicitMessage: describeNativeErrorCode(event.data.code),
+        }),
+      );
+      this.emitState();
+      return;
+    }
+
+    if (event.generation !== this.playbackGeneration) {
+      return;
+    }
+
+    switch (event.type) {
+      case 'ready':
+      case 'duration':
+        if (event.data.durationSeconds !== null && event.data.durationSeconds > 0) {
+          this.durationSeconds = event.data.durationSeconds;
+        }
+        this.emitState();
+        break;
+      case 'playing':
+        this.status = 'playing';
+        this.mediaRunning = true;
+        this.currentTimeSeconds = event.data.positionSeconds;
+        if (event.data.durationSeconds !== null && event.data.durationSeconds > 0) {
+          this.durationSeconds = event.data.durationSeconds;
+        }
+        this.startNativeInterpolation();
+        this.emitState();
+        break;
+      case 'paused':
+        this.stopNativeInterpolation();
+        this.status = 'paused';
+        this.mediaRunning = false;
+        this.currentTimeSeconds = event.data.positionSeconds;
+        this.emitState();
+        break;
+      case 'buffering':
+        this.status = 'loading';
+        this.mediaRunning = false;
+        this.emitState();
+        break;
+      case 'position':
+      case 'seekCompleted':
+        this.currentTimeSeconds = event.data.positionSeconds;
+        if (event.data.durationSeconds !== null && event.data.durationSeconds > 0) {
+          this.durationSeconds = event.data.durationSeconds;
+        }
+        this.emitState();
+        break;
+      case 'ended': {
+        this.stopNativeInterpolation();
+        if (this.endedHandledGeneration === this.playbackGeneration) {
+          return;
+        }
+        this.endedHandledGeneration = this.playbackGeneration;
+        const endedGeneration = this.playbackGeneration;
+        const endedRequest = this.playRequestSeq;
+        const traceAction = this.captureTraceAction('natural-end');
+        this.finalizeSession(true);
+        this.status = 'ended';
+        this.playIntent = false;
+        this.mediaRunning = false;
+        if (this.durationSeconds > 0) {
+          this.currentTimeSeconds = this.durationSeconds;
+        }
+        this.emitState();
+        void this.handleNaturalTrackEnded(endedGeneration, endedRequest, traceAction);
+        break;
+      }
+      case 'error':
+        this.stopNativeInterpolation();
+        this.finalizeSession(true);
+        this.mediaRunning = false;
+        this.playIntent = false;
+        this.queueController.markCurrentPlaybackFailed();
+        this.setErrorState(
+          buildPlaybackErrorDetails({
+            attemptId: this.currentAttemptId,
+            stage: 'audio-decode',
+            track: this.getCurrentTrack(),
+            explicitCode: 'ERR_AUDIO_OUTPUT_INIT',
+            explicitMessage: describeNativeErrorCode(event.data.code),
+          }),
+        );
+        this.emitState();
+        break;
+      case 'outputModeChanged':
+        break;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -686,6 +1027,8 @@ export class AudioEngine implements AudioEngineController {
     if (!nextEnabled) {
       this.cancelActiveFade(true);
     }
+    this.syncNativePureAudioConflict();
+    this.syncNativeDsp();
   }
 
   getTransitionConfig(): PlaybackTransitionSettings {
@@ -938,6 +1281,14 @@ export class AudioEngine implements AudioEngineController {
     this.switchingTrack = false;
     this.activeAudioSrc = null;
     this.mediaRunning = false;
+    this.stopNativeInterpolation();
+    if (this.activeTrackEngine === 'native') {
+      await this.nativeAdapter.stop();
+      if (requestToken !== this.playRequestSeq) {
+        return;
+      }
+    }
+    this.activeTrackEngine = 'existing';
     this.traceMilestone('T3_prev_source_cancelled');
 
     this.currentTrackId = track.id;
@@ -1025,6 +1376,102 @@ export class AudioEngine implements AudioEngineController {
     }
 
     this.traceMilestone('T4_source_resolved');
+
+    // NRC-03/04: Experimental Native Audio path (opt-in only; local P0 lossless tracks)
+    if (this.nativeAdapter.getRequestedEngine() === 'native' && this.nativeAdapter.isBackendEnabled()) {
+      const pureConflict = this.nativeAdapter.getSnapshot().pureAudioRequested
+        ? this.computePureAudioConflict()
+        : null;
+      if (pureConflict) {
+        this.nativeAdapter.setPureAudioConflict(pureConflict);
+        this.nativeAdapter.markActiveEngine('existing', pureConflict);
+      } else if (!isExternalTrack && isNativeCandidateCodec(track)) {
+        this.nativeAdapter.stageDspSettings(this.buildNaliDspPayload(track));
+        const openRes = await this.nativeAdapter.openTrack(track.id, generation);
+        if (requestToken !== this.playRequestSeq) {
+          if (openRes.ok) {
+            void this.nativeAdapter.stop();
+          }
+          return;
+        }
+        if (openRes.ok) {
+          this.activeTrackEngine = 'native';
+          this.nativeAdapter.markActiveEngine('native', null);
+          if (openRes.result.durationSeconds !== null && openRes.result.durationSeconds > 0) {
+            this.durationSeconds = openRes.result.durationSeconds;
+          }
+          if (options.startPaused) {
+            this.status = 'paused';
+            this.emitState();
+            return;
+          }
+          const playRes = await this.nativeAdapter.play();
+          if (requestToken !== this.playRequestSeq) {
+            return;
+          }
+          if (playRes.ok) {
+            this.status = 'playing';
+            this.mediaRunning = true;
+            this.errorMessage = null;
+            this.playbackError = null;
+            this.currentAttemptStartedPlaying = true;
+            this.queueController.markCurrentPlaybackStarted();
+            this.startOrResumeSession(track);
+            this.startNativeInterpolation();
+            this.emitState();
+            return;
+          }
+          // Native play failed (e.g. exclusive device busy/format) -> report honestly, never fake bit-perfect
+          this.activeTrackEngine = 'existing';
+          this.nativeAdapter.markActiveEngine('existing', describeNativeErrorCode(playRes.code));
+          this.queueController.markCurrentPlaybackFailed();
+          this.setErrorState(
+            buildPlaybackErrorDetails({
+              attemptId,
+              stage: 'play-start',
+              track,
+              explicitCode: 'ERR_AUDIO_OUTPUT_INIT',
+              explicitMessage: describeNativeErrorCode(playRes.code),
+            }),
+          );
+          this.emitState();
+          if (fromAutoAdvance) {
+            await this.tryAutoAdvanceAfterFailure(requestToken, generation);
+          }
+          return;
+        } else if (
+          openRes.code === 'UNSUPPORTED_FORMAT' ||
+          openRes.code === 'SOURCE_NOT_LOCAL' ||
+          openRes.code === 'DISABLED'
+        ) {
+          this.nativeAdapter.markActiveEngine('existing', describeNativeErrorCode(openRes.code));
+        } else {
+          this.nativeAdapter.markActiveEngine('existing', describeNativeErrorCode(openRes.code));
+          this.queueController.markCurrentPlaybackFailed();
+          this.setErrorState(
+            buildPlaybackErrorDetails({
+              attemptId,
+              stage: 'audio-decode',
+              track,
+              explicitCode: 'ERR_AUDIO_DECODE',
+              explicitMessage: describeNativeErrorCode(openRes.code),
+            }),
+          );
+          this.emitState();
+          if (fromAutoAdvance) {
+            await this.tryAutoAdvanceAfterFailure(requestToken, generation);
+          }
+          return;
+        }
+      } else {
+        this.nativeAdapter.markActiveEngine(
+          'existing',
+          isExternalTrack
+            ? 'Native Audio chỉ hỗ trợ nguồn cục bộ; dùng Existing Engine cho Connect.'
+            : `Định dạng ${track.codec || 'này'} dùng Existing Engine.`,
+        );
+      }
+    }
 
     // Lazily initialize Web Audio DSP on user-initiated playback when Web Audio is available
     if (this.dsp.canInitialize()) {
@@ -1118,10 +1565,15 @@ export class AudioEngine implements AudioEngineController {
     this.playRequestSeq += 1;
     this.cancelActiveFade(true);
     this.pauseSessionSegment(true);
-    this.switchingTrack = true;
-    this.audio.pause();
-    this.switchingTrack = false;
-    this.activeAudioSrc = null;
+    this.stopNativeInterpolation();
+    if (this.activeTrackEngine === 'native') {
+      void this.nativeAdapter.pause();
+    } else {
+      this.switchingTrack = true;
+      this.audio.pause();
+      this.switchingTrack = false;
+      this.activeAudioSrc = null;
+    }
     if (this.status === 'playing' || this.status === 'loading') {
       this.status = 'paused';
     }
@@ -1137,7 +1589,12 @@ export class AudioEngine implements AudioEngineController {
     this.playRequestSeq += 1;
     this.cancelActiveFade(true);
     this.pauseSessionSegment(true);
-    this.audio.pause();
+    this.stopNativeInterpolation();
+    if (this.activeTrackEngine === 'native') {
+      void this.nativeAdapter.pause();
+    } else {
+      this.audio.pause();
+    }
     if (this.status === 'playing' || this.status === 'loading') {
       this.status = 'paused';
     }
@@ -1153,13 +1610,18 @@ export class AudioEngine implements AudioEngineController {
     this.playbackGeneration += 1;
     this.cancelActiveFade(true);
     this.finalizeSession(true);
-    this.switchingTrack = true;
-    this.audio.pause();
-    this.switchingTrack = false;
-    try {
-      this.audio.currentTime = 0;
-    } catch {
-      // Ignore on mocks
+    this.stopNativeInterpolation();
+    if (this.activeTrackEngine === 'native') {
+      void this.nativeAdapter.stop();
+    } else {
+      this.switchingTrack = true;
+      this.audio.pause();
+      this.switchingTrack = false;
+      try {
+        this.audio.currentTime = 0;
+      } catch {
+        // Ignore on mocks
+      }
     }
     this.currentTimeSeconds = 0;
     if (this.currentTrackId) {
@@ -1184,6 +1646,46 @@ export class AudioEngine implements AudioEngineController {
 
     if (this.status === 'error') {
       await this.play(this.currentTrackId);
+      return;
+    }
+
+    if (this.activeTrackEngine === 'native') {
+      this.explicitStopped = false;
+      this.playIntent = true;
+      const requestToken = ++this.playRequestSeq;
+      if (this.status === 'ended') {
+        const entry = this.queueController.getState().currentEntry;
+        if (entry) {
+          await this.playQueueEntry(entry, { fromAutoAdvance: false });
+        }
+        return;
+      }
+      const res = await this.nativeAdapter.resume();
+      if (requestToken !== this.playRequestSeq) return;
+      if (res.ok) {
+        this.status = 'playing';
+        this.mediaRunning = true;
+        this.errorMessage = null;
+        this.playbackError = null;
+        this.currentAttemptStartedPlaying = true;
+        this.queueController.markCurrentPlaybackStarted();
+        const current = this.getCurrentTrack();
+        if (current) this.startOrResumeSession(current);
+        this.startNativeInterpolation();
+        this.emitState();
+      } else {
+        this.queueController.markCurrentPlaybackFailed();
+        this.setErrorState(
+          buildPlaybackErrorDetails({
+            attemptId: this.currentAttemptId,
+            stage: 'play-start',
+            track: this.getCurrentTrack(),
+            explicitCode: 'ERR_AUDIO_OUTPUT_INIT',
+            explicitMessage: describeNativeErrorCode(res.code),
+          }),
+        );
+        this.emitState();
+      }
       return;
     }
 
@@ -1274,14 +1776,16 @@ export class AudioEngine implements AudioEngineController {
    * Does NOT add seek-skipped time to listening statistics.
    */
   seek(seconds: number): void {
-    if (!this.currentTrackId || !this.audio.src) {
+    if (!this.currentTrackId || (this.activeTrackEngine !== 'native' && !this.audio.src)) {
       return;
     }
 
     const effectiveDuration =
-      Number.isFinite(this.audio.duration) && this.audio.duration > 0
-        ? this.audio.duration
-        : this.durationSeconds;
+      this.activeTrackEngine === 'native'
+        ? this.durationSeconds
+        : Number.isFinite(this.audio.duration) && this.audio.duration > 0
+          ? this.audio.duration
+          : this.durationSeconds;
 
     if (effectiveDuration <= 0) {
       return;
@@ -1298,6 +1802,16 @@ export class AudioEngine implements AudioEngineController {
     }
 
     const target = clamp(seconds, 0, effectiveDuration);
+    if (this.activeTrackEngine === 'native') {
+      this.currentTimeSeconds = target;
+      if (this.status === 'ended' && target < effectiveDuration) {
+        this.status = 'paused';
+      }
+      this.emitState();
+      void this.nativeAdapter.seek(target);
+      return;
+    }
+
     this.mediaRunning = false;
     this.audio.currentTime = target;
     this.currentTimeSeconds = target;
@@ -1421,6 +1935,7 @@ export class AudioEngine implements AudioEngineController {
       this.applyDirectAudioGain();
     }
 
+    this.syncNativeDsp();
     this.emitState();
   }
 
@@ -1438,6 +1953,7 @@ export class AudioEngine implements AudioEngineController {
       }
     }
 
+    this.syncNativeDsp();
     this.emitState();
   }
 
@@ -2225,7 +2741,10 @@ export class AudioEngine implements AudioEngineController {
       !this.queueController.isClearUpcomingSuppressed() &&
       !lastContext?.autoContinueSuppressed &&
       !lastContext?.libraryScope?.closed &&
-      (!lastContext?.libraryScope || !endedTrackId || trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
+      (!lastContext?.libraryScope ||
+        lastContext.libraryScope.source === 'all' ||
+        !endedTrackId ||
+        trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
       !this.shouldBlockAutoContinueFn?.()
     ) {
       const exhaustedQueue = this.queueController.getState();

@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC_CHANNELS } from '../shared/contracts/channels';
-import type { LosslessDesktopApi } from '../shared/types/ipc';
+import type { AppVisibilityState, LosslessDesktopApi } from '../shared/types/ipc';
+import type {
+  LibraryDeltaEvent,
+  LibraryIdsQuery,
+  LibraryPageQuery,
+} from '../shared/types/nali-library';
 import type {
   RemoveWatchedFolderMode,
   ScanProgressEvent,
@@ -34,8 +39,32 @@ const losslessApi: LosslessDesktopApi = {
 
   probeOptionalCodecs: (forceRefresh = false) =>
     ipcRenderer.invoke(IPC_CHANNELS.APP_PROBE_CODECS, forceRefresh),
+  getAdpoPolicyState: () => ipcRenderer.invoke(IPC_CHANNELS.ADPO_GET_STATE),
+  onAppVisibilityChanged: (callback: (state: AppVisibilityState) => void) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: AppVisibilityState) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.APP_VISIBILITY_CHANGED, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.APP_VISIBILITY_CHANGED, listener);
+    };
+  },
 
   getLibrarySnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_GET_SNAPSHOT),
+  getLibrarySummary: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_GET_SUMMARY),
+  queryLibraryPage: (query: LibraryPageQuery) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_QUERY_PAGE, query),
+  queryLibraryIds: (query: LibraryIdsQuery) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_QUERY_IDS, query),
+  onLibraryDelta: (callback: (event: LibraryDeltaEvent) => void) => {
+    const listener = (_ipcEvent: IpcRendererEvent, payload: LibraryDeltaEvent) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIBRARY_DELTA, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIBRARY_DELTA, listener);
+    };
+  },
 
   importFiles: () => ipcRenderer.invoke(IPC_CHANNELS.LIBRARY_IMPORT_FILES),
 
@@ -324,6 +353,18 @@ const losslessApi: LosslessDesktopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_REMOVE_REMEMBERED, hostId),
   connectListRemoteTracks: (options) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_LIST_TRACKS, options),
+  connectGetCachedCatalog: (hostId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_GET_CACHED_CATALOG, hostId),
+  connectSaveCachedCatalog: (hostId, summaryUpdatedAt, tracks) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_SAVE_CACHED_CATALOG, hostId, summaryUpdatedAt, tracks),
+  clientExclusionsList: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_LIST),
+  clientExclusionsAdd: (record) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_ADD, record),
+  clientExclusionsRemove: (trackId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_REMOVE, trackId),
+  clientExclusionsClear: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_CLEAR),
   connectListRemoteAlbums: (options) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, options),
   connectListRemoteArtists: (options) =>
@@ -376,6 +417,36 @@ const losslessApi: LosslessDesktopApi = {
   miniPlayerHide: () => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_HIDE),
   miniPlayerSetMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_MODE, mode),
   miniPlayerSetPin: (alwaysOnTop) => ipcRenderer.invoke(IPC_CHANNELS.MINI_PLAYER_SET_PIN, alwaysOnTop),
+  nativeAudioRequest: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.NATIVE_AUDIO_REQUEST, request),
+  onNativeAudioEvent: (callback) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: import('../shared/types/native-audio').NativeAudioEvent,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
+    };
+  },
+  analyzeTrackSpectrum: (trackId, options) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_ANALYZE_SPECTRUM, trackId, options),
+  cancelTrackSpectrumAnalysis: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_ANALYZE_CANCEL),
+  onAudioAnalyzeProgress: (callback) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: { trackId: string; stage: string; percent: number },
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld('losslessApi', losslessApi);

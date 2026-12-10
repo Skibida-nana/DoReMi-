@@ -8,6 +8,7 @@ import { buildRemoteArtworkMediaUrl } from '../../../shared/contracts/media-prot
 import { hostLibraryStatus } from '../../../shared/contracts/library-source';
 import type {
   ClientDiagnosticsSnapshot,
+  ClientRemoteExclusionRecord,
   ConnectClientSnapshot,
   ConnectionSelectionMode,
   DiscoveredHostRecord,
@@ -62,6 +63,10 @@ export interface ConnectStoreState {
   selectedRemoteArtist: string | null;
   remoteLibraryError: string | null;
   remoteLibraryLoadedHostId: string | null;
+  unifiedRemoteTracks: TrackRecord[];
+  excludedRemoteTracks: ClientRemoteExclusionRecord[];
+  isSyncingUnifiedCatalog: boolean;
+  unifiedCatalogSyncHostId: string | null;
   actionError: string | null;
 }
 
@@ -134,6 +139,10 @@ export class ConnectStore {
     selectedRemoteArtist: null,
     remoteLibraryError: null,
     remoteLibraryLoadedHostId: null,
+    unifiedRemoteTracks: [],
+    excludedRemoteTracks: [],
+    isSyncingUnifiedCatalog: false,
+    unifiedCatalogSyncHostId: null,
     actionError: null,
   };
 
@@ -148,6 +157,12 @@ export class ConnectStore {
   private remoteSourceRevisionMap = new Map<string, string | null>();
   private defaultLibraryCache: UnfilteredRemoteLibraryCache | null = null;
   private libraryRequestSeq = 0;
+  private unifiedHostTracks = new Map<string, TrackRecord[]>();
+  private excludedTrackIdSet = new Set<string>();
+  private unifiedSyncedKeys = new Map<string, string>();
+  private unifiedSyncSeq = 0;
+  private unifiedSyncInFlightHostId: string | null = null;
+  private unifiedSyncInFlightPromise: Promise<void> | null = null;
   private lastHandledHandoverSeq = 0;
   private outageAutoPausedTrackId: string | null = null;
   private activeHandoverTrackId: string | null = null;
@@ -260,6 +275,10 @@ export class ConnectStore {
       this.defaultLibraryCache = null;
       this.remoteTrackCache.clear();
       this.remoteSourceRevisionMap.clear();
+      this.unifiedHostTracks.clear();
+      this.unifiedSyncedKeys.clear();
+      this.unifiedSyncSeq += 1;
+      this.unifiedSyncInFlightHostId = null;
     }
     this.setState({
       isLoadingRemoteLibrary: false,
@@ -275,7 +294,132 @@ export class ConnectStore {
       selectedRemoteArtist: null,
       remoteLibraryError: null,
       remoteLibraryLoadedHostId: null,
+      ...(clearHostCaches
+        ? {
+            unifiedRemoteTracks: [],
+            isSyncingUnifiedCatalog: false,
+            unifiedCatalogSyncHostId: null,
+          }
+        : {}),
     });
+  }
+
+  private rebuildUnifiedRemoteTracks(snapshot: ConnectClientSnapshot | null): void {
+    const merged: TrackRecord[] = [];
+    for (const [hostId, tracks] of this.unifiedHostTracks.entries()) {
+      const ready = hostLibraryStatus(snapshot, hostId) === 'ready';
+      for (const track of tracks) {
+        if (this.excludedTrackIdSet.has(track.id)) {
+          continue;
+        }
+        if (ready && track.status === 'available') {
+          merged.push(track);
+        } else if (!ready && track.status !== 'missing') {
+          merged.push({
+            ...track,
+            status: 'missing',
+            availability_state: 'missing',
+          });
+        } else if (ready && track.status === 'missing') {
+          merged.push({
+            ...track,
+            status: 'available',
+            availability_state: 'available',
+          });
+        } else {
+          merged.push(track);
+        }
+      }
+    }
+    this.setState({ unifiedRemoteTracks: merged });
+  }
+
+  async syncUnifiedCatalog(hostId: string, options?: { force?: boolean }): Promise<void> {
+    const api = this.getApi();
+    const listRemoteTracks = api?.connectListRemoteTracks;
+    const snap = this.state.clientSnapshot;
+    if (!listRemoteTracks || !snap || snap.status !== 'connected' || snap.activeHost?.hostId !== hostId) {
+      return;
+    }
+    const syncKey = `${hostId}::${snap.summary?.updatedAt ?? 'initial'}`;
+    if (!options?.force && this.unifiedSyncedKeys.get(hostId) === syncKey && this.unifiedHostTracks.has(hostId)) {
+      this.rebuildUnifiedRemoteTracks(snap);
+      return;
+    }
+    if (!options?.force && this.unifiedSyncInFlightHostId === hostId && this.unifiedSyncInFlightPromise) {
+      return this.unifiedSyncInFlightPromise;
+    }
+
+    const seq = ++this.unifiedSyncSeq;
+    this.unifiedSyncInFlightHostId = hostId;
+    this.setState({ isSyncingUnifiedCatalog: true, unifiedCatalogSyncHostId: hostId });
+
+    const run = (async () => {
+      try {
+        const collected: TrackRecord[] = [];
+        const collectedDtos: RemoteTrackDto[] = [];
+        let offset = 0;
+        const pageLimit = 200;
+        const maxSafetyTracks = 50_000;
+
+        while (offset < maxSafetyTracks) {
+          const currentSnap = this.state.clientSnapshot;
+          if (
+            seq !== this.unifiedSyncSeq ||
+            !currentSnap ||
+            currentSnap.status !== 'connected' ||
+            currentSnap.activeHost?.hostId !== hostId
+          ) {
+            return;
+          }
+          const page = await listRemoteTracks({
+            offset,
+            limit: pageLimit,
+            expectedHostId: hostId,
+          });
+          if (
+            seq !== this.unifiedSyncSeq ||
+            this.state.clientSnapshot?.status !== 'connected' ||
+            this.state.clientSnapshot?.activeHost?.hostId !== hostId
+          ) {
+            return;
+          }
+          this.cacheRemoteTrackDtos(hostId, page.items);
+          for (const dto of page.items) {
+            collectedDtos.push(dto);
+            const rec = this.remoteTrackCache.get(`remote::${hostId}::${dto.trackId}`);
+            if (rec) collected.push(rec);
+          }
+          if (!page.hasMore || page.items.length === 0) {
+            break;
+          }
+          offset += page.items.length;
+        }
+
+        this.unifiedHostTracks.set(hostId, collected);
+        this.unifiedSyncedKeys.set(hostId, syncKey);
+        this.rebuildUnifiedRemoteTracks(this.state.clientSnapshot);
+        void api.connectSaveCachedCatalog?.(
+          hostId,
+          snap.summary?.updatedAt ?? null,
+          collectedDtos,
+        ).catch(() => {});
+      } catch {
+        // Non-fatal: keep previously synced catalog tracks if Host went offline mid-sync
+        this.rebuildUnifiedRemoteTracks(this.state.clientSnapshot);
+      } finally {
+        if (this.unifiedSyncInFlightHostId === hostId) {
+          this.unifiedSyncInFlightHostId = null;
+          this.unifiedSyncInFlightPromise = null;
+        }
+        if (seq === this.unifiedSyncSeq) {
+          this.setState({ isSyncingUnifiedCatalog: false, unifiedCatalogSyncHostId: null });
+        }
+      }
+    })();
+
+    this.unifiedSyncInFlightPromise = run;
+    return run;
   }
 
   private getLogicalHostId(snap: ConnectClientSnapshot | null | undefined): string | null {
@@ -497,6 +641,9 @@ export class ConnectStore {
           this.playbackActions.pauseSilently(true);
         }
       }
+      if (this.unifiedHostTracks.size > 0) {
+        this.rebuildUnifiedRemoteTracks(nextSnap);
+      }
       return;
     }
 
@@ -533,6 +680,11 @@ export class ConnectStore {
         this.handoverGraceUntilMs = Date.now() + 2_000;
       }
       void this.executePlaybackHandover(nextSnap.handoverSignal);
+    }
+
+    // 8. Refresh availability of any already-synced unified catalog tracks
+    if (this.unifiedHostTracks.size > 0) {
+      this.rebuildUnifiedRemoteTracks(nextSnap);
     }
   }
 
@@ -586,7 +738,120 @@ export class ConnectStore {
       });
     }
 
+    await this.loadClientExclusions();
     await this.refreshSnapshots();
+  }
+
+  isTrackExcluded(trackId: string): boolean {
+    return this.excludedTrackIdSet.has(trackId);
+  }
+
+  applyClientExclusions(records: readonly ClientRemoteExclusionRecord[]): void {
+    const clean = records.filter((r) => Boolean(r && isRemoteTrackId(r.trackId)));
+    this.excludedTrackIdSet = new Set(clean.map((r) => r.trackId));
+    this.setState({ excludedRemoteTracks: [...clean] });
+    this.rebuildUnifiedRemoteTracks(this.state.clientSnapshot);
+  }
+
+  async loadClientExclusions(): Promise<void> {
+    const api = this.getApi();
+    if (!api?.clientExclusionsList) return;
+    try {
+      const list = await api.clientExclusionsList();
+      this.applyClientExclusions(list);
+    } catch {
+      // keep existing exclusions
+    }
+  }
+
+  async excludeRemoteTrack(record: ClientRemoteExclusionRecord): Promise<void> {
+    if (!isRemoteTrackId(record.trackId)) return;
+    const optimistic = [
+      record,
+      ...this.state.excludedRemoteTracks.filter((r) => r.trackId !== record.trackId),
+    ];
+    this.applyClientExclusions(optimistic);
+    const api = this.getApi();
+    if (api?.clientExclusionsAdd) {
+      try {
+        const persisted = await api.clientExclusionsAdd(record);
+        this.applyClientExclusions(persisted);
+      } catch {
+        // retain optimistic state
+      }
+    }
+  }
+
+  async restoreRemoteTrack(trackId: string): Promise<void> {
+    const optimistic = this.state.excludedRemoteTracks.filter((r) => r.trackId !== trackId);
+    this.applyClientExclusions(optimistic);
+    const api = this.getApi();
+    if (api?.clientExclusionsRemove) {
+      try {
+        const persisted = await api.clientExclusionsRemove(trackId);
+        this.applyClientExclusions(persisted);
+      } catch {
+        // retain optimistic state
+      }
+    }
+  }
+
+  async clearClientExclusions(): Promise<void> {
+    this.applyClientExclusions([]);
+    const api = this.getApi();
+    if (api?.clientExclusionsClear) {
+      try {
+        const persisted = await api.clientExclusionsClear();
+        this.applyClientExclusions(persisted);
+      } catch {
+        // retain optimistic state
+      }
+    }
+  }
+
+  async loadCachedCatalogForHost(hostId: string): Promise<boolean> {
+    const api = this.getApi();
+    if (!api?.connectGetCachedCatalog) return false;
+    try {
+      const cached = await api.connectGetCachedCatalog(hostId);
+      if (!cached || cached.tracks.length === 0 || this.unifiedHostTracks.has(hostId)) {
+        return false;
+      }
+      this.cacheRemoteTrackDtos(hostId, cached.tracks);
+      const collected: TrackRecord[] = [];
+      for (const dto of cached.tracks) {
+        const rec = this.remoteTrackCache.get(`remote::${hostId}::${dto.trackId}`);
+        if (rec) collected.push(rec);
+      }
+      this.unifiedHostTracks.set(hostId, collected);
+      if (cached.summaryUpdatedAt) {
+        this.unifiedSyncedKeys.set(hostId, `${hostId}::${cached.summaryUpdatedAt}`);
+      }
+      this.rebuildUnifiedRemoteTracks(this.state.clientSnapshot);
+      playbackTrace.add('connect-cached-catalog-loaded', {
+        hostId,
+        trackCount: collected.length,
+        hasSummaryRevision: Boolean(cached.summaryUpdatedAt),
+      }, 'network');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async ensureHostReadyForPlayback(hostId: string): Promise<void> {
+    const snap = this.state.clientSnapshot;
+    if (!snap) return;
+    if (snap.status === 'connected' && snap.activeHost?.hostId === hostId) {
+      return;
+    }
+    if (snap.status === 'connecting' || snap.status === 'reconnecting') {
+      return;
+    }
+    const api = this.getApi();
+    if (api?.connectManualReconnect) {
+      await api.connectManualReconnect().catch(() => {});
+    }
   }
 
   async refreshSnapshots(options?: { silent?: boolean }): Promise<void> {
@@ -626,6 +891,10 @@ export class ConnectStore {
       }
       if (canApplyClient) {
         this.applyClientSnapshot(clientSnapshot);
+        const logicalHostId = this.getLogicalHostId(clientSnapshot);
+        if (logicalHostId && !this.unifiedHostTracks.has(logicalHostId)) {
+          void this.loadCachedCatalogForHost(logicalHostId);
+        }
       }
     } catch (err) {
       if (!silent) {
@@ -1386,6 +1655,9 @@ export class ConnectStore {
   }
 
   isRemoteTrackPlayable(compositeId: string): boolean {
+    if (this.excludedTrackIdSet.has(compositeId)) {
+      return false;
+    }
     const snap = this.state.clientSnapshot;
     if (!snap) {
       return false;
@@ -1510,7 +1782,8 @@ export class ConnectStore {
         this.cacheRemoteTrackDtos(host.hostId, page.items);
         for (const track of [...page.items].sort((a, b) => score(b) - score(a))) {
           const id = buildRemoteTrackId(host.hostId, track.trackId);
-          if (id !== request.lastTrackId && !recent.has(id) && this.isRemoteTrackPlayable(id) &&
+          if (id !== request.lastTrackId && !recent.has(id) && !this.excludedTrackIdSet.has(id) &&
+              this.isRemoteTrackPlayable(id) &&
               (!request.lastContext?.libraryScope || score(track) > 0)) {
             candidates.add(id);
             if (candidates.size === 64) break;

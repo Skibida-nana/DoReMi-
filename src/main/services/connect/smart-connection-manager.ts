@@ -866,14 +866,38 @@ export class SmartConnectionManager {
     }
 
     // -------------------------------------------------------------------------
-    // STEP 1: Evaluate LAN Direct (if mode is 'automatic' or 'lan-only')
+    // STEP 1: Evaluate LAN Direct (and prefetch Remote HTTPS in parallel if preferred)
     // -------------------------------------------------------------------------
+    const canParallelRemote =
+      params.mode === 'automatic' &&
+      host.preferredTransport === 'remote-https' &&
+      !this.remoteBlockedForSession &&
+      this.driver.hasRemoteCredential(host) &&
+      this.driver.inspectRemoteDescriptorEligibility(host).eligible;
+    const parallelRemoteAbort = canParallelRemote ? new AbortController() : null;
+    const onOuterAbort = () => parallelRemoteAbort?.abort();
+    if (parallelRemoteAbort) {
+      signal.addEventListener('abort', onOuterAbort, { once: true });
+    }
+    const prefetchedRemotePromise = parallelRemoteAbort
+      ? this.driver.prepareRemoteTransport(host, parallelRemoteAbort.signal).catch(
+          (): TransportPrepareResult => ({
+            ok: false,
+            errorCode: 'CONNECTION_FAILED',
+            category: 'recoverable_network',
+            message: 'Parallel remote probe failed',
+            latencyMs: 0,
+          }),
+        )
+      : null;
+
     let lanFailure: {
       code: ConnectErrorCode;
       category: ConnectionFailureCategory;
       message: string;
     } | null = null;
 
+    try {
     if (params.mode === 'automatic' || params.mode === 'lan-only') {
       if (!this.driver.hasLanCredential(host)) {
         lanFailure = {
@@ -894,9 +918,22 @@ export class SmartConnectionManager {
         let lanRes = await this.driver.prepareLanTransport(host, signal, params.overrideEndpoint);
         if (!this.isCurrentGen(gen, signal)) return;
 
+        // If preferredTransport was already remote-https and parallel Remote succeeded, skip slow mDNS scan
+        let skipMdnsForFastRemote = false;
+        if (!lanRes.ok && prefetchedRemotePromise && host.preferredTransport === 'remote-https') {
+          const settledRemote = await Promise.race([
+            prefetchedRemotePromise,
+            Promise.resolve(null),
+          ]);
+          if (settledRemote?.ok) {
+            skipMdnsForFastRemote = true;
+          }
+        }
+
         // Secure mDNS LAN Host Rediscovery when old IP is unreachable (Section 11)
         if (
           !lanRes.ok &&
+          !skipMdnsForFastRemote &&
           lanRes.category === 'recoverable_network' &&
           !params.overrideEndpoint
         ) {
@@ -932,6 +969,7 @@ export class SmartConnectionManager {
         }
 
         if (lanRes.ok) {
+          parallelRemoteAbort?.abort();
           this.commitSuccess(gen, lanRes.session, {
             prevTransport,
             hadActiveSession,
@@ -1104,7 +1142,9 @@ export class SmartConnectionManager {
       hadActiveSession && params.isHandoverAttempt ? 'HANDOVER_IN_PROGRESS' : 'VERIFYING_REMOTE',
     );
 
-    const remRes = await this.driver.prepareRemoteTransport(refreshedHost, signal);
+    const remRes = prefetchedRemotePromise
+      ? await prefetchedRemotePromise
+      : await this.driver.prepareRemoteTransport(refreshedHost, signal);
     if (!this.isCurrentGen(gen, signal)) return;
 
     if (remRes.ok) {
@@ -1183,6 +1223,12 @@ export class SmartConnectionManager {
       errorCode: remRes.errorCode,
       message: remRes.message,
     });
+    } finally {
+      if (parallelRemoteAbort) {
+        signal.removeEventListener('abort', onOuterAbort);
+        parallelRemoteAbort.abort();
+      }
+    }
   }
 
   private commitSuccess(

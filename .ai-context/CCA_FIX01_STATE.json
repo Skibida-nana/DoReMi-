@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-14-CCA-FIX-01",
+  "mode": "ANTIGRAVITY_STANDALONE_AUTONOMOUS",
+  "incidentStatus": "RESOLVED_VERIFIED",
+  "originalTask": "Run CCA cross-runtime Connect E2E test (tests/nrc14-cca-connect-e2e.test.ts)",
+  "elapsedTime": ">2 hours before cancellation (task-162 / task-187)",
+  "lastKnownMilestone": "CCA-05..13 and CCA-13 failed in ~230-310ms, then node --test hung on process exit",
+  "capturedProcessEvidence": {
+    "activeResourcesBeforeFix": ["PipeWrap", "PipeWrap", "TCPServerWrap", "PipeWrap", "ProcessWrap"],
+    "activeResourcesExplanation": "Unclosed net.Server (blocker) in port-conflict test left TCPServerWrap open when assertion failed before blocker.close(), preventing natural Node event-loop exit."
+  },
+  "reproductionStatus": "REPRODUCED_AND_PINPOINTED",
+  "confirmedRootCause": {
+    "type": "Type B - Lifecycle Hang (plus 4 test/schema mismatches)",
+    "details": [
+      "1. Primary hang (Type B): tests/nrc14-cca-connect-e2e.test.ts opened blocker = net.createServer() without try/finally; when assertion failed before blocker.close(), TCPServerWrap kept Node event loop alive indefinitely.",
+      "2. SQLite schema mismatch: PRAGMA lib.query_only = ON set query_only on entire connection (blocking connect.db writes), and app_preferences(key, value_json, updated_at) was missing in initConnectDatabase.",
+      "3. Test contract mismatches: ConnectHostService.start() returns state='ERROR' (does not reject), enrollWithHost() returns enrollment.status='error' (does not reject), qrDataUrl is data:image/svg+xml, RemoteLibraryPage uses .total, and LibraryRootRepository.upsertRoot() takes normalizedPath as 2nd arg."
+    ]
+  },
+  "affectedComponents": [
+    "tests/nrc14-cca-connect-e2e.test.ts",
+    "qa/experiments/nrc14-tauri/sidecar/connect-sidecar.ts",
+    "scripts/nrc14/run-cca-e2e.mjs"
+  ],
+  "repairStatus": "COMPLETE",
+  "timeoutPolicy": {
+    "overallE2eDeadlineMs": 180000,
+    "stepDeadlineMs": "15000-30000",
+    "sidecarRpcTimeoutMs": 15000,
+    "sidecarShutdownTimeoutMs": 5000,
+    "mediaBridgeTimeoutMs": 10000
+  },
+  "regressionStatus": "3/3 PASS x 3 consecutive runs (~1.3s each), natural exit code 0",
+  "remainingBlockers": [],
+  "resumeStage": "CCA-14 & CCA-15 (Packaged Build, WebView2 E2E, Whole-Process-Tree Benchmark, Full Regression)",
+  "nextAction": "Build NOT NRC-14 CCA Experimental.exe with bundled sidecar, run packaged WebView2 CDP E2E and matched Electron vs Tauri benchmark"
+}

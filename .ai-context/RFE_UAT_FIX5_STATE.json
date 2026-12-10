@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "workstream": "RFE-UAT-FIX5",
+  "mode": "ANTIGRAVITY_STANDALONE",
+  "branch": "feature/nrc-windows-native-core",
+  "baseCommit": "ef3d4b30378fdcd8bde88a74fa2a94ea3958b1ba",
+  "lastUpdated": "2026-12-06T14:42:00+07:00",
+  "fix4OwnerUat": {
+    "pass": 22,
+    "fail": 0,
+    "na": 0,
+    "notRun": 0,
+    "verdict": "RFE_UAT_FIX4_PRODUCT_OWNER_PASS_WITH_OPEN_ITEMS"
+  },
+  "d13Amendment": "D13_AMENDMENT_ANALYZER_EXPERIMENTAL_INTEGRATION_APPROVED",
+  "converterStatus": "CONVERTER_PRODUCTION_INTEGRATION_DEFERRED",
+  "workstreams": {
+    "LM": { "status": "COMPLETED_PHYSICAL_UAT_REQUIRED", "issues": ["RFE-FIX-38", "RFE-FIX-39", "RFE-FIX-40", "RFE-FIX-41"] },
+    "TDI": { "status": "COMPLETED_PHYSICAL_UAT_REQUIRED", "issues": ["RFE-FIX-42", "RFE-FIX-43", "RFE-FIX-44"] },
+    "ASA": { "status": "COMPLETED_PHYSICAL_UAT_REQUIRED", "issues": ["RFE-FIX-45", "RFE-FIX-46", "RFE-FIX-47", "RFE-FIX-48"] },
+    "QA": { "status": "CDP_E2E_AND_FULL_REGRESSION_PASS", "issues": ["RFE-FIX-49"] }
+  },
+  "artifact": {
+    "exe": "qa/packaged/nrc14-tauri-uat-fix5/NOT NRC-14 Tauri UAT FIX5 Experimental.exe",
+    "sha256": "DEEF62AE5B3ADF541549D115F5A8C09088A929C7352CE755C18C2A97EED51208"
+  }
+}

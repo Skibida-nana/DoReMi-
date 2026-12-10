@@ -701,49 +701,52 @@ export class AudioDspGraph {
       : 1.0;
     setParamSmooth(this.preampNode.gain, targetPreampLinear, now, PARAM_SMOOTH_TC_SEC, immediate);
 
-    // 2. Update Graphic EQ 10-band filter AudioParams in place (never recreates nodes)
-    for (let i = 0; i < this.graphicFilters.length; i += 1) {
-      const filter = this.graphicFilters[i];
-      const expectedType = getGraphicBandFilterType(i);
-      if (filter.type !== expectedType) {
-        filter.type = expectedType;
-      }
-      const freq = Math.min(GRAPHIC_EQ_FREQUENCIES[i], maxFreq);
-      const gainDb = this.settings.enabled ? (slot.graphicGainsDb[i] ?? 0) : 0;
-      setParamSmooth(filter.frequency, freq, now, PARAM_SMOOTH_TC_SEC, immediate);
-      setParamSmooth(filter.Q, GRAPHIC_OCTAVE_Q, now, PARAM_SMOOTH_TC_SEC, immediate);
-      setParamSmooth(filter.gain, gainDb, now, PARAM_SMOOTH_TC_SEC, immediate);
-    }
-
-    // 3. Update Parametric EQ 8-band filter AudioParams in place (never recreates nodes)
-    for (let i = 0; i < this.parametricFilters.length; i += 1) {
-      const filter = this.parametricFilters[i];
-      const band = slot.parametricBands[i];
-      if (!band || !band.enabled || !this.settings.enabled) {
-        // Neutral peaking 0 dB bypass in place -> zero graph teardown clicks when toggling one band
-        if (filter.type !== 'peaking') {
-          filter.type = 'peaking';
+    // 2. Update Graphic EQ 10-band filter AudioParams in place when EQ is enabled
+    // (When disabling EQ globally, keep filter params untouched so bypassBranchGain crossfades cleanly.)
+    if (this.settings.enabled) {
+      for (let i = 0; i < this.graphicFilters.length; i += 1) {
+        const filter = this.graphicFilters[i];
+        const expectedType = getGraphicBandFilterType(i);
+        if (filter.type !== expectedType) {
+          filter.type = expectedType;
         }
-        setParamSmooth(filter.frequency, band ? Math.min(band.frequencyHz, maxFreq) : 1000, now, PARAM_SMOOTH_TC_SEC, immediate);
-        setParamSmooth(filter.Q, 1.0, now, PARAM_SMOOTH_TC_SEC, immediate);
-        setParamSmooth(filter.gain, 0, now, PARAM_SMOOTH_TC_SEC, immediate);
-        continue;
+        const freq = Math.min(GRAPHIC_EQ_FREQUENCIES[i], maxFreq);
+        const gainDb = slot.graphicGainsDb[i] ?? 0;
+        setParamSmooth(filter.frequency, freq, now, PARAM_SMOOTH_TC_SEC, immediate);
+        setParamSmooth(filter.Q, GRAPHIC_OCTAVE_Q, now, PARAM_SMOOTH_TC_SEC, immediate);
+        setParamSmooth(filter.gain, gainDb, now, PARAM_SMOOTH_TC_SEC, immediate);
       }
 
-      const targetType: ParametricFilterType = band.type;
-      if (filter.type !== targetType) {
-        filter.type = targetType;
-      }
-      const freq = clampFinite(band.frequencyHz, 20, maxFreq, 1000);
-      const qParam = linearQToWebAudioFilterQ(targetType, band.q);
-      const gainParam =
-        targetType === 'peaking' || targetType === 'lowshelf' || targetType === 'highshelf'
-          ? clampFinite(band.gainDb, -12, 12, 0)
-          : 0;
+      // 3. Update Parametric EQ 8-band filter AudioParams in place (never recreates nodes)
+      for (let i = 0; i < this.parametricFilters.length; i += 1) {
+        const filter = this.parametricFilters[i];
+        const band = slot.parametricBands[i];
+        if (!band || !band.enabled) {
+          // Neutral peaking 0 dB bypass in place -> zero graph teardown clicks when toggling one band
+          if (filter.type !== 'peaking') {
+            filter.type = 'peaking';
+          }
+          setParamSmooth(filter.frequency, band ? Math.min(band.frequencyHz, maxFreq) : 1000, now, PARAM_SMOOTH_TC_SEC, immediate);
+          setParamSmooth(filter.Q, 1.0, now, PARAM_SMOOTH_TC_SEC, immediate);
+          setParamSmooth(filter.gain, 0, now, PARAM_SMOOTH_TC_SEC, immediate);
+          continue;
+        }
 
-      setParamSmooth(filter.frequency, freq, now, PARAM_SMOOTH_TC_SEC, immediate);
-      setParamSmooth(filter.Q, qParam, now, PARAM_SMOOTH_TC_SEC, immediate);
-      setParamSmooth(filter.gain, gainParam, now, PARAM_SMOOTH_TC_SEC, immediate);
+        const targetType: ParametricFilterType = band.type;
+        if (filter.type !== targetType) {
+          filter.type = targetType;
+        }
+        const freq = clampFinite(band.frequencyHz, 20, maxFreq, 1000);
+        const qParam = linearQToWebAudioFilterQ(targetType, band.q);
+        const gainParam =
+          targetType === 'peaking' || targetType === 'lowshelf' || targetType === 'highshelf'
+            ? clampFinite(band.gainDb, -12, 12, 0)
+            : 0;
+
+        setParamSmooth(filter.frequency, freq, now, PARAM_SMOOTH_TC_SEC, immediate);
+        setParamSmooth(filter.Q, qParam, now, PARAM_SMOOTH_TC_SEC, immediate);
+        setParamSmooth(filter.gain, gainParam, now, PARAM_SMOOTH_TC_SEC, immediate);
+      }
     }
 
     // 4. Smoothly crossfade EQ routing matrix ONLY when branch changes (sum of all 3 branch gains === 1.0 always!)
@@ -782,7 +785,6 @@ export class AudioDspGraph {
           const current = clampFinite(param.value, 0, 1, target);
           param.setValueAtTime(current, now);
           param.linearRampToValueAtTime(target, now + BRANCH_XFADE_SEC);
-          param.value = target;
         }
       } catch {
         param.value = target;

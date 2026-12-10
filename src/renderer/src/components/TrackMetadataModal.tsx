@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  Activity,
   ChevronDown,
   ChevronRight,
+  Copy,
+  FolderOpen,
   ImagePlus,
   Info,
   RotateCcw,
@@ -15,6 +18,7 @@ import type {
   TrackRecord,
 } from '../../../shared/types/track';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { AudioSpectrumAnalyzerModal } from './AudioSpectrumAnalyzerModal';
 import { OverlayPortal } from './OverlayLayer';
 import { formatDurationSeconds, formatFileSize } from '../utils/formatters';
 
@@ -248,6 +252,68 @@ export function TrackMetadataModal({
     setComment(target.comment ?? '');
     setConfirmDiscard(false);
     setErrorMessage(null);
+  }, [target?.id]);
+
+  const [sourceDetails, setSourceDetails] = useState<{
+    originalPath: string;
+    fileName: string;
+    directory: string;
+    exists: boolean;
+    status: string;
+    fileSizeBytes: number | null;
+  } | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
+  const [showAnalyzer, setShowAnalyzer] = useState(false);
+  const [lyricsSummary, setLyricsSummary] = useState<{
+    source: string;
+    format: string;
+    lineCount: number;
+    sidecarPath: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setSourceDetails(null);
+    setCopiedPath(false);
+    setShowAnalyzer(false);
+    setLyricsSummary(null);
+    if (!target?.id) return;
+    let active = true;
+    if (window.losslessApi?.getTrackSourceDetails) {
+      void window.losslessApi
+        .getTrackSourceDetails(target.id)
+        .then((res) => {
+          if (active && res) {
+            setSourceDetails({
+              originalPath: res.originalPath,
+              fileName: res.fileName,
+              directory: res.directory,
+              exists: res.exists,
+              status: res.status,
+              fileSizeBytes: res.fileSizeBytes,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+    if (window.losslessApi?.getTrackLyrics) {
+      void window.losslessApi
+        .getTrackLyrics(target.id)
+        .then((lyr) => {
+          if (active && lyr) {
+            const count = lyr.format === 'lrc' ? lyr.timedLines.length : lyr.plainLines.length;
+            setLyricsSummary({
+              source: lyr.source,
+              format: lyr.format,
+              lineCount: count,
+              sidecarPath: lyr.sidecarPath,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
   }, [target?.id]);
 
   if (!target) {
@@ -773,21 +839,94 @@ export function TrackMetadataModal({
                 </dd>
               </div>
               <div>
-                <dt className="text-[var(--text-muted)]">Dung lượng</dt>
-                <dd className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                  {target.fileSizeBytes ? formatFileSize(target.fileSizeBytes) : '—'}
+                <dt className="text-[var(--text-muted)]">Dung lượng gốc</dt>
+                <dd className="font-mono-tabular font-medium text-[var(--text-primary)]" data-testid="track-details-file-size">
+                  {(() => {
+                    const liveBytes = sourceDetails?.fileSizeBytes ?? target.fileSizeBytes;
+                    if (!liveBytes || liveBytes <= 0) return 'Không khả dụng';
+                    return `${formatFileSize(liveBytes)} (${liveBytes.toLocaleString('en-US')} bytes)`;
+                  })()}
                 </dd>
               </div>
               <div>
-                <dt className="text-[var(--text-muted)]">Encoder</dt>
+                <dt className="text-[var(--text-muted)]">Encoder / Trạng thái</dt>
                 <dd className="truncate font-medium text-[var(--text-primary)]">
-                  {target.encoder || '—'}
+                  {sourceDetails
+                    ? sourceDetails.exists
+                      ? 'Sẵn sàng trên đĩa'
+                      : 'Thiếu file gốc'
+                    : target.encoder || (target.availabilityState === 'available' ? 'Sẵn sàng' : target.availabilityState)}
                 </dd>
               </div>
             </dl>
-            <p className="font-mono-tabular mt-2.5 truncate border-t border-[var(--border-subtle)] pt-2 text-[11px] text-[var(--text-muted)]" title={target.filePath}>
-              File: {target.filePath}
-            </p>
+            <div className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-[11.5px]">
+              <div className="flex flex-col gap-1">
+                <span className="text-[var(--text-muted)]">Vị trí file gốc:</span>
+                <code
+                  data-testid="track-details-file-path"
+                  className="font-mono-tabular break-all rounded-lg bg-black/15 px-2.5 py-1.5 text-[11px] text-[var(--text-primary)] select-all"
+                >
+                  {sourceDetails?.originalPath ?? target.filePath}
+                </code>
+              </div>
+              {lyricsSummary && (
+                <div
+                  data-testid="track-details-lyrics-summary"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-black/10 px-2.5 py-1.5 text-[11px]"
+                >
+                  <span className="text-[var(--text-muted)]">Lời bài hát:</span>
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {lyricsSummary.format === 'none'
+                      ? 'Chưa có lời bài hát'
+                      : `${lyricsSummary.format === 'lrc' ? 'Đồng bộ LRC' : 'Văn bản chưa đồng bộ'} · ${lyricsSummary.lineCount} dòng (${
+                          lyricsSummary.source === 'sidecar'
+                            ? 'File .lrc cùng thư mục'
+                            : lyricsSummary.source === 'embedded'
+                              ? 'Nhúng trong file nhạc'
+                              : 'Tùy chỉnh'
+                        })`}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  data-testid="track-details-copy-path-btn"
+                  onClick={() => {
+                    const p = sourceDetails?.originalPath ?? target.filePath;
+                    void navigator.clipboard?.writeText(p);
+                    setCopiedPath(true);
+                    setTimeout(() => setCopiedPath(false), 1800);
+                  }}
+                  className="lp-btn-ghost inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11.5px]"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>{copiedPath ? 'Đã sao chép' : 'Sao chép đường dẫn'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="track-details-open-folder-btn"
+                  disabled={sourceDetails ? !sourceDetails.exists : target.availabilityState !== 'available'}
+                  onClick={() => void window.losslessApi?.showTrackInFolder?.(target.id)}
+                  className="lp-btn-ghost inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[11.5px] disabled:opacity-40"
+                >
+                  <FolderOpen className="h-3 w-3" />
+                  <span>Mở thư mục chứa file</span>
+                </button>
+                {Boolean(window.losslessApi?.analyzeTrackSpectrum) && (
+                  <button
+                    type="button"
+                    data-testid="track-details-analyze-btn"
+                    disabled={sourceDetails ? !sourceDetails.exists : target.availabilityState !== 'available'}
+                    onClick={() => setShowAnalyzer(true)}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/15 px-3.5 text-[11.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--accent-primary)]/25 disabled:opacity-40"
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    <span>Phân tích âm thanh</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </section>
 
           {errorMessage && (
@@ -854,6 +993,21 @@ export function TrackMetadataModal({
           </div>
         </div>
       </form>
+      {showAnalyzer && (
+        <AudioSpectrumAnalyzerModal
+          track={{
+            id: target.id,
+            title: target.title,
+            artist: target.artist,
+            artworkUrl: target.artworkUrl,
+            codec: target.codec,
+            sampleRateHz: target.sampleRateHz,
+            bitDepth: target.bitDepth,
+            fileSizeBytes: sourceDetails?.fileSizeBytes ?? target.fileSizeBytes,
+          }}
+          onClose={() => setShowAnalyzer(false)}
+        />
+      )}
     </div>
     </OverlayPortal>
   );

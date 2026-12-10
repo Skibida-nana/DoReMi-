@@ -1,5 +1,9 @@
 # ARCHITECTURE_MAP.md — Bản đồ kiến trúc thực tế DoReMi
 
+- **NRC-02 PoC** Entry experimental tùy chọn mở Main `NativeService` → Electron Utility Process → NAPI-RS `not-windows` → `not-core`. Production entry/Renderer/IPC vẫn theo baseline. [Contract](../docs/native-core/NRC_02_NATIVE_BRIDGE_CONTRACT.md)
+
+- **NRC-01 · Windows v1.0.0** Main sở hữu SQLite/Connect/Range, Renderer sở hữu player và clock, Chromium đi qua Windows Shared. Hybrid boundary là đề xuất Owner Review. [Kiến trúc thực tế](../docs/native-core/NRC_01_ARCHITECTURE_AUDIT.md) · [Kiến trúc mục tiêu](../docs/native-core/NRC_01_TARGET_ARCHITECTURE.md)
+
 - **Phase 7.3–7.4** UiStore quản lý route, Back và bộ nhớ Library theo nguồn/view. LibraryStore tiếp tục dùng projection SQLite Local. ConnectStore gọi bridge cho từng trang Host đã xác thực. PlaybackQueueController giữ context và mục manual. Backup Safety đã kiểm trên fixture v10. [Library](../docs/phase-7/DOREMI_LIBRARY_EXPERIENCE_CONTRACT.md)
 
 - **FIX4-R3** `PRODUCT_OWNER_UAT_PASS` cho `phase66.7-uat-fix4-r3-20261202`. Giữ Adaptive Forward Buffer tắt và Conditional Next-Track Warmup theo policy hiện hành. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)

@@ -29,3 +29,8 @@ qa/packaged/
 *.nsis
 *.dmg
 *.AppImage
+*.apk
+*.aab
+.gradle/
+*.keystore
+*.jks

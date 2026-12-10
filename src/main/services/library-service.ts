@@ -18,6 +18,14 @@ import type {
   WatchedFolderSummary,
 } from '../../shared/types/library';
 import type {
+  LibraryDeltaEvent,
+  LibraryIdsQuery,
+  LibraryIdsResult,
+  LibraryPageQuery,
+  LibraryPageResult,
+  LibrarySummaryDto,
+} from '../../shared/types/nali-library';
+import type {
   RelinkApplyResult,
   RelinkApplySelection,
   RelinkFileCandidate,
@@ -67,6 +75,8 @@ export interface LibraryServiceOptions {
   lyricsRepo?: LyricsRepository;
   metadataOverrideRepo?: MetadataOverrideRepository;
   exclusionRepo?: ExclusionRepository;
+  /** Optional IRO dynamic background concurrency provider (1..4) */
+  getBackgroundConcurrency?: () => number;
 }
 
 interface PreparedTrackPayload {
@@ -100,7 +110,10 @@ export class LibraryService {
   private readonly lyricsRepo?: LyricsRepository;
   private readonly metadataOverrideRepo?: MetadataOverrideRepository;
   private readonly exclusionRepo?: ExclusionRepository;
+  private readonly getBackgroundConcurrency?: () => number;
   private activeScanAbort: AbortController | null = null;
+  private revisionCounter = 1;
+  private readonly deltaListeners = new Set<(event: LibraryDeltaEvent) => void>();
 
   constructor(options: LibraryServiceOptions) {
     this.trackRepo = options.trackRepo;
@@ -111,6 +124,7 @@ export class LibraryService {
     this.lyricsRepo = options.lyricsRepo;
     this.metadataOverrideRepo = options.metadataOverrideRepo;
     this.exclusionRepo = options.exclusionRepo;
+    this.getBackgroundConcurrency = options.getBackgroundConcurrency;
   }
 
   getSnapshot(): LibrarySnapshot {
@@ -123,6 +137,66 @@ export class LibraryService {
       tracks,
       roots: this.rootRepo.findAll(),
       databasePath: this.databasePath,
+    };
+  }
+
+  getRevisionToken(): string {
+    return `rev-${this.revisionCounter}`;
+  }
+
+  subscribeDelta(listener: (event: LibraryDeltaEvent) => void): () => void {
+    this.deltaListeners.add(listener);
+    return () => {
+      this.deltaListeners.delete(listener);
+    };
+  }
+
+  bumpRevision(
+    kind: LibraryDeltaEvent['kind'] = 'full-resync',
+    trackIds?: string[],
+  ): string {
+    this.revisionCounter += 1;
+    const revisionToken = this.getRevisionToken();
+    const boundedIds = trackIds && trackIds.length <= 200 ? trackIds : undefined;
+    const event: LibraryDeltaEvent = {
+      revisionToken,
+      kind: boundedIds ? kind : 'full-resync',
+      ...(boundedIds ? { trackIds: boundedIds } : {}),
+    };
+    for (const listener of this.deltaListeners) {
+      listener(event);
+    }
+    return revisionToken;
+  }
+
+  getLibrarySummary(): LibrarySummaryDto {
+    const counts = this.trackRepo.getSummaryCounts();
+    return {
+      ...counts,
+      revisionToken: this.getRevisionToken(),
+      roots: this.rootRepo.findAll(),
+    };
+  }
+
+  queryLibraryPage(query: LibraryPageQuery): LibraryPageResult {
+    const page = this.trackRepo.queryPage(query);
+    const items = this.artworkService
+      ? this.artworkService.enrichPageRows(page.items)
+      : page.items;
+    return {
+      items,
+      totalMatching: page.totalMatching,
+      offset: page.offset,
+      limit: page.limit,
+      revisionToken: this.getRevisionToken(),
+    };
+  }
+
+  queryLibraryIds(query: LibraryIdsQuery): LibraryIdsResult {
+    const res = this.trackRepo.queryTrackIds(query);
+    return {
+      ...res,
+      revisionToken: this.getRevisionToken(),
     };
   }
 
@@ -172,7 +246,11 @@ export class LibraryService {
     if (updates.length === 0) {
       return 0;
     }
-    return this.trackRepo.updateStatusesBatch(updates);
+    const updatedCount = this.trackRepo.updateStatusesBatch(updates);
+    if (updatedCount > 0) {
+      this.bumpRevision('tracks-updated', updates.map((u) => u.id));
+    }
+    return updatedCount;
   }
 
   /**
@@ -303,6 +381,7 @@ export class LibraryService {
     }
 
     this.metadataOverrideRepo.upsertOverride(trackId, payload);
+    this.bumpRevision('tracks-updated', [trackId]);
 
     const refreshed = this.trackRepo.findById(trackId) ?? existing;
     return this.artworkService ? this.artworkService.enrichTrack(refreshed) : refreshed;
@@ -314,6 +393,7 @@ export class LibraryService {
       throw new Error('Không tìm thấy bài hát trong cơ sở dữ liệu.');
     }
     this.metadataOverrideRepo?.deleteOverride(trackId);
+    this.bumpRevision('tracks-updated', [trackId]);
     const refreshed = this.trackRepo.findById(trackId) ?? existing;
     return this.artworkService ? this.artworkService.enrichTrack(refreshed) : refreshed;
   }
@@ -363,6 +443,10 @@ export class LibraryService {
 
     if (this.artworkService) {
       void this.artworkService.pruneOrphanedMediaFiles().catch(() => {});
+    }
+
+    if (foundTracks.length > 0) {
+      this.bumpRevision('tracks-removed', foundTracks.map((t) => t.id));
     }
 
     return {
@@ -444,6 +528,10 @@ export class LibraryService {
       void this.artworkService.pruneOrphanedMediaFiles().catch(() => {});
     }
 
+    if (removedTrackIds.length > 0) {
+      this.bumpRevision('tracks-removed', removedTrackIds);
+    }
+
     return {
       removed: true,
       rootId,
@@ -469,6 +557,10 @@ export class LibraryService {
 
     if (removedTrackCount > 0 && this.artworkService) {
       void this.artworkService.pruneOrphanedMediaFiles().catch(() => {});
+    }
+
+    if (removedTrackCount > 0 || removedRootCount > 0) {
+      this.bumpRevision('full-resync');
     }
 
     return {
@@ -564,8 +656,8 @@ export class LibraryService {
     let excludedSkippedCount = 0;
     let duplicateSkippedCount = 0;
 
-    // Bounded concurrent preparation (batch size = 4) for fast U-series laptop performance
-    const CONCURRENCY = 4;
+    // Bounded concurrent preparation (IRO dynamic 1..4, default 4) for U-series laptop performance
+    const CONCURRENCY = Math.max(1, Math.min(4, Math.floor(this.getBackgroundConcurrency?.() ?? 4)));
     let processed = 0;
 
     for (let start = 0; start < total; start += CONCURRENCY) {
@@ -701,6 +793,10 @@ export class LibraryService {
         ? `Đã hủy quét (${batchSummary.addedCount} bài đã lưu).`
         : `Hoàn tất import: thêm ${batchSummary.addedCount}, cập nhật ${batchSummary.updatedCount}, lỗi ${errors.length}.`,
     });
+
+    if (batchSummary.addedCount + batchSummary.updatedCount + batchSummary.recoveredCount > 0) {
+      this.bumpRevision(batchSummary.addedCount > 0 ? 'tracks-added' : 'tracks-updated');
+    }
 
     return {
       canceled: wasCanceled,
@@ -838,7 +934,9 @@ export class LibraryService {
       let sourceUnavailableCount = 0;
       let accessErrorCount = 0;
 
-      const VERIFY_CONCURRENCY = 16;
+      const VERIFY_CONCURRENCY = this.getBackgroundConcurrency
+        ? Math.max(1, Math.min(8, Math.floor(this.getBackgroundConcurrency() * 2)))
+        : 16;
       for (let start = 0; start < scopedTracks.length; start += VERIFY_CONCURRENCY) {
         if (controller.signal.aborted) {
           break;
@@ -1056,6 +1154,10 @@ export class LibraryService {
         });
       }
 
+      if (missingMarkedCount > 0) {
+        this.bumpRevision('full-resync');
+      }
+
       const allMissingAfterScan = this.trackRepo
         .findAll()
         .filter((t) => t.status !== 'available');
@@ -1224,6 +1326,8 @@ export class LibraryService {
     const enriched = this.artworkService
       ? this.artworkService.enrichTrack(this.trackRepo.findById(trackId) ?? updated)
       : updated;
+
+    this.bumpRevision('tracks-updated', [trackId]);
 
     return {
       canceled: false,

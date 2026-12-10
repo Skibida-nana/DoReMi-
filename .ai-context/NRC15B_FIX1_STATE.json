@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-15B-FIX1",
+  "mode": "ANTIGRAVITY_ONLY",
+  "currentStage": "FINAL_WINDOWS_STABLE_RELEASE_APPROVAL_GATE",
+  "runtimeDecision": "RUNTIME_OPTION_B_APPROVED",
+  "targetRuntime": "WINDOWS_RUNTIME_ELECTRON",
+  "nativeCoreStatus": "RUST_NATIVE_CORE_RETAINED",
+  "productOwnerUat": {
+    "status": "NRC15B_PRODUCT_OWNER_UAT_PASS",
+    "pass": 54,
+    "fail": 0,
+    "na": 0,
+    "notRun": 0,
+    "observedMinimizedMemoryApproxMb": 176,
+    "recordedDate": "2026-12-07"
+  },
+  "preservedTags": [
+    "HARDWARE_BIT_PERFECT_NOT_VERIFIED",
+    "RUNTIME_OPTION_B_APPROVED",
+    "WINDOWS_RUNTIME_ELECTRON",
+    "RUST_NATIVE_CORE_RETAINED",
+    "NRC_14M_NOT_REQUIRED",
+    "ANDROID_PAUSED",
+    "CONVERTER_PRODUCTION_INTEGRATION_DEFERRED"
+  ],
+  "regressionEvidence": {
+    "targetedFfmpegElectron": "12 PASS / 0 FAIL / 0 SKIP (4.14s)",
+    "fullNodeWithFfmpeg91": "388 PASS / 0 FAIL / 11 SKIP (28.81s)",
+    "fullElectronWithFfmpeg91": "388 PASS / 0 FAIL / 11 SKIP (22.73s)",
+    "nativeRust": "32 PASS / 0 FAIL / 3 ignored",
+    "lint": "PASS",
+    "build": "PASS",
+    "docsSync": "PASS",
+    "codecsVerify": "PASS",
+    "smokeElectron": "PASS"
+  },
+  "stableCandidate": {
+    "targetDir": "qa/packaged/nrc15b-fix1-stable-candidate/",
+    "version": "1.1.0",
+    "status": "PACKAGED_AND_SMOKE_VERIFIED",
+    "setupExeSha256": "E270524063D520E1913B5C64DF8F2430D3DD62CCC7A5CD4AFCE8855FC33133D1",
+    "portableExeSha256": "511A744EBC5237887DE848B71B4A0641A13B516A65318FA42E244D5A99230B00",
+    "portableZipSha256": "88E22DD6AEDE153331D9B14CFDE3FFF8947DE584A6FB337F61363477265968F2",
+    "unpackedExeSha256": "836FB13115F13CF775D093056BBD52C673D29846F0DF7FCB04F9C19FFD0FA844",
+    "addonSha256": "19457C867FCD2C2DE1D0763F6C81AFA93CF6EF61D11247454E9A336A548BC83D"
+  },
+  "releaseGateStatus": "FINAL_WINDOWS_STABLE_RELEASE_APPROVAL_GATE"
+}

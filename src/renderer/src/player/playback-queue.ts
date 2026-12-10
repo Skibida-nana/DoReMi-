@@ -977,6 +977,28 @@ export class PlaybackQueueController {
     return true;
   }
 
+  removeUpcomingTrackId(trackId: string): number {
+    let removedCount = 0;
+    for (let i = this.upcoming.length - 1; i >= 0; i -= 1) {
+      const entry = this.upcoming[i];
+      if (entry.trackId === trackId) {
+        this.upcoming.splice(i, 1);
+        if (
+          entry.origin === 'context' &&
+          typeof entry.contextOrderIndex === 'number' &&
+          entry.sourceContextId === this.context?.contextId
+        ) {
+          this.removedContextIndices.add(entry.contextOrderIndex);
+        }
+        removedCount += 1;
+      }
+    }
+    if (removedCount > 0) {
+      this.emit();
+    }
+    return removedCount;
+  }
+
   /**
    * Clears all upcoming tracks while keeping currentEntry playing and history intact.
    * Ensures Repeat ALL does NOT resurrect cleared upcoming tracks.

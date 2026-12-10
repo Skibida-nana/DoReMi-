@@ -1,0 +1,13 @@
+extends: ./electron-builder.yml
+productName: NOT NRC-09 NALI Experimental
+appId: com.losslessplayer.nrc09.experimental
+electronDist: node_modules/electron/dist
+directories:
+  output: qa/packaged/nrc09
+extraMetadata:
+  main: ./out/main/nrc04-entry.js
+extraResources:
+  - from: native/target/nrc04/addon.node
+    to: nrc04/addon.node
+win:
+  signAndEditExecutable: false

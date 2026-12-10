@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { isRemoteTrackId, parseRemoteTrackId } from '../../../shared/contracts/connect-api';
 import { buildRemoteTrackMediaUrl } from '../../../shared/contracts/media-protocol';
 import type { ExternalTrackResolver } from '../player/audio-engine';
+import { predictNextPlayableTrackId } from '../player/next-track-predictor';
 import {
   ConnectStore,
   type ConnectStoreDependencies,
@@ -64,7 +65,15 @@ export function ConnectPlaybackLifecycle(): null {
   const { clientSnapshot } = useConnectState();
   const connectionGeneration = clientSnapshot?.connectionGeneration;
   const connectedHost = clientSnapshot?.activeHost?.hostId;
+  const connectedStatus = clientSnapshot?.status;
+  const summaryUpdatedAt = clientSnapshot?.summary?.updatedAt;
   const previousRemote = useRef<ReturnType<typeof parseRemoteTrackId>>(null);
+
+  useEffect(() => {
+    if (connectedStatus === 'connected' && connectedHost) {
+      void connectStore.syncUnifiedCatalog(connectedHost);
+    }
+  }, [connectedStatus, connectedHost, connectionGeneration, summaryUpdatedAt]);
 
   useEffect(() => {
     const remote = currentTrackId ? parseRemoteTrackId(currentTrackId) : null;
@@ -77,11 +86,12 @@ export function ConnectPlaybackLifecycle(): null {
     previousRemote.current = active ? remote : null;
     const target = active ? remote : prior;
     if (!target || target.hostId !== connectedHost || connectionGeneration === undefined) return;
-    const nextEntry = queue.controls.autoNextEnabled && queue.repeatRuntime.remainingReplays === 0
-      ? queue.upcoming.find((entry) =>
-        !isRemoteTrackId(entry.trackId) || connectStore.isRemoteTrackPlayable(entry.trackId))
-      : null;
-    const next = nextEntry ? parseRemoteTrackId(nextEntry.trackId) : null;
+    const predictedId = predictNextPlayableTrackId(
+      queue,
+      currentTrackId,
+      (trackId) => !isRemoteTrackId(trackId) || connectStore.isRemoteTrackPlayable(trackId),
+    );
+    const next = predictedId ? parseRemoteTrackId(predictedId) : null;
     void window.losslessApi?.connectSetPlaybackContext?.({
       hostId: target.hostId,
       trackId: target.trackId,

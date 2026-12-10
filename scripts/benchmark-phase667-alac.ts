@@ -33,15 +33,27 @@ try {
     for (const profile of profiles) {
       for (let run = 1; run <= 5; run++) {
         const decoder = new RemoteAlacStreamManager();
-        const reads: Array<{ start: number; end: number; bytes: number }> = [];
+        const reads: Array<{
+          start: number;
+          end: number;
+          bytes: number;
+          requestedAtMs: number;
+          returnedAtMs: number;
+          modeledDelayMs: number;
+        }> = [];
+        const started = performance.now();
         const fetcher: RemoteByteRangeFetcher = async (start, end, signal) => {
+          const requestedAtMs = performance.now() - started;
           const slice = bytes.subarray(start, end + 1);
-          await delay(profile.requestDelayMs + slice.length * 1000 / profile.bytesPerSecond, undefined, { signal });
-          reads.push({ start, end, bytes: slice.length });
+          const modeledDelayMs = profile.requestDelayMs + slice.length * 1000 / profile.bytesPerSecond;
+          await delay(modeledDelayMs, undefined, { signal });
+          reads.push({
+            start, end, bytes: slice.length, requestedAtMs, modeledDelayMs,
+            returnedAtMs: performance.now() - started,
+          });
           return { status: 206, totalSize: bytes.length, buffer: slice };
         };
         try {
-          const started = performance.now();
           const entry = await decoder.resolveEntry(fixture.name, fetcher);
           assert.equal(entry.codec, 'alac');
           if (entry.codec !== 'alac') throw new Error('Expected indexed ALAC fixture');
@@ -50,8 +62,10 @@ try {
           const response = await decoder.createWavMediaResponse({
             entry, method: 'GET', rangeHeader: 'bytes=0-', corsHeaders: {}, fetcher,
           });
+          const responseReadyMs = performance.now() - started;
           const reader = response.body!.getReader();
           const header = await reader.read();
+          const wavHeaderReadyMs = performance.now() - started;
           assert.equal(header.value?.length, 44);
           const firstPcm = await reader.read();
           assert.ok(firstPcm.value?.length);
@@ -62,6 +76,10 @@ try {
             indexMs, firstPcmMs, firstPcmBytes: firstPcm.value.length,
             compressedBytesForFirstWindow: reads.slice(probeCount).reduce((sum, read) => sum + read.bytes, 0),
             requestsToFirstPcm: reads.length,
+            responseReadyMs, wavHeaderReadyMs, probeCount,
+            probeBytes: reads.slice(0, probeCount).reduce((sum, read) => sum + read.bytes, 0),
+            downloadedBytesToFirstPcm: reads.reduce((sum, read) => sum + read.bytes, 0),
+            reads,
           });
         } finally {
           decoder.clear();
@@ -70,7 +88,7 @@ try {
     }
   }
   await fs.writeFile(report, JSON.stringify({
-    method: 'Fresh ALAC decoder per sample. Timed fixture range reads with a fixed request delay and byte rate.',
+    method: 'Fresh decoder manager per sample. In-memory range fetch returns a complete body after a fixed latency and byte-rate delay. There is no HTTP connection, header/TTFB split, or renderer.',
     profiles, samples,
   }, null, 2));
 } finally {

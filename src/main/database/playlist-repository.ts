@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
+import { isRemoteTrackId } from '../../shared/contracts/connect-api';
 import { buildPlaylistArtworkUrl } from '../../shared/contracts/media-protocol';
 import type {
   AddTracksToPlaylistOptions,
@@ -40,8 +41,57 @@ interface JoinedPlaylistEntryRow {
   availability_state: string | null;
 }
 
+const REMOTE_FAVORITES_PREF_KEY = 'uxr.remote_favorites.v1';
+const REMOTE_PLAYLIST_ENTRIES_PREF_KEY = 'uxr.remote_playlist_tracks.v1';
+const CLIENT_REMOTE_EXCLUSIONS_PREF_KEY = 'uxr.client_remote_exclusions.v1';
+
+interface RemoteFavoriteEntry {
+  trackId: string;
+  addedAt: string;
+}
+
+interface RemotePlaylistEntry {
+  entryId: string;
+  playlistId: string;
+  trackId: string;
+  position: number;
+  addedAt: string;
+}
+
 export class PlaylistRepository {
   constructor(private readonly db: Database.Database) {}
+
+  private readPrefJson<T>(key: string, fallback: T): T {
+    const row = this.db
+      .prepare('SELECT value_json FROM app_preferences WHERE key = ?')
+      .get(key) as { value_json: string } | undefined;
+    if (!row?.value_json) return fallback;
+    try {
+      return JSON.parse(row.value_json) as T;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private writePrefJson(key: string, value: unknown): void {
+    this.db
+      .prepare(
+        `INSERT INTO app_preferences (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      )
+      .run(key, JSON.stringify(value), new Date().toISOString());
+  }
+
+  private readRemoteFavorites(): RemoteFavoriteEntry[] {
+    const raw = this.readPrefJson<RemoteFavoriteEntry[]>(REMOTE_FAVORITES_PREF_KEY, []);
+    return Array.isArray(raw) ? raw.filter((r) => r && isRemoteTrackId(r.trackId)) : [];
+  }
+
+  private readRemotePlaylistEntries(): RemotePlaylistEntry[] {
+    const raw = this.readPrefJson<RemotePlaylistEntry[]>(REMOTE_PLAYLIST_ENTRIES_PREF_KEY, []);
+    return Array.isArray(raw) ? raw.filter((r) => r && isRemoteTrackId(r.trackId)) : [];
+  }
 
   getArtworkRow(playlistId: string): PlaylistRow | null {
     const row = this.db
@@ -62,9 +112,17 @@ export class PlaylistRepository {
 
   getFavoriteTrackIds(): string[] {
     const rows = this.db
-      .prepare('SELECT track_id FROM favorites ORDER BY added_at DESC')
-      .all() as Array<{ track_id: string }>;
-    return rows.map((r) => r.track_id);
+      .prepare('SELECT track_id, added_at FROM favorites ORDER BY added_at DESC')
+      .all() as Array<{ track_id: string; added_at: string }>;
+    const remote = this.readRemoteFavorites();
+    if (remote.length === 0) {
+      return rows.map((r) => r.track_id);
+    }
+    const merged = [
+      ...rows.map((r) => ({ trackId: r.track_id, addedAt: r.added_at })),
+      ...remote,
+    ].sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+    return merged.map((r) => r.trackId);
   }
 
   findAll(): PlaylistRecord[] {
@@ -103,6 +161,27 @@ export class PlaylistRepository {
       list.push(row);
     }
 
+    for (const remote of this.readRemotePlaylistEntries()) {
+      let list = byPlaylist.get(remote.playlistId);
+      if (!list) {
+        list = [];
+        byPlaylist.set(remote.playlistId, list);
+      }
+      list.push({
+        entry_id: remote.entryId,
+        playlist_id: remote.playlistId,
+        track_id: remote.trackId,
+        position: remote.position,
+        added_at: remote.addedAt,
+        duration_ms: 0,
+        status: 'available',
+        availability_state: 'available',
+      });
+    }
+    for (const list of byPlaylist.values()) {
+      list.sort((a, b) => a.position - b.position || a.added_at.localeCompare(b.added_at));
+    }
+
     return playlists.map((p) => this.mapPlaylistRow(p, byPlaylist.get(p.id) ?? []));
   }
 
@@ -128,7 +207,22 @@ export class PlaylistRepository {
          ORDER BY pt.position ASC, pt.added_at ASC`,
       )
       .all(playlistId) as JoinedPlaylistEntryRow[];
-    return this.mapPlaylistRow(row, entries);
+    const remoteEntries = this.readRemotePlaylistEntries()
+      .filter((r) => r.playlistId === playlistId)
+      .map<JoinedPlaylistEntryRow>((remote) => ({
+        entry_id: remote.entryId,
+        playlist_id: remote.playlistId,
+        track_id: remote.trackId,
+        position: remote.position,
+        added_at: remote.addedAt,
+        duration_ms: 0,
+        status: 'available',
+        availability_state: 'available',
+      }));
+    const merged = [...entries, ...remoteEntries].sort(
+      (a, b) => a.position - b.position || a.added_at.localeCompare(b.added_at),
+    );
+    return this.mapPlaylistRow(row, merged);
   }
 
   createPlaylist(input: CreatePlaylistInput): PlaylistRecord {
@@ -172,16 +266,28 @@ export class PlaylistRepository {
         );
 
         let pos = 0;
+        const remoteEntries = this.readRemotePlaylistEntries();
+        let remoteAdded = false;
         for (const trackId of initialIds) {
-          if (!trackId || !existingSet.has(trackId)) {
+          const isRemote = Boolean(trackId && isRemoteTrackId(trackId));
+          if (!trackId || (!isRemote && !existingSet.has(trackId))) {
             continue;
           }
           if (!allowDuplicates && insertedSet.has(trackId)) {
             continue;
           }
           insertedSet.add(trackId);
-          insertEntry.run(crypto.randomUUID(), id, trackId, pos, now);
+          const entryId = crypto.randomUUID();
+          if (isRemote) {
+            remoteEntries.push({ entryId, playlistId: id, trackId, position: pos, addedAt: now });
+            remoteAdded = true;
+          } else {
+            insertEntry.run(entryId, id, trackId, pos, now);
+          }
           pos += 1;
+        }
+        if (remoteAdded) {
+          this.writePrefJson(REMOTE_PLAYLIST_ENTRIES_PREF_KEY, remoteEntries);
         }
       }
     });
@@ -219,6 +325,13 @@ export class PlaylistRepository {
       return { deleted: false, oldArtworkFile: null };
     }
     const res = this.db.prepare('DELETE FROM playlists WHERE id = ?').run(playlistId);
+    if (res.changes > 0) {
+      const remoteAll = this.readRemotePlaylistEntries();
+      const nextRemote = remoteAll.filter((r) => r.playlistId !== playlistId);
+      if (nextRemote.length !== remoteAll.length) {
+        this.writePrefJson(REMOTE_PLAYLIST_ENTRIES_PREF_KEY, nextRemote);
+      }
+    }
     return {
       deleted: res.changes > 0,
       oldArtworkFile: existing.custom_artwork_file,
@@ -250,20 +363,28 @@ export class PlaylistRepository {
         .prepare('SELECT track_id, position FROM playlist_tracks WHERE playlist_id = ?')
         .all(playlistId) as Array<{ track_id: string; position: number }>;
 
-      const currentTrackSet = new Set<string>(currentRows.map((r) => r.track_id));
-      let nextPos =
-        currentRows.length > 0
-          ? Math.max(...currentRows.map((r) => r.position)) + 1
-          : 0;
+      const remoteAll = this.readRemotePlaylistEntries();
+      const remoteForPlaylist = remoteAll.filter((r) => r.playlistId === playlistId);
+      const currentTrackSet = new Set<string>([
+        ...currentRows.map((r) => r.track_id),
+        ...remoteForPlaylist.map((r) => r.trackId),
+      ]);
+      const allPositions = [
+        ...currentRows.map((r) => r.position),
+        ...remoteForPlaylist.map((r) => r.position),
+      ];
+      let nextPos = allPositions.length > 0 ? Math.max(...allPositions) + 1 : 0;
 
       const now = new Date().toISOString();
       const insertStmt = this.db.prepare(
         `INSERT INTO playlist_tracks (id, playlist_id, track_id, position, added_at)
          VALUES (?, ?, ?, ?, ?)`,
       );
+      let remoteAdded = false;
 
       for (const trackId of trackIds) {
-        if (!trackId || !validTrackSet.has(trackId)) {
+        const isRemote = Boolean(trackId && isRemoteTrackId(trackId));
+        if (!trackId || (!isRemote && !validTrackSet.has(trackId))) {
           ignoredInvalidCount += 1;
           continue;
         }
@@ -272,9 +393,18 @@ export class PlaylistRepository {
           continue;
         }
         currentTrackSet.add(trackId);
-        insertStmt.run(crypto.randomUUID(), playlistId, trackId, nextPos, now);
+        const entryId = crypto.randomUUID();
+        if (isRemote) {
+          remoteAll.push({ entryId, playlistId, trackId, position: nextPos, addedAt: now });
+          remoteAdded = true;
+        } else {
+          insertStmt.run(entryId, playlistId, trackId, nextPos, now);
+        }
         nextPos += 1;
         addedCount += 1;
+      }
+      if (remoteAdded) {
+        this.writePrefJson(REMOTE_PLAYLIST_ENTRIES_PREF_KEY, remoteAll);
       }
 
       if (addedCount > 0) {
@@ -309,9 +439,18 @@ export class PlaylistRepository {
       const delStmt = this.db.prepare(
         'DELETE FROM playlist_tracks WHERE playlist_id = ? AND id = ?',
       );
+      const entryIdSet = new Set(entryIds);
       let deleted = 0;
       for (const entryId of entryIds) {
         deleted += delStmt.run(playlistId, entryId).changes;
+      }
+      const remoteAll = this.readRemotePlaylistEntries();
+      const nextRemote = remoteAll.filter(
+        (r) => !(r.playlistId === playlistId && entryIdSet.has(r.entryId)),
+      );
+      if (nextRemote.length !== remoteAll.length) {
+        deleted += remoteAll.length - nextRemote.length;
+        this.writePrefJson(REMOTE_PLAYLIST_ENTRIES_PREF_KEY, nextRemote);
       }
       if (deleted > 0) {
         this.reindexPositions(playlistId);
@@ -415,6 +554,23 @@ export class PlaylistRepository {
   }
 
   toggleFavorite(trackId: string): { isFavorite: boolean; favoriteTrackIds: string[] } {
+    if (isRemoteTrackId(trackId)) {
+      const tx = this.db.transaction(() => {
+        const remote = this.readRemoteFavorites();
+        const idx = remote.findIndex((r) => r.trackId === trackId);
+        if (idx >= 0) {
+          remote.splice(idx, 1);
+          this.writePrefJson(REMOTE_FAVORITES_PREF_KEY, remote);
+          return false;
+        }
+        remote.push({ trackId, addedAt: new Date().toISOString() });
+        this.writePrefJson(REMOTE_FAVORITES_PREF_KEY, remote);
+        return true;
+      });
+      const isFavorite = tx();
+      return { isFavorite, favoriteTrackIds: this.getFavoriteTrackIds() };
+    }
+
     const existing = this.db
       .prepare('SELECT track_id FROM favorites WHERE track_id = ?')
       .get(trackId) as { track_id: string } | undefined;
@@ -440,10 +596,21 @@ export class PlaylistRepository {
 
   setFavorites(trackIds: readonly string[], favorite: boolean): string[] {
     const tx = this.db.transaction(() => {
+      const remote = this.readRemoteFavorites();
+      const remoteMap = new Map(remote.map((r) => [r.trackId, r]));
+      let remoteChanged = false;
+
       if (!favorite) {
         const delStmt = this.db.prepare('DELETE FROM favorites WHERE track_id = ?');
         for (const id of trackIds) {
-          delStmt.run(id);
+          if (isRemoteTrackId(id)) {
+            if (remoteMap.delete(id)) remoteChanged = true;
+          } else {
+            delStmt.run(id);
+          }
+        }
+        if (remoteChanged) {
+          this.writePrefJson(REMOTE_FAVORITES_PREF_KEY, Array.from(remoteMap.values()));
         }
         return;
       }
@@ -459,9 +626,17 @@ export class PlaylistRepository {
          ON CONFLICT(track_id) DO NOTHING`,
       );
       for (const id of trackIds) {
-        if (validTrackSet.has(id)) {
+        if (isRemoteTrackId(id)) {
+          if (!remoteMap.has(id)) {
+            remoteMap.set(id, { trackId: id, addedAt: now });
+            remoteChanged = true;
+          }
+        } else if (validTrackSet.has(id)) {
           upsertStmt.run(id, now);
         }
+      }
+      if (remoteChanged) {
+        this.writePrefJson(REMOTE_FAVORITES_PREF_KEY, Array.from(remoteMap.values()));
       }
     });
 
@@ -630,5 +805,46 @@ export class PlaylistRepository {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  listClientRemoteExclusions(): import('../../shared/types/connect').ClientRemoteExclusionRecord[] {
+    const raw = this.readPrefJson<import('../../shared/types/connect').ClientRemoteExclusionRecord[]>(
+      CLIENT_REMOTE_EXCLUSIONS_PREF_KEY,
+      [],
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (r) =>
+        Boolean(r) &&
+        typeof r.trackId === 'string' &&
+        isRemoteTrackId(r.trackId) &&
+        typeof r.hostId === 'string' &&
+        typeof r.remoteTrackId === 'string',
+    );
+  }
+
+  addClientRemoteExclusion(
+    record: import('../../shared/types/connect').ClientRemoteExclusionRecord,
+  ): import('../../shared/types/connect').ClientRemoteExclusionRecord[] {
+    if (!isRemoteTrackId(record.trackId)) {
+      return this.listClientRemoteExclusions();
+    }
+    const existing = this.listClientRemoteExclusions().filter((r) => r.trackId !== record.trackId);
+    const next = [{ ...record, excludedAtMs: record.excludedAtMs || Date.now() }, ...existing];
+    this.writePrefJson(CLIENT_REMOTE_EXCLUSIONS_PREF_KEY, next);
+    return next;
+  }
+
+  removeClientRemoteExclusion(
+    trackId: string,
+  ): import('../../shared/types/connect').ClientRemoteExclusionRecord[] {
+    const next = this.listClientRemoteExclusions().filter((r) => r.trackId !== trackId);
+    this.writePrefJson(CLIENT_REMOTE_EXCLUSIONS_PREF_KEY, next);
+    return next;
+  }
+
+  clearClientRemoteExclusions(): import('../../shared/types/connect').ClientRemoteExclusionRecord[] {
+    this.writePrefJson(CLIENT_REMOTE_EXCLUSIONS_PREF_KEY, []);
+    return [];
   }
 }
