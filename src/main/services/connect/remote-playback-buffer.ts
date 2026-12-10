@@ -318,6 +318,25 @@ export class RemotePlaybackBuffer {
     }
   }
 
+  computeAdaptiveBufferTargetBytes(
+    bitrateBps: number | null,
+    transport: 'remote-https' | 'lan-direct' | undefined,
+  ): number {
+    if (transport !== 'remote-https') {
+      return 0;
+    }
+    let target = 3 * 1024 * 1024;
+    if (bitrateBps !== null && bitrateBps > 0 && bitrateBps <= 384_000) {
+      target = 1536 * 1024;
+    } else if (
+      (bitrateBps !== null && bitrateBps >= 1_500_000) ||
+      (this.firstByteMs !== null && this.firstByteMs >= 120)
+    ) {
+      target = 4 * 1024 * 1024;
+    }
+    return Math.max(512 * 1024, Math.min(this.rawBudgetBytes, target));
+  }
+
   snapshot() {
     return {
       managedBytes: this.bytes,

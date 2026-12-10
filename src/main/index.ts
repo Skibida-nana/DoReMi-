@@ -45,6 +45,7 @@ import {
   getNativeAudioResourceMetrics,
   updateNativeAudioResourcePolicy,
 } from './native/audio-ipc';
+import { setAnalyzerCacheBudgetBytes } from './native/analyzer-ipc';
 import { createMainWindow } from './windows/main-window';
 import { MiniPlayerWindowManager } from './windows/mini-player-window';
 
@@ -53,7 +54,10 @@ import { MiniPlayerWindowManager } from './windows/mini-player-window';
 const isolatedDiagnosticProfile = process.argv.includes('--diagnostic-profile');
 const gpuDisabledDiagnostic = process.argv.includes('--diagnostic-disable-gpu');
 const nrc15aEnabled =
-  process.argv.includes('--nrc15a') || process.env.DOREMI_ENABLE_NRC15A === '1';
+  process.argv.includes('--nrc15a') ||
+  process.argv.includes('--nrc15b') ||
+  process.env.DOREMI_ENABLE_NRC15A === '1' ||
+  process.env.DOREMI_ENABLE_NRC15B === '1';
 const isdeEnabled =
   nrc15aEnabled || process.argv.includes('--nrc12-isde') || process.env.DOREMI_ENABLE_ISDE === '1';
 const adpoEnabled =
@@ -299,6 +303,7 @@ function initializeApplication(): void {
   const connectClientService = new ConnectClientService({
     connectRepo,
     secrets: connectSecrets,
+    catalogCacheDir: path.join(userDataDir, 'connect-catalog-cache'),
   });
   activeConnectHostService = connectHostService;
   activeConnectClientService = connectClientService;
@@ -389,6 +394,11 @@ function initializeApplication(): void {
       );
       activeIroConcurrency = res.backgroundConcurrency;
       artworkService.setThumbCacheBudget(res.artworkThumbCacheBytes);
+      setAnalyzerCacheBudgetBytes(
+        res.mode === 'conservative' || res.mode === 'pressure-recovery'
+          ? 16 * 1024 * 1024
+          : 64 * 1024 * 1024,
+      );
       connectClientService.applyResourceBudgets(res.remoteRawBudgetBytes, res.remoteWorkBudgetBytes);
       updateNativeAudioResourcePolicy({
         pressure: { kind: 'measured', value: res.pressure },
@@ -515,7 +525,7 @@ function initializeApplication(): void {
   });
 
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.losslessplayer.desktop');
+    app.setAppUserModelId('com.notmusic.desktop');
   }
 
   mainWindow = createMainWindow();

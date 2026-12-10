@@ -362,6 +362,12 @@ export interface LosslessDesktopApi {
   connectDisconnectClient?(): Promise<import('./connect').ConnectClientSnapshot>;
   connectRemoveRememberedHost?(hostId: string): Promise<import('./connect').ConnectClientSnapshot>;
   connectListRemoteTracks?(options?: import('./connect').RemoteBrowseTrackOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteTrackDto>>;
+  connectGetCachedCatalog?(hostId: string): Promise<{ summaryUpdatedAt: string | null; savedAtMs: number; tracks: import('./connect').RemoteTrackDto[] } | null>;
+  connectSaveCachedCatalog?(hostId: string, summaryUpdatedAt: string | null, tracks: readonly import('./connect').RemoteTrackDto[]): Promise<boolean>;
+  clientExclusionsList?(): Promise<import('./connect').ClientRemoteExclusionRecord[]>;
+  clientExclusionsAdd?(record: import('./connect').ClientRemoteExclusionRecord): Promise<import('./connect').ClientRemoteExclusionRecord[]>;
+  clientExclusionsRemove?(trackId: string): Promise<import('./connect').ClientRemoteExclusionRecord[]>;
+  clientExclusionsClear?(): Promise<import('./connect').ClientRemoteExclusionRecord[]>;
   connectListRemoteAlbums?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteAlbumDto>>;
   connectListRemoteArtists?(options?: import('./connect').RemoteBrowsePageOptions): Promise<import('./connect').RemoteLibraryPage<import('./connect').RemoteArtistDto>>;
   connectGetRemoteLyrics?(hostId: string, trackId: string): Promise<ResolvedTrackLyrics>;

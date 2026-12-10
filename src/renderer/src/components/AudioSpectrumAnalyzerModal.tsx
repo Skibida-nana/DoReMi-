@@ -380,12 +380,12 @@ export function AudioSpectrumAnalyzerModal({ track, onClose }: AudioSpectrumAnal
       },
       {
         label: 'Integrated LUFS',
-        val: report.integratedLoudnessLufs !== null ? `${report.integratedLoudnessLufs.toFixed(2)} LUFS` : '—',
+        val: typeof report.integratedLoudnessLufs === 'number' ? `${report.integratedLoudnessLufs.toFixed(2)} LUFS` : '—',
         tip: 'Độ lớn âm lượng tích hợp ước lượng theo BS.1770 (không thay thế đo kiểm chuẩn phần cứng).',
       },
       {
         label: 'LRA',
-        val: report.loudnessRangeLu !== null ? `${report.loudnessRangeLu.toFixed(2)} LU` : '—',
+        val: typeof report.loudnessRangeLu === 'number' ? `${report.loudnessRangeLu.toFixed(2)} LU` : '—',
         tip: 'Dải động âm lượng (Loudness Range), đo biến thiên độ lớn theo thời gian.',
       },
       {

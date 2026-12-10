@@ -13,7 +13,7 @@ import {
   type MiniPlayerWindowState,
 } from '../../shared/types/mini-player';
 import { resolveMiniPlayerBounds } from '../utils/mini-player-bounds';
-import { resolveWindowIconPath } from './main-window';
+import { applyWindowsTaskbarIdentity, resolveWindowIconPath } from './main-window';
 
 const moduleDirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -334,6 +334,7 @@ export class MiniPlayerWindowManager {
     });
 
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    applyWindowsTaskbarIdentity(win, iconPath);
     win.webContents.on('will-navigate', (event, targetUrl) => {
       const devUrl = process.env.ELECTRON_RENDERER_URL;
       if (devUrl && targetUrl.startsWith(devUrl)) {

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { albumGrouping } from '../../../shared/utils/library-album-identity';
 import {
   hostLibraryStatus,
+  trackLibrarySource,
   type LibrarySourceId,
 } from '../../../shared/contracts/library-source';
 import { LibraryBrowseMemory } from './library-browse-memory';
@@ -145,7 +146,7 @@ import {
   readSessionPresentation,
   writeSessionPresentation,
 } from '../utils/presentation-lifecycle';
-import { isRemoteTrackId } from '../../../shared/contracts/connect-api';
+import { isRemoteTrackId, parseRemoteTrackId } from '../../../shared/contracts/connect-api';
 import { connectStore } from './connect-store';
 import { libraryStore } from './library-store';
 import {
@@ -588,6 +589,7 @@ class UiStore {
   private state: UiStoreState;
   private readonly listeners = new Set<() => void>();
   private cachedTracksSourceRef: TrackRecord[] | null = null;
+  private cachedRemoteTracksSourceRef: TrackRecord[] | null = null;
   private cachedUnifiedTracks: PrototypeTrack[] = [];
   private cachedUnifiedTrackMap: Map<string, PrototypeTrack> = new Map();
   private cachedDerivedAlbums: PrototypeAlbum[] = [];
@@ -625,7 +627,7 @@ class UiStore {
       selectedArtistName: '',
       homeDiscoveryRefreshTick: 0,
       libraryTab: 'songs',
-      librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'local'),
+      librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'all'),
       searchQuery: '',
       isQueueOpen: false,
 
@@ -1131,19 +1133,17 @@ class UiStore {
   }
 
   openLibraryTab(tab: UiStoreState['libraryTab']): void {
-    const changed = this.state.route !== 'library' || this.state.libraryTab !== tab || this.state.librarySourceId !== 'local';
+    const changed = this.state.route !== 'library' || this.state.libraryTab !== tab;
     if (changed && this.state.route !== 'now-playing') {
       this.routeBackStack = [...this.routeBackStack.slice(-24), this.captureNavSnapshot()];
       this.routeForwardStack = [];
     }
     if (this.state.route !== 'library') this.detailReturns = [];
-    if (this.state.librarySourceId !== 'local') safeWriteJson('doremi_library_source_v1', 'local');
     this.setState({
       route: 'library',
       previousRoute:
         this.state.route === 'now-playing' ? this.state.previousRoute : this.state.route,
       libraryTab: tab,
-      librarySourceId: 'local',
     });
   }
 
@@ -2770,6 +2770,7 @@ class UiStore {
 
   isTrackIdPlayable(trackId: string): boolean {
     if (isRemoteTrackId(trackId)) {
+      if (connectStore.isTrackExcluded(trackId)) return false;
       return connectStore.isRemoteTrackPlayable(trackId);
     }
     const local = libraryStore.getTrackById(trackId);
@@ -2858,19 +2859,62 @@ class UiStore {
   }
 
   playNextInQueue(trackId: string): void {
+    if (connectStore.isTrackExcluded(trackId)) {
+      this.showToast('Bài hát này đã bị loại bỏ khỏi thư viện của bạn.');
+      return;
+    }
     playbackQueueController.playNext(trackId);
     this.showToast('Đã thêm vào phát tiếp theo');
   }
 
   addToQueue(trackId: string): void {
+    if (connectStore.isTrackExcluded(trackId)) {
+      this.showToast('Bài hát này đã bị loại bỏ khỏi thư viện của bạn.');
+      return;
+    }
     playbackQueueController.addToQueue(trackId);
     this.showToast('Đã thêm vào cuối hàng đợi');
   }
 
   queueTrackBatch(trackIds: readonly string[], origin: 'manual' | 'play-next'): void {
-    const { added, skipped } = playbackQueueController.enqueueBatch(trackIds, origin);
+    const allowed = trackIds.filter((id) => !connectStore.isTrackExcluded(id));
+    if (allowed.length === 0) {
+      this.showToast('Không có bài hát khả dụng để thêm vào hàng đợi.');
+      return;
+    }
+    const { added, skipped } = playbackQueueController.enqueueBatch(allowed, origin);
     const action = origin === 'play-next' ? 'để phát tiếp theo' : 'vào hàng đợi';
     this.showToast(`Đã thêm ${added} bài ${action}${skipped ? ` · Bỏ qua ${skipped} bài` : ''}`);
+  }
+
+  async excludeRemoteTrack(trackId: string): Promise<boolean> {
+    const parsed = parseRemoteTrackId(trackId);
+    if (!parsed) return false;
+    const remoteMeta = connectStore.getRemoteTrackRecord(trackId);
+    await connectStore.excludeRemoteTrack({
+      trackId,
+      hostId: parsed.hostId,
+      remoteTrackId: parsed.trackId,
+      title: remoteMeta?.title ?? 'Bài hát từ xa',
+      artist: remoteMeta?.artist ?? 'Không rõ nghệ sĩ',
+      album: remoteMeta?.album ?? null,
+      excludedAtMs: Date.now(),
+    });
+    playbackQueueController.removeUpcomingTrackId(trackId);
+    this.showToast('Đã loại bỏ khỏi thư viện của tôi (chỉ áp dụng trên thiết bị này)');
+    return true;
+  }
+
+  async restoreRemoteTrack(trackId: string): Promise<boolean> {
+    if (!isRemoteTrackId(trackId)) return false;
+    await connectStore.restoreRemoteTrack(trackId);
+    this.showToast('Đã khôi phục bài hát vào thư viện');
+    return true;
+  }
+
+  async restoreAllRemoteTracks(): Promise<void> {
+    await connectStore.clearClientExclusions();
+    this.showToast('Đã khôi phục toàn bộ bài hát đã loại bỏ');
   }
 
   promoteQueueEntryToPlayNext(queueEntryId: string): void {
@@ -3112,13 +3156,14 @@ class UiStore {
     remoteRevision?: string,
   ): HomeDiscoverySnapshot {
     const dateKey = formatLocalDateKey();
+    const effectiveSource = source === 'all' ? 'local' : source;
     const personalizationEnabled =
-      source === 'local' ? this.isHistoryPersonalizationEnabled() : false;
+      effectiveSource === 'local' ? this.isHistoryPersonalizationEnabled() : false;
 
     let candidates: DiscoveryTrackCandidate[];
     let cacheKey: string;
     let localTracksRef: readonly PrototypeTrack[] | null = null;
-    if (source === 'local') {
+    if (effectiveSource === 'local') {
       const localTracks = this.getUnifiedTracks();
       localTracksRef = localTracks;
       const favSignature = this.state.favoriteIds.join(',');
@@ -3163,15 +3208,15 @@ class UiStore {
       if (this.homeDiscoveryCache?.key === cacheKey) {
         return this.homeDiscoveryCache.snapshot;
       }
-      candidates = this.remoteTracksToDiscoveryCandidates(source, items);
+      candidates = this.remoteTracksToDiscoveryCandidates(effectiveSource, items);
     }
 
-    const signals = source === 'local' ? this.getDiscoverySignals() : new Map();
+    const signals = effectiveSource === 'local' ? this.getDiscoverySignals() : new Map();
     const snapshot = buildHomeDiscoverySnapshot(candidates, signals, {
-      source,
+      source: effectiveSource,
       personalizationEnabled,
       dateKey,
-      recentTrackIds: source === 'local' ? this.state.recentlyPlayedIds.slice(0, 8) : [],
+      recentTrackIds: effectiveSource === 'local' ? this.state.recentlyPlayedIds.slice(0, 8) : [],
     });
 
     for (const mix of snapshot.mixes) {
@@ -3186,7 +3231,7 @@ class UiStore {
     source: LibrarySourceId = 'local',
     remoteTracks?: readonly RemoteTrackDto[],
   ): Promise<boolean> {
-    if (source === 'local') {
+    if (!isRemoteTrackId(trackId)) {
       const localRecord = libraryStore.getSnapshot().tracks.find((r) => r.id === trackId);
       const track = this.getUnifiedTracks().find((t) => t.id === trackId && t.source === 'local');
       if (!track || track.status !== 'available') {
@@ -3198,7 +3243,7 @@ class UiStore {
         label: 'Gợi ý nhanh · Trang chủ',
         kind: 'library',
         trackIds: [trackId],
-        libraryScope: { source: 'local', closed: false },
+        libraryScope: { source: source === 'all' ? 'all' : 'local', closed: false },
       };
       if (localRecord) {
         await this.playLocalElectronTrack(localRecord, context);
@@ -3208,33 +3253,32 @@ class UiStore {
       return true;
     }
 
-    const hostId = source.slice('connect:'.length);
-    if (hostLibraryStatus(connectStore.getSnapshot().clientSnapshot, hostId) !== 'ready') {
+    const parsedRemote = parseRemoteTrackId(trackId);
+    const hostId = parsedRemote?.hostId ?? (source.startsWith('connect:') ? source.slice('connect:'.length) : '');
+    if (!hostId || hostLibraryStatus(connectStore.getSnapshot().clientSnapshot, hostId) !== 'ready') {
       this.showToast('Nguồn từ xa hiện không khả dụng hoặc đã mất quyền truy cập.');
       return false;
     }
     const items = remoteTracks ?? [];
     const targetDto = items.find((t) => `remote::${hostId}::${t.trackId}` === trackId);
-    if (!targetDto) {
+    if (targetDto) {
+      const ids = connectStore.registerLibraryTracks(hostId, [targetDto]);
+      if (ids.length === 0) {
+        this.showToast('Không thể phát bài hát từ nguồn từ xa này.');
+        return false;
+      }
+    } else if (!connectStore.getRemoteTrackRecord(trackId)) {
       this.showToast('Bài hát từ xa không còn khả dụng hoặc đã mất quyền.');
       return false;
     }
-    const ids = connectStore.registerLibraryTracks(hostId, [targetDto]);
-    if (ids.length === 0) {
-      this.showToast('Không thể phát bài hát từ nguồn từ xa này.');
-      return false;
-    }
-    this.playFromContext(
-      {
-        contextId: `remote-quick-pick-${hostId}-${Date.now().toString(36)}`,
-        label: `Gợi ý nhanh · ${targetDto.title}`,
-        kind: 'library',
-        trackIds: ids,
-        libraryScope: { source, closed: false },
-      },
-      ids[0],
-    );
-    return true;
+    const trackMeta = connectStore.getRemoteTrackRecord(trackId);
+    return await this.playTrack(trackId, {
+      contextId: `remote-quick-pick-${hostId}-${Date.now().toString(36)}`,
+      label: `Gợi ý nhanh · ${targetDto?.title ?? trackMeta?.title ?? 'Nhạc từ xa'}`,
+      kind: 'library',
+      trackIds: [trackId],
+      libraryScope: { source: source === 'all' ? 'all' : `connect:${hostId}`, closed: false },
+    });
   }
 
   async playGeneratedMix(
@@ -3701,12 +3745,64 @@ class UiStore {
         contextId: `album-${albumId}`,
         label: album?.title ?? tracks[0].albumTitle,
         kind: 'album',
-        libraryScope: { source: 'local', closed: true },
+        libraryScope: { source: trackLibrarySource(tracks[0].id), closed: true },
         trackIds: tracks.map((t) => t.id),
       },
       undefined,
       shuffleFirst,
     );
+  }
+
+  async playTrack(
+    trackId: string,
+    context?: PlaybackContextDescriptor,
+  ): Promise<boolean> {
+    if (isRemoteTrackId(trackId)) {
+      if (!this.isTrackIdPlayable(trackId)) {
+        this.showToast('Bài hát từ xa hiện không khả dụng hoặc mất kết nối với máy chủ.');
+        return false;
+      }
+      this.setState({
+        activeSource: 'local',
+        sampleIsPlaying: false,
+      });
+      const resolvedContext: PlaybackContextDescriptor =
+        context ??
+        playbackQueueController.getState().context ?? {
+          contextId: 'library-unified',
+          label: 'Thư viện nhạc',
+          kind: 'library',
+          libraryScope: { source: this.state.librarySourceId, closed: false },
+          trackIds: this.getUnifiedTracks()
+            .filter((t) => t.status === 'available')
+            .map((t) => t.id),
+        };
+      const entry = playbackQueueController.playTrackInCurrentOrNewContext(
+        trackId,
+        resolvedContext,
+      );
+      await playerActions.playQueueEntry(entry);
+      return true;
+    }
+
+    const localRecord = libraryStore.getTrackById(trackId);
+    if (localRecord) {
+      if (localRecord.status !== 'available') {
+        this.showToast('File nhạc hiện không khả dụng — hãy nhấn Liên kết lại hoặc kiểm tra ổ đĩa.');
+        return false;
+      }
+      await this.playLocalElectronTrack(localRecord, context);
+      return true;
+    }
+
+    const unified = this.getUnifiedTracks().find((t) => t.id === trackId);
+    if (unified?.source === 'sample') {
+      this.playSampleTrack(trackId, false, context);
+      return true;
+    }
+
+    this.showToast('Bài hát này hiện không khả dụng để phát.');
+    return false;
   }
 
   async playLocalElectronTrack(
@@ -3781,17 +3877,22 @@ class UiStore {
 
   private ensureDerivedLibraryCaches(): void {
     const lib = libraryStore.getSnapshot();
-    if (this.cachedTracksSourceRef === lib.tracks) {
+    const remoteTracks = connectStore.getSnapshot().unifiedRemoteTracks;
+    if (
+      this.cachedTracksSourceRef === lib.tracks &&
+      this.cachedRemoteTracksSourceRef === remoteTracks
+    ) {
       return;
     }
 
-    const unifiedTracks: PrototypeTrack[] = new Array(lib.tracks.length);
+    const totalLen = lib.tracks.length + remoteTracks.length;
+    const unifiedTracks: PrototypeTrack[] = [];
     const trackMap = new Map<string, PrototypeTrack>();
     const byAlbum = new Map<string, PrototypeAlbum>();
     const albumTrackCounts = new Map<string, number>();
 
-    for (let index = 0; index < lib.tracks.length; index += 1) {
-      const t = lib.tracks[index];
+    const appendTrack = (t: TrackRecord, isRemote: boolean, index: number) => {
+      if (trackMap.has(t.id)) return;
       const { title: albumTitle, artist: albumArtist, variant, edition } = albumGrouping(t);
       const albumId = buildAlbumIdSlug(albumTitle, variant ? `${albumArtist}\0${variant}` : albumArtist);
       const formatBadge = formatTrackAudioSpecs(t);
@@ -3830,13 +3931,14 @@ class UiStore {
         availabilityState:
           t.availability_state ?? (t.status === 'error' ? 'access_error' : t.status),
         availabilityReason: t.availability_reason ?? null,
-        source: 'local',
+        source: isRemote ? 'remote' : 'local',
+        sourceId: isRemote ? trackLibrarySource(t.id) : 'local',
         addedOrder: index,
         playCount: 0,
         filePathDisplay: t.original_path,
       };
 
-      unifiedTracks[index] = unified;
+      unifiedTracks.push(unified);
       trackMap.set(unified.id, unified);
       albumTrackCounts.set(albumId, (albumTrackCounts.get(albumId) ?? 0) + 1);
 
@@ -3872,9 +3974,18 @@ class UiStore {
           existingAlbum.coverUrl = coverUrl;
         }
       }
+    };
+
+    for (let index = 0; index < lib.tracks.length; index += 1) {
+      appendTrack(lib.tracks[index], false, index);
     }
+    for (let index = 0; index < remoteTracks.length; index += 1) {
+      appendTrack(remoteTracks[index], true, lib.tracks.length + index);
+    }
+    void totalLen;
 
     this.cachedTracksSourceRef = lib.tracks;
+    this.cachedRemoteTracksSourceRef = remoteTracks;
     this.cachedUnifiedTracks = unifiedTracks;
     this.cachedUnifiedTrackMap = trackMap;
     this.cachedDerivedAlbumMap = byAlbum;

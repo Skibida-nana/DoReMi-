@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "workstream": "NRC-15B",
+  "mode": "ANTIGRAVITY_ONLY",
+  "currentStage": "FINAL_NRC15B_OWNER_REVIEW_GATE",
+  "currentAroTask": "ARO-15_COMPLETE",
+  "runtimeDecision": "RUNTIME_OPTION_B_APPROVED (WINDOWS_RUNTIME_ELECTRON, RUST_NATIVE_CORE_RETAINED)",
+  "verdict": "NRC15B_RC_PHYSICAL_UAT_REQUIRED",
+  "baselineArtifacts": {
+    "nrc15aExe": "qa/packaged/nrc15a/win-unpacked/NOT NRC-15A Native Core Experimental.exe",
+    "nrc15aExeSha256": "7B898FF2A53CDF0E228D4B21D90F3DB47E00458BD4667D2ECBF52F1FC6425654",
+    "nrc15aAddonSha256": "698CB9CB3E51EC743E87116EB18C111AF9DC210CCCEF330C31710E81955596CB",
+    "nrc15bExe": "qa/packaged/nrc15b-final-rc/win-unpacked/NOT NRC-15B Final Windows RC.exe",
+    "nrc15bExeSha256": "E7E873B6489D74021EBB3BCAFB26F7AAB48E27AD0DF070E463145384A0651565",
+    "nrc15bAddonSha256": "19457C867FCD2C2DE1D0763F6C81AFA93CF6EF61D11247454E9A336A548BC83D"
+  },
+  "baselineMetrics": {
+    "defaultBaseline": { "ttiMs": 321, "processes": 4, "privateMiB": 281.32, "wsMiB": 405.89 },
+    "nrc15aCandidate": { "ttiMs": 332, "processes": 5, "privateMiB": 309.94, "wsMiB": 496.91 },
+    "nrc15bCandidate": { "ttiMs": 310, "processes": 4, "privateMiB": 278.27, "wsMiB": 401.67 }
+  },
+  "actualFeatureStatus": {
+    "libraryAndLyrics": "CONSOLIDATED_PASS",
+    "audioAnalyzer": "RESTORED_RUST_ACRA_ON_DEMAND_PASS",
+    "connect": "ELECTRON_CONNECT_ISDE_CONSOLIDATED_PASS"
+  },
+  "analyzerStatus": "RESTORED_AND_VERIFIED_20_CYCLES",
+  "nativeAudioStatus": "LAZY_SPAWN_AND_IDLE_RETIRE_VERIFIED",
+  "libraryStatus": "CONSOLIDATED_PASS",
+  "lyricsStatus": "CONSOLIDATED_EMBEDDED_RECOVERY_FIXED",
+  "connectStatus": "CONSOLIDATED_PASS",
+  "confirmedBottlenecks": [
+    "Eager NativeAudioAdapter queryCapabilities/listOutputDevices spawning NỐT NRC-04 Audio Utility Process (27.68 MiB Private / 89.00 MiB WS) at startup"
+  ],
+  "testEvidence": {
+    "lint": "PASS",
+    "build": "PASS",
+    "docsSync": "PASS",
+    "codecsVerify": "PASS",
+    "smokeElectron": "PASS",
+    "nativeRust": "32 PASS / 0 FAIL / 3 ignored",
+    "electronNonFfmpeg": "366 PASS / 0 FAIL / 7 SKIP (22.05s)",
+    "ffmpegRegression": "BLOCKED_ENV (ffmpeg.exe not in PATH/workspace)",
+    "packagedE2e": "PASS (11/11 routes, 20/20 Analyzer cycles, 0 crashes, 0 residual)"
+  },
+  "protectedHashes": {
+    "fix5r2": "31877E145A31FBCFE84CE3568621F4D9056F1C51EDE9EBB4A57992EC28946BE8",
+    "cca": "7A31E2BFEFD80D28A80FF153D005E59FD8A3F88C3F567A7ECAD5A4ACFFA68F05",
+    "nrc15a": "7B898FF2A53CDF0E228D4B21D90F3DB47E00458BD4667D2ECBF52F1FC6425654"
+  },
+  "physicalBlockers": [
+    "Physical DAC Exclusive / hardware bit-perfect verification",
+    "Physical 8 GB / battery / Sleep-Resume UAT",
+    "60-minute physical stability soak",
+    "Two-machine LAN/Remote HTTPS UAT",
+    "FFmpeg 9.1 environment for phase667-fix4-transition-and-warmup.test.ts"
+  ],
+  "releaseGateStatus": "FINAL_NRC15B_OWNER_REVIEW_GATE",
+  "nextAction": "Stop at Final NRC-15B Owner Review Gate; await Physical UAT and Owner release decision"
+}

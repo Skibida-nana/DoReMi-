@@ -11,8 +11,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  librarySources,
   trackLibrarySource,
+  unifiedLibrarySources,
   type LibrarySourceId,
 } from '../../../shared/contracts/library-source';
 import { buildRemoteArtworkMediaUrl } from '../../../shared/contracts/media-protocol';
@@ -120,13 +120,13 @@ export function HomePage() {
   }, []);
 
   const sources = useMemo(
-    () => librarySources(connect.clientSnapshot),
+    () => unifiedLibrarySources(connect.clientSnapshot),
     [connect.clientSnapshot],
   );
   const activeSource =
     sources.find((s) => s.id === ui.librarySourceId) ?? sources[0];
-  const isLocal = activeSource.id === 'local';
-  const hostId = !isLocal ? activeSource.id.slice('connect:'.length) : '';
+  const isLocal = activeSource.id === 'local' || activeSource.id === 'all';
+  const hostId = activeSource.id.startsWith('connect:') ? activeSource.id.slice('connect:'.length) : '';
 
   const [remoteState, setRemoteState] = useState<{
     key: string;
@@ -249,6 +249,7 @@ export function HomePage() {
       dateKey,
       ui.homeDiscoveryRefreshTick,
       library.tracks,
+      connect.unifiedRemoteTracks,
       ui.favoriteIds,
       ui.statsVersion,
       ui.preferences.historyPersonalizationEnabled,
@@ -309,7 +310,7 @@ export function HomePage() {
   // Active / restored paused session card (Continue Listening) strictly scoped to activeSource
   const activeSessionTrack = useMemo(() => {
     if (!player.currentTrackId) return null;
-    if (trackLibrarySource(player.currentTrackId) !== activeSource.id) {
+    if (activeSource.id !== 'all' && trackLibrarySource(player.currentTrackId) !== activeSource.id) {
       return null;
     }
     if (isLocal) {

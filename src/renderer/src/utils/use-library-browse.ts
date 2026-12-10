@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect, useReducer, useRef, type RefObject } from 'react';
-import { librarySources, type LibrarySourceId } from '../../../shared/contracts/library-source';
+import { unifiedLibrarySources, type LibrarySourceId } from '../../../shared/contracts/library-source';
 import { useConnectClientSnapshot } from '../stores/connect-store';
 import type { LibraryBrowseView } from '../stores/library-browse-memory';
 import { uiStore } from '../stores/ui-store';
 
 export function useLibrarySource(preferred: LibrarySourceId) {
   const snapshot = useConnectClientSnapshot();
-  const sources = librarySources(snapshot);
+  const sources = unifiedLibrarySources(snapshot);
   return { source: sources.find(({ id }) => id === preferred) ?? sources[0], sources, snapshot };
 }
 

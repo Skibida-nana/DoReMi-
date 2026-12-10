@@ -205,4 +205,22 @@ export class PlaylistService {
       return new Response('Playlist artwork unreadable.', { status: 404, headers: corsHeaders });
     }
   }
+
+  listClientRemoteExclusions() {
+    return this.playlistRepo.listClientRemoteExclusions();
+  }
+
+  addClientRemoteExclusion(
+    record: import('../../shared/types/connect').ClientRemoteExclusionRecord,
+  ) {
+    return this.playlistRepo.addClientRemoteExclusion(record);
+  }
+
+  removeClientRemoteExclusion(trackId: string) {
+    return this.playlistRepo.removeClientRemoteExclusion(trackId);
+  }
+
+  clearClientRemoteExclusions() {
+    return this.playlistRepo.clearClientRemoteExclusions();
+  }
 }

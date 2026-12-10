@@ -21,7 +21,6 @@ import type {
 } from '../../../shared/types/stage5';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { AnchoredPopover } from '../components/OverlayLayer';
-import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 
 const TIME_RANGES: Array<{ id: StatisticsTimeRange; label: string }> = [
@@ -76,7 +75,6 @@ function getDaysAgoIsoDate(days: number): string {
 
 export function StatisticsPage() {
   const ui = useUiState();
-  const library = useLibraryState();
   const accent = uiStore.getUserAccentPalette();
 
   const [range, setRange] = useState<StatisticsTimeRange>('week');
@@ -133,12 +131,7 @@ export function StatisticsPage() {
       uiStore.showToast('Bài hát này đã bị xóa khỏi thư viện hiện tại.');
       return;
     }
-    const local = library.tracks.find((t) => t.id === trackId);
-    if (local) {
-      void uiStore.playLocalElectronTrack(local);
-      return;
-    }
-    uiStore.playSampleTrack(trackId);
+    void uiStore.playTrack(trackId);
   };
 
   const maxDayMs = useMemo(() => {

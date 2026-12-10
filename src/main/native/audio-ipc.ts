@@ -5,6 +5,7 @@ import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { IPC_CHANNELS } from '../../shared/contracts/channels';
 import {
   NATIVE_AUDIO_PROTOCOL_VERSION as version,
+  type NativeAudioCapabilities,
   type NativeAudioEvent,
   type ExtendedNativeAudioRequest,
   type NativeAudioResponse,
@@ -16,8 +17,10 @@ import type { NativeAudioService } from './audio-service';
 import { QueuedAudioSeek } from './audio-seek-queue';
 
 type AudioServiceFactory = (emit: (event: NativeAudioEvent) => void) => NativeAudioService;
+type StaticCapabilitiesProvider = () => NativeAudioCapabilities;
 const SEEK_COALESCE_MS = 8;
 let createService: AudioServiceFactory | undefined;
+let getStaticCapabilities: StaticCapabilitiesProvider | undefined;
 let close: (() => Promise<void>) | undefined;
 let activeService: NativeAudioService | null = null;
 
@@ -29,8 +32,12 @@ export function updateNativeAudioResourcePolicy(sample: ResourcePolicySample): v
   activeService?.updateResourcePolicy(sample);
 }
 
-export function enableExperimentalAudio(factory: AudioServiceFactory): void {
+export function enableExperimentalAudio(
+  factory: AudioServiceFactory,
+  staticCapabilities?: StaticCapabilitiesProvider,
+): void {
   createService = factory;
+  getStaticCapabilities = staticCapabilities;
 }
 
 export async function stopExperimentalAudio(): Promise<void> {
@@ -79,6 +86,9 @@ export function registerNativeAudioIpc(
       return typeof raw === 'object' && raw !== null && 'version' in raw && raw.version !== version
         ? { ok: false, code: 'PROTOCOL_MISMATCH' }
         : { ok: false, code: 'INVALID_REQUEST' };
+    }
+    if (request.command === 'queryCapabilities' && (!service || !service.isRunning) && getStaticCapabilities) {
+      return { ok: true, result: getStaticCapabilities() };
     }
     const sender = event.sender;
     if (owner && owner !== sender) return { ok: false, code: 'BUSY' };

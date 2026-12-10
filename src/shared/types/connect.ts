@@ -850,3 +850,13 @@ export interface ConnectClientSnapshot {
   handoverSignal?: HandoverEventSummary | null;
   enrollment: ClientEnrollmentSessionState;
 }
+
+export interface ClientRemoteExclusionRecord {
+  trackId: string;
+  hostId: string;
+  remoteTrackId: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  excludedAtMs: number;
+}

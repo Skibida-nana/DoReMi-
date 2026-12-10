@@ -4,9 +4,10 @@ import { searchLibraryTracks } from '../../../shared/utils/library-search';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
-import { RemoteLibraryBrowser } from '../components/RemoteLibraryBrowser';
+import { trackLibrarySource, type LibrarySourceId } from '../../../shared/contracts/library-source';
 import type { PrototypeTrack } from '../data/prototype-catalog';
-import { libraryStore, useLibraryState } from '../stores/library-store';
+import { useConnectState } from '../stores/connect-store';
+import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 import { useWindowedListSlice } from '../utils/use-windowed-slice';
@@ -20,31 +21,31 @@ const QUICK_SUGGESTIONS = ['flac', '24-bit', 'alac', 'wav'];
 
 export function SearchPage() {
   const { librarySourceId } = useUiState();
-  const { source, sources, snapshot } = useLibrarySource(librarySourceId);
+  const { source, sources } = useLibrarySource(librarySourceId);
   const sourcePicker = <LibrarySourcePicker sources={sources} value={source.id} />;
-  if (source.id === 'local') return <LocalSearchPage sourcePicker={sourcePicker} />;
-
-  return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-6 pb-36">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-[30px] font-semibold">Tìm kiếm trong thư viện</h1>
-        {sourcePicker}
-      </header>
-      <RemoteLibraryBrowser key={source.id} source={source} snapshot={snapshot} search />
-    </div>
-  );
+  return <LocalSearchPage sourceId={source.id} sourcePicker={sourcePicker} />;
 }
 
-function LocalSearchPage({ sourcePicker }: { sourcePicker: ReactNode }) {
+function LocalSearchPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId; sourcePicker: ReactNode }) {
   const ui = useUiState();
   const library = useLibraryState();
+  const connect = useConnectState();
   const query = ui.searchQuery;
   const accent = uiStore.getUserAccentPalette();
   const songsContainerRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const allTracks = useMemo(() => uiStore.getUnifiedTracks(), [library.tracks]);
-  const allAlbums = useMemo(() => uiStore.getDerivedAlbums(), [library.tracks]);
+  const allTracks = useMemo(() => {
+    const unified = uiStore.getUnifiedTracks();
+    if (sourceId === 'all') return unified;
+    return unified.filter((t) => (t.sourceId ?? (t.source === 'remote' ? trackLibrarySource(t.id) : 'local')) === sourceId);
+  }, [library.tracks, connect.unifiedRemoteTracks, sourceId]);
+  const allAlbums = useMemo(() => {
+    const albums = uiStore.getDerivedAlbums();
+    if (sourceId === 'all') return albums;
+    const activeAlbumIds = new Set(allTracks.map((t) => t.albumId));
+    return albums.filter((a) => activeAlbumIds.has(a.id));
+  }, [library.tracks, connect.unifiedRemoteTracks, sourceId, allTracks]);
   const artists = useMemo(() => Array.from(new Set([
     ...allTracks.map((track) => track.artist),
     ...allAlbums.map((album) => album.artist),
@@ -108,15 +109,13 @@ function LocalSearchPage({ sourcePicker }: { sourcePicker: ReactNode }) {
 
   function playSearchTrack(track: PrototypeTrack): void {
     const context = {
-      contextId: 'search-local',
+      contextId: `search-${ui.librarySourceId}`,
       label: 'Tìm kiếm trong thư viện',
       kind: 'search' as const,
       trackIds: [track.id],
-      libraryScope: { source: 'local' as const, closed: false },
+      libraryScope: { source: ui.librarySourceId, closed: false },
     };
-    const real = libraryStore.getTrackById(track.id);
-    if (real) void uiStore.playLocalElectronTrack(real, context);
-    else if (track.source === 'sample') uiStore.playSampleTrack(track.id, false, context);
+    void uiStore.playTrack(track.id, context);
   }
 
   return (

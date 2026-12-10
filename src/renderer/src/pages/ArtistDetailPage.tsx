@@ -2,13 +2,11 @@ import { ArrowLeft, Play, Shuffle, Sparkles } from 'lucide-react';
 import { artistIdentityKey } from '../../../shared/utils/library-album-identity';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
-import { useLibraryState } from '../stores/library-store';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { formatDurationSeconds } from '../utils/formatters';
 
 export function ArtistDetailPage() {
   const ui = useUiState();
-  const library = useLibraryState();
   const accent = uiStore.getUserAccentPalette();
   const isLight = ui.preferences.themeMode === 'light';
 
@@ -30,19 +28,12 @@ export function ArtistDetailPage() {
     contextId: `artist-${artistName}`,
     label: artistName,
     kind: 'artist' as const,
-    libraryScope: { source: 'local' as const, closed: true },
+    libraryScope: { source: ui.librarySourceId, closed: true },
     trackIds: artistTracks.filter((t) => t.status === 'available').map((t) => t.id),
   };
 
-  const playTrack = (trackId: string, source: 'local' | 'sample') => {
-    if (source === 'local') {
-      const real = library.tracks.find((t) => t.id === trackId);
-      if (real) {
-        void uiStore.playLocalElectronTrack(real, artistContext);
-        return;
-      }
-    }
-    uiStore.playSampleTrack(trackId, false, artistContext);
+  const playTrack = (trackId: string) => {
+    void uiStore.playTrack(trackId, artistContext);
   };
 
   const playAll = (shuffle: boolean) => {
@@ -139,7 +130,7 @@ export function ArtistDetailPage() {
             <button
               type="button"
               disabled={track.status !== 'available'}
-              onClick={() => playTrack(track.id, track.source)}
+              onClick={() => playTrack(track.id)}
               className="flex h-[62px] min-w-0 flex-1 items-center gap-4 px-5 text-left disabled:opacity-55"
             >
               <span className="font-mono-tabular w-5 text-center text-[12px] text-[var(--text-muted)]">
@@ -171,7 +162,7 @@ export function ArtistDetailPage() {
               </span>
             </button>
             <LibraryTrackMenu trackId={track.id} unavailable={track.status !== 'available'} playlist
-              play={() => playTrack(track.id, track.source)}
+              play={() => playTrack(track.id)}
               actions={[{ label: 'Đến Album', run: () => uiStore.openAlbumDetail(track.albumId) }]}
               info={[track.title, track.artist, track.albumTitle, track.formatBadge].join(' · ')} />
             </div>

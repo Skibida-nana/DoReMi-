@@ -145,6 +145,12 @@ export const IPC_CHANNELS = {
   CONNECT_CLIENT_DISCONNECT: 'connect:client-disconnect',
   CONNECT_CLIENT_REMOVE_REMEMBERED: 'connect:client-remove-remembered',
   CONNECT_CLIENT_LIST_TRACKS: 'connect:client-list-tracks',
+  CONNECT_CLIENT_GET_CACHED_CATALOG: 'connect:client-get-cached-catalog',
+  CONNECT_CLIENT_SAVE_CACHED_CATALOG: 'connect:client-save-cached-catalog',
+  CLIENT_EXCLUSIONS_LIST: 'connect:client-exclusions-list',
+  CLIENT_EXCLUSIONS_ADD: 'connect:client-exclusions-add',
+  CLIENT_EXCLUSIONS_REMOVE: 'connect:client-exclusions-remove',
+  CLIENT_EXCLUSIONS_CLEAR: 'connect:client-exclusions-clear',
   CONNECT_CLIENT_LIST_ALBUMS: 'connect:client-list-albums',
   CONNECT_CLIENT_LIST_ARTISTS: 'connect:client-list-artists',
   CONNECT_CLIENT_GET_LYRICS: 'connect:client-get-lyrics',
@@ -165,6 +171,9 @@ export const IPC_CHANNELS = {
   MINI_PLAYER_SET_PIN: 'mini-player:set-pin',
   NATIVE_AUDIO_REQUEST: 'native-audio:request',
   NATIVE_AUDIO_EVENT: 'native-audio:event',
+  AUDIO_ANALYZE_SPECTRUM: 'audio:analyze-spectrum',
+  AUDIO_ANALYZE_CANCEL: 'audio:analyze-cancel',
+  AUDIO_ANALYZE_PROGRESS: 'audio:analyze-progress',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

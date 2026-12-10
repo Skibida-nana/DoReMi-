@@ -163,7 +163,15 @@ export class LyricsService {
 
     // Priority 3: Embedded metadata lyrics (DB cached, or lazily extracted once for existing tracks)
     let embeddedContent = row?.embedded_content ?? null;
-    if (embeddedContent === null && row === null && track.status !== 'missing') {
+    const rowUpdatedAtMs = row?.updated_at ? Date.parse(row.updated_at) : 0;
+    const needsEmbeddedProbe =
+      embeddedContent === null &&
+      track.status !== 'missing' &&
+      (row === null ||
+        (row.custom_content === null &&
+          (Number.isNaN(rowUpdatedAtMs) ||
+            (track.modified_at_ms !== null && track.modified_at_ms > rowUpdatedAtMs))));
+    if (needsEmbeddedProbe) {
       embeddedContent = await readEmbeddedLyrics(track.original_path);
       this.lyricsRepo.setEmbeddedLyrics(trackId, embeddedContent);
     }
@@ -261,6 +269,14 @@ export class LyricsService {
    */
   async removeCustomLyrics(trackId: string): Promise<ResolvedTrackLyrics> {
     this.lyricsRepo.clearCustomLyrics(trackId);
+    const track = this.trackRepo.findById(trackId);
+    const existing = this.lyricsRepo.findByTrackId(trackId);
+    if (track && track.status !== 'missing' && existing?.embedded_content === null) {
+      const embedded = await readEmbeddedLyrics(track.original_path);
+      if (embedded !== null) {
+        this.lyricsRepo.setEmbeddedLyrics(trackId, embedded);
+      }
+    }
     return this.resolveTrackLyrics(trackId);
   }
 }

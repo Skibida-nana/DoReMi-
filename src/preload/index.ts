@@ -353,6 +353,18 @@ const losslessApi: LosslessDesktopApi = {
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_REMOVE_REMEMBERED, hostId),
   connectListRemoteTracks: (options) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_LIST_TRACKS, options),
+  connectGetCachedCatalog: (hostId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_GET_CACHED_CATALOG, hostId),
+  connectSaveCachedCatalog: (hostId, summaryUpdatedAt, tracks) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_SAVE_CACHED_CATALOG, hostId, summaryUpdatedAt, tracks),
+  clientExclusionsList: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_LIST),
+  clientExclusionsAdd: (record) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_ADD, record),
+  clientExclusionsRemove: (trackId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_REMOVE, trackId),
+  clientExclusionsClear: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIENT_EXCLUSIONS_CLEAR),
   connectListRemoteAlbums: (options) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_CLIENT_LIST_ALBUMS, options),
   connectListRemoteArtists: (options) =>
@@ -417,6 +429,22 @@ const losslessApi: LosslessDesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.NATIVE_AUDIO_EVENT, listener);
+    };
+  },
+  analyzeTrackSpectrum: (trackId, options) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_ANALYZE_SPECTRUM, trackId, options),
+  cancelTrackSpectrumAnalysis: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUDIO_ANALYZE_CANCEL),
+  onAudioAnalyzeProgress: (callback) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: { trackId: string; stage: string; percent: number },
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
     };
   },
 };

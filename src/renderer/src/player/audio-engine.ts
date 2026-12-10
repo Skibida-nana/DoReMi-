@@ -2741,7 +2741,10 @@ export class AudioEngine implements AudioEngineController {
       !this.queueController.isClearUpcomingSuppressed() &&
       !lastContext?.autoContinueSuppressed &&
       !lastContext?.libraryScope?.closed &&
-      (!lastContext?.libraryScope || !endedTrackId || trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
+      (!lastContext?.libraryScope ||
+        lastContext.libraryScope.source === 'all' ||
+        !endedTrackId ||
+        trackLibrarySource(endedTrackId) === lastContext.libraryScope.source) &&
       !this.shouldBlockAutoContinueFn?.()
     ) {
       const exhaustedQueue = this.queueController.getState();

@@ -206,7 +206,7 @@ export class NativeAudioAdapter {
         this.capabilities = UNAVAILABLE_CAPABILITIES;
       }
 
-      if (this.capabilities.enabled) {
+      if (this.capabilities.enabled && this.requestedEngine === 'native') {
         const devRes = await this.transport.request({
           version: NATIVE_AUDIO_PROTOCOL_VERSION,
           command: 'listOutputDevices',

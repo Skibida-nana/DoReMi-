@@ -31,16 +31,20 @@ export class NativeAudioService {
   private pending = new Map<number, Pending>();
   private sequence = 0;
   private retiring = false;
+  private intentionalIdleRetire = false;
   private closed = false;
   private generation: PlaybackGeneration | null = null;
   private failure: 'PROCESS_FAILURE' | 'TIMEOUT' = 'PROCESS_FAILURE';
   private resourceMetrics: ResourceMetricsSnapshot | null = null;
   private policySample: ResourcePolicySample | null = null;
   private policyTimer?: ReturnType<typeof setTimeout>;
+  private idleRetireTimer?: ReturnType<typeof setTimeout>;
+  private currentPressure: 'normal' | 'elevated' | 'critical' = 'normal';
 
   constructor(private readonly options: AudioWorkerOptions, private readonly emit: (event: NativeAudioEvent) => void) {}
 
   get pid(): number | undefined { return this.process?.pid; }
+  get isRunning(): boolean { return Boolean(this.process && !this.retiring); }
 
   getResourceMetrics(): ResourceMetricsSnapshot | null {
     return this.resourceMetrics;
@@ -50,8 +54,12 @@ export class NativeAudioService {
     if (this.closed) return;
     const pressure = parsePressure(sample.pressure);
     if (!pressure) return;
+    this.currentPressure = pressure.value ?? 'normal';
     this.policySample = { pressure };
     this.schedulePolicySample();
+    if (pressure.value === 'critical' && this.process && this.generation === null && this.pending.size === 0) {
+      this.scheduleIdleRetire();
+    }
   }
 
   private schedulePolicySample(): void {
@@ -70,6 +78,8 @@ export class NativeAudioService {
   }
 
   async request(request: ExtendedNativeAudioRequest, filename?: string, superseded = 0): Promise<NativeAudioResponse> {
+    clearTimeout(this.idleRetireTimer);
+    this.idleRetireTimer = undefined;
     if (this.retiring) await this.exit;
     if (!await this.start() || !this.process || this.retiring) return fail(this.failure);
     if (this.pending.size >= 4) return fail('BUSY');
@@ -98,9 +108,24 @@ export class NativeAudioService {
       } else if (request.command === 'stop' && reply.ok) {
         this.generation = null;
         this.resourceMetrics = null;
+        this.scheduleIdleRetire();
       }
       return reply;
     });
+  }
+
+  private scheduleIdleRetire(): void {
+    clearTimeout(this.idleRetireTimer);
+    const delayMs = this.currentPressure === 'critical' ? 15_000 : 45_000;
+    this.idleRetireTimer = setTimeout(() => {
+      this.idleRetireTimer = undefined;
+      if (this.closed || !this.process || this.retiring || this.generation !== null || this.pending.size > 0) {
+        return;
+      }
+      this.intentionalIdleRetire = true;
+      this.retire('PROCESS_FAILURE');
+    }, delayMs);
+    this.idleRetireTimer.unref?.();
   }
 
   async close(): Promise<void> {
@@ -108,6 +133,8 @@ export class NativeAudioService {
     this.policySample = null;
     clearTimeout(this.policyTimer);
     this.policyTimer = undefined;
+    clearTimeout(this.idleRetireTimer);
+    this.idleRetireTimer = undefined;
     this.resourceMetrics = null;
     if (this.process) this.retire('PROCESS_FAILURE');
     await this.exit;
@@ -189,7 +216,9 @@ export class NativeAudioService {
         pending.finish(fail(this.failure));
       }
       this.pending.clear();
-      if (!this.closed) this.emit({ version, type: 'processFailure', generation, data: { code: this.failure } });
+      const wasIntentionalIdle = this.intentionalIdleRetire;
+      this.intentionalIdleRetire = false;
+      if (!this.closed && !wasIntentionalIdle) this.emit({ version, type: 'processFailure', generation, data: { code: this.failure } });
     });
     return this.startup;
   }

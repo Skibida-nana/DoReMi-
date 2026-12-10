@@ -296,6 +296,9 @@ export function ServerPage() {
   // Device rename inline state
   const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [showAdvancedClientControls, setShowAdvancedClientControls] = useState(false);
+  const [excludedQuery, setExcludedQuery] = useState('');
+  const [confirmRestoreAll, setConfirmRestoreAll] = useState(false);
 
   const isElectronDesktop =
     typeof window !== 'undefined' && Boolean(window.losslessApi?.connectGetHostSnapshot);
@@ -1713,7 +1716,7 @@ export function ServerPage() {
         <div className="space-y-5">
           {/* Active / Recovering Remote Connection Status */}
           {showRemoteWorkspace && activeOrIntendedHost && (
-            <div className="lp-glass-panel space-y-5 rounded-[26px] p-6">
+            <div className="lp-glass-panel space-y-4 rounded-[26px] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1733,15 +1736,9 @@ export function ServerPage() {
                     >
                       {smartStatus.label}
                     </p>
-                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                      Chế độ: {formatConnectionModeLabel(activeMode)}
-                    </span>
-                    {clientSnap?.alternativeTransportAvailable && (
-                      <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-muted)]">
-                        Dự phòng:{' '}
-                        {clientSnap.alternativeTransportAvailable === 'remote-https'
-                          ? 'Remote HTTPS'
-                          : 'LAN'}
+                    {connect.isSyncingUnifiedCatalog && (
+                      <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)]">
+                        Đang đồng bộ...
                       </span>
                     )}
                   </div>
@@ -1749,73 +1746,32 @@ export function ServerPage() {
                     {activeOrIntendedHost.displayName}
                   </h2>
                   <p className="text-[12px] text-[var(--text-muted)]">
-                    {clientSnap?.activeEndpointDisplay ??
-                      `${activeOrIntendedHost.lastAddress}:${activeOrIntendedHost.port}`}{' '}
-                    · {clientSnap?.summary?.totalSharedTracks ?? connect.remoteTracksTotal} bài hát ·{' '}
+                    {clientSnap?.summary?.totalSharedTracks ?? connect.remoteTracksTotal} bài hát ·{' '}
                     {clientSnap?.summary?.totalAlbums ?? connect.remoteAlbums.length} album
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                    <span className="text-[11px] text-[var(--text-muted)]">Chế độ:</span>
-                    <CustomSelect
-                      data-testid="active-connection-mode-select"
-                      ariaLabel="Chế độ kết nối"
-                      value={activeMode}
-                      disabled={connect.isLoadingClient}
-                      onChange={(next) =>
-                        void connectStore.setConnectionMode(
-                          activeOrIntendedHost.hostId,
-                          next as ConnectionSelectionMode,
-                        )
-                      }
-                      className="rounded-xl text-[12px]"
-                      options={[
-                        { value: 'automatic', label: 'Tự động (Ưu tiên LAN)' },
-                        { value: 'lan-only', label: 'Chỉ LAN' },
-                        { value: 'remote-only', label: 'Chỉ Remote HTTPS' },
-                      ]}
-                    />
-                  </div>
-                  {clientSnap?.status === 'connected' &&
-                    clientSnap.activeTransport !== 'remote-https' && (
-                    <button
-                      type="button"
-                      data-testid="client-sync-remote-btn"
-                      disabled={connect.isLoadingClient}
-                      onClick={() =>
-                        void connectStore.syncRemoteAccessOverLan(activeOrIntendedHost.hostId)
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
-                      title="Đồng bộ địa chỉ Remote HTTPS đã ký và token truy cập từ xa qua kết nối LAN tin cậy"
-                    >
-                      <Globe className="h-3.5 w-3.5" />
-                      Đồng bộ Remote
-                    </button>
-                  )}
-                  {clientSnap?.status === 'connected' && (
-                    <button
-                      type="button"
-                      data-testid="client-rotate-token-btn"
-                      disabled={connect.isLoadingClient}
-                      onClick={() => void connectStore.rotateActiveHostToken()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
-                      title="Đổi mới token xác thực với máy Host mà không cần ghép nối lại"
-                    >
-                      <RotateCw className="h-3.5 w-3.5" />
-                      Xoay vòng Token
-                    </button>
-                  )}
                   {clientSnap?.status === 'connected' ? (
-                    <button
-                      type="button"
-                      data-testid="server-open-library-btn"
-                      onClick={() => uiStore.openLibrarySource(`connect:${activeOrIntendedHost.hostId}`)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
-                    >
-                      M? th? vi?n m?y ch?
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        data-testid="server-open-unified-library-btn"
+                        onClick={() => uiStore.openLibrarySource('all')}
+                        className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-semibold text-white transition hover:opacity-90"
+                        style={{ backgroundColor: userAccent.activeHex }}
+                      >
+                        Nghe nhạc trong Thư viện
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="server-open-library-btn"
+                        onClick={() => uiStore.openLibrarySource(`connect:${activeOrIntendedHost.hostId}`)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                      >
+                        Mở thư viện máy chủ
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"
@@ -1830,6 +1786,19 @@ export function ServerPage() {
                   )}
                   <button
                     type="button"
+                    data-testid="client-advanced-toggle-btn"
+                    onClick={() => setShowAdvancedClientControls((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                  >
+                    Nâng cao
+                    {showAdvancedClientControls ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     data-testid="client-disconnect-btn"
                     onClick={() => void connectStore.disconnectClient()}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/12 px-3.5 py-2 text-[12px] font-semibold text-rose-300 hover:bg-rose-500/20"
@@ -1840,6 +1809,97 @@ export function ServerPage() {
                 </div>
               </div>
 
+              {showAdvancedClientControls && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--text-muted)]">
+                    <span>
+                      Địa chỉ:{' '}
+                      <strong className="font-mono text-[var(--text-secondary)]">
+                        {clientSnap?.activeEndpointDisplay ??
+                          `${activeOrIntendedHost.lastAddress}:${activeOrIntendedHost.port}`}
+                      </strong>
+                    </span>
+                    <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--text-secondary)]">
+                      Chế độ: {formatConnectionModeLabel(activeMode)}
+                    </span>
+                    {clientSnap?.alternativeTransportAvailable && (
+                      <span className="rounded-full border border-[var(--border-subtle)] px-2 py-0.5 text-[10.5px]">
+                        Dự phòng:{' '}
+                        {clientSnap.alternativeTransportAvailable === 'remote-https'
+                          ? 'Remote HTTPS'
+                          : 'LAN'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                      <span className="text-[11px] text-[var(--text-muted)]">Chế độ:</span>
+                      <CustomSelect
+                        data-testid="active-connection-mode-select"
+                        ariaLabel="Chế độ kết nối"
+                        value={activeMode}
+                        disabled={connect.isLoadingClient}
+                        onChange={(next) =>
+                          void connectStore.setConnectionMode(
+                            activeOrIntendedHost.hostId,
+                            next as ConnectionSelectionMode,
+                          )
+                        }
+                        className="rounded-xl text-[12px]"
+                        options={[
+                          { value: 'automatic', label: 'Tự động (Ưu tiên LAN)' },
+                          { value: 'lan-only', label: 'Chỉ LAN' },
+                          { value: 'remote-only', label: 'Chỉ Remote HTTPS' },
+                        ]}
+                      />
+                    </div>
+                    {clientSnap?.status === 'connected' && (
+                      <button
+                        type="button"
+                        data-testid="client-resync-catalog-btn"
+                        disabled={connect.isSyncingUnifiedCatalog}
+                        onClick={() =>
+                          void connectStore.syncUnifiedCatalog(activeOrIntendedHost.hostId, { force: true })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Đồng bộ thư viện
+                      </button>
+                    )}
+                    {clientSnap?.status === 'connected' &&
+                      clientSnap.activeTransport !== 'remote-https' && (
+                        <button
+                          type="button"
+                          data-testid="client-sync-remote-btn"
+                          disabled={connect.isLoadingClient}
+                          onClick={() =>
+                            void connectStore.syncRemoteAccessOverLan(activeOrIntendedHost.hostId)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                          title="Đồng bộ địa chỉ Remote HTTPS đã ký và token truy cập từ xa qua kết nối LAN tin cậy"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          Đồng bộ Remote
+                        </button>
+                      )}
+                    {clientSnap?.status === 'connected' && (
+                      <button
+                        type="button"
+                        data-testid="client-rotate-token-btn"
+                        disabled={connect.isLoadingClient}
+                        onClick={() => void connectStore.rotateActiveHostToken()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                        title="Đổi mới token xác thực với máy Host mà không cần ghép nối lại"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        Xoay vòng Token
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1883,6 +1943,108 @@ export function ServerPage() {
                     Dừng thử lại
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+
+          {connect.excludedRemoteTracks.length > 0 && (
+            <div
+              data-testid="excluded-remote-tracks-section"
+              className="lp-glass-panel space-y-3 rounded-[22px] p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-[15px] font-semibold text-[var(--text-primary)]">
+                    Bài hát đã loại bỏ ({connect.excludedRemoteTracks.length})
+                  </h3>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    Chỉ ẩn trên thiết bị này. Bài hát và file gốc trên máy chủ không bị xóa.
+                  </p>
+                </div>
+                {connect.excludedRemoteTracks.length > 1 && (
+                  confirmRestoreAll ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="confirm-restore-all-excluded-btn"
+                        onClick={() => {
+                          setConfirmRestoreAll(false);
+                          void uiStore.restoreAllRemoteTracks();
+                        }}
+                        className="rounded-xl bg-[var(--user-accent)] px-3 py-1.5 text-[12px] font-semibold text-white"
+                      >
+                        Xác nhận khôi phục tất cả
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestoreAll(false)}
+                        className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] text-[var(--text-secondary)]"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="restore-all-excluded-btn"
+                      onClick={() => setConfirmRestoreAll(true)}
+                      className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+                    >
+                      Khôi phục tất cả
+                    </button>
+                  )
+                )}
+              </div>
+              {connect.excludedRemoteTracks.length > 5 && (
+                <input
+                  type="text"
+                  value={excludedQuery}
+                  onChange={(e) => setExcludedQuery(e.target.value)}
+                  placeholder="Tìm trong danh sách đã loại bỏ..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+              )}
+              <div className="max-h-60 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-xl border border-[var(--border-subtle)]">
+                {connect.excludedRemoteTracks
+                  .filter((item) => {
+                    const q = excludedQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      item.title.toLowerCase().includes(q) ||
+                      item.artist.toLowerCase().includes(q) ||
+                      (item.album ?? '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((item) => {
+                    const hostName =
+                      clientSnap?.rememberedHosts.find((h) => h.hostId === item.hostId)?.displayName ??
+                      'Máy chủ từ xa';
+                    const isHostReady =
+                      clientSnap?.status === 'connected' && clientSnap.activeHost?.hostId === item.hostId;
+                    return (
+                      <div
+                        key={item.trackId}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12.5px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium text-[var(--text-primary)]">{item.title}</p>
+                          <p className="truncate text-[11.5px] text-[var(--text-muted)]">
+                            {item.artist}
+                            {item.album ? ` · ${item.album}` : ''} · {hostName} (
+                            {isHostReady ? 'Đang kết nối' : 'Ngoại tuyến'})
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid={`restore-excluded-${item.remoteTrackId}`}
+                          onClick={() => void uiStore.restoreRemoteTrack(item.trackId)}
+                          className="shrink-0 rounded-xl border border-[var(--border-subtle)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                        >
+                          Khôi phục
+                        </button>
+                      </div>
+                    );
+                  })}
               </div>
             </div>
           )}

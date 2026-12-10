@@ -265,7 +265,9 @@ export function RemoteLibraryBrowser({ source, snapshot, search = false }: {
                     </button>
                   );
                 }
-                const focusedTrack = activeTrack === buildRemoteTrackId(hostId, item.trackId);
+                const compositeId = buildRemoteTrackId(hostId, item.trackId);
+                if (connectStore.isTrackExcluded(compositeId)) return null;
+                const focusedTrack = activeTrack === compositeId;
                 const unavailable = item.availabilityState !== 'available';
                 return (
                   <div key={item.trackId} data-browse-id={item.trackId} tabIndex={-1}

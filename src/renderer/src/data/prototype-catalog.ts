@@ -1,3 +1,4 @@
+import type { LibrarySourceId } from '../../../shared/contracts/library-source';
 import type { PlaylistTrackEntryRecord } from '../../../shared/types/playlist';
 import type { TrackAvailabilityState } from '../../../shared/types/track';
 import type { TimedLyricLine } from '../utils/vietnamese-search';
@@ -56,7 +57,8 @@ export interface PrototypeTrack {
   status: 'available' | 'missing';
   availabilityState?: TrackAvailabilityState;
   availabilityReason?: string | null;
-  source: 'local' | 'sample';
+  source: 'local' | 'remote' | 'sample';
+  sourceId?: LibrarySourceId;
   addedOrder: number;
   playCount: number;
   lyrics?: TimedLyricLine[];
