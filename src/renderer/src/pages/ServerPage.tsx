@@ -1971,7 +1971,7 @@ export function ServerPage() {
                           setConfirmRestoreAll(false);
                           void uiStore.restoreAllRemoteTracks();
                         }}
-                        className="rounded-xl bg-[var(--user-accent)] px-3 py-1.5 text-[12px] font-semibold text-white"
+                        className="rounded-xl bg-[var(--user-accent)] px-3 py-1.5 text-[12px] font-semibold text-[var(--user-accent-on)]"
                       >
                         Xác nhận khôi phục tất cả
                       </button>

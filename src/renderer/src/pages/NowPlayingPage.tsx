@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { CustomSelect } from '../components/CustomSelect';
 import {
+  Activity,
   ArrowLeft,
   ChevronDown,
   Disc3,
@@ -20,6 +21,7 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  Orbit,
   Pause,
   Pencil,
   Play,
@@ -52,6 +54,8 @@ import {
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { FocusMinimalLyrics } from '../components/FocusMinimalLyrics';
 import { NowPlayingLyricsPanel } from '../components/NowPlayingLyricsPanel';
+import { NveSharedControls } from '../components/NveSharedControls';
+import { NveSpectrumCanvas } from '../components/NveSpectrumCanvas';
 import { AnchoredPopover, OverlayPortal } from '../components/OverlayLayer';
 import { PlaybackErrorBanner } from '../components/PlaybackErrorBanner';
 import { ShuffleButton } from '../components/PlaybackModeControls';
@@ -79,6 +83,7 @@ import {
   resolveAdaptiveArtworkTheme,
   type AdaptiveArtworkTheme,
 } from '../utils/adaptive-artwork';
+import { resolveAdaptiveWaveformColor } from '../utils/audio-telemetry';
 import {
   useForegroundResumeState,
   useUiAnimationPolicy,
@@ -280,8 +285,18 @@ export function NowPlayingPage() {
   const foregroundResume = useForegroundResumeState();
   const policy = useUiAnimationPolicy(ui.preferences);
 
+  const isStandardMode = ui.nowPlayingMode === 'standard';
   const isFocusMode = ui.nowPlayingMode === 'focus';
+  const isOrbitalMode = ui.nowPlayingMode === 'orbital';
+  const isImmersiveVinylMode = isFocusMode || isOrbitalMode;
   const isLight = ui.preferences.themeMode === 'light';
+  const nvePrefs = ui.preferences.nvePreferences;
+  const spectrumVisible = nvePrefs?.spectrumVisible !== false;
+  const spectrumIntensity = nvePrefs?.spectrumIntensity ?? 0.75;
+  const activeSpectrumStyle = nvePrefs?.spectrumStyle ?? (isOrbitalMode ? 'fluid' : 'bars');
+  const audioLabSettings = uiStore.getAudioLabSettings();
+  const spectrumEnabled = audioLabSettings.spectrumEnabled !== false;
+  const pureAudioRequested = spectrumEnabled && playerActions.getAnalyserBinCount() === 0;
   const isHiddenRef = useRef(foregroundResume.isHidden);
   isHiddenRef.current = foregroundResume.isHidden;
   const shouldSnapResume = foregroundResume.shouldSnapNextPaint;
@@ -358,9 +373,9 @@ export function NowPlayingPage() {
     };
   }, [isVolumeDragging]);
 
-  // Escape exits Focus Vinyl Mode cleanly ONLY when no dialog/menu/popover/overlay sidebar is active
+  // Escape exits Focus/Orbital Mode cleanly ONLY when no dialog/menu/popover/overlay sidebar is active
   useEffect(() => {
-    if (!isFocusMode) return;
+    if (!isImmersiveVinylMode) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         const target = event.target as HTMLElement | null;
@@ -380,7 +395,7 @@ export function NowPlayingPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isFocusMode, ui.nowPlayingSidebarRevealed]);
+  }, [isImmersiveVinylMode, ui.nowPlayingSidebarRevealed]);
 
   const userAccentPalette = uiStore.getCurrentPalette();
   const userAccentDynamicFallback = useMemo(
@@ -714,6 +729,29 @@ export function NowPlayingPage() {
   // Modals & Menus
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [isQueuePopoverOpen, setIsQueuePopoverOpen] = useState(false);
+  const queueBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [isOrbitalLyricsOpen, setIsOrbitalLyricsOpen] = useState(false);
+  const [focusIdleHidden, setFocusIdleHidden] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void document.documentElement?.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
   const [isLyricsModalOpen, setIsLyricsModalOpen] = useState(false);
   const [lyricsDraft, setLyricsDraft] = useState('');
   const [lyricsDraftFormat, setLyricsDraftFormat] = useState<'lrc' | 'txt'>('lrc');
@@ -777,14 +815,38 @@ export function NowPlayingPage() {
     return () => observer.disconnect();
   }, [isFocusMode, activeTitle, focusTitleTypography.fontSize, focusTitleTypography.lineHeight]);
 
+  useEffect(() => {
+    if (!isFocusMode || !isActuallyPlaying || isMoreOpen || isQueuePopoverOpen || isLyricsModalOpen || isMetadataModalOpen) {
+      setFocusIdleHidden(false);
+      return;
+    }
+    let timer = setTimeout(() => setFocusIdleHidden(true), 3600);
+    const resetIdle = () => {
+      setFocusIdleHidden(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setFocusIdleHidden(true), 3600);
+    };
+    window.addEventListener('pointermove', resetIdle, { passive: true });
+    window.addEventListener('pointerdown', resetIdle, { passive: true });
+    window.addEventListener('keydown', resetIdle);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', resetIdle);
+      window.removeEventListener('pointerdown', resetIdle);
+      window.removeEventListener('keydown', resetIdle);
+    };
+  }, [isFocusMode, isActuallyPlaying, isMoreOpen, isQueuePopoverOpen, isLyricsModalOpen, isMetadataModalOpen]);
+
   const placement = useMemo(
     () =>
       computeUnifiedVinylPlacement({
         viewportWidth: viewport.width,
         viewportHeight: viewport.height,
         isFocusMode,
+        mode: ui.nowPlayingMode,
+        isOrbitalLyricsOpen: isOrbitalMode && isOrbitalLyricsOpen,
       }),
-    [viewport.width, viewport.height, isFocusMode],
+    [viewport.width, viewport.height, isFocusMode, ui.nowPlayingMode, isOrbitalMode, isOrbitalLyricsOpen],
   );
 
   // If viewport grows narrow (< 1120px) and user was on inline 3-zone Queue, ensure Queue tab stays reachable
@@ -808,6 +870,7 @@ export function NowPlayingPage() {
         hasLyrics: isLrcLyrics,
         measuredTitleHeightPx,
         hasMultilineLyrics,
+        reserveSpectrumClearance: spectrumVisible && spectrumEnabled && !pureAudioRequested,
       }),
     [
       viewport.width,
@@ -816,6 +879,9 @@ export function NowPlayingPage() {
       isLrcLyrics,
       measuredTitleHeightPx,
       hasMultilineLyrics,
+      spectrumVisible,
+      spectrumEnabled,
+      pureAudioRequested,
     ],
   );
 
@@ -1045,21 +1111,11 @@ export function NowPlayingPage() {
     return items;
   }, [localTrack]);
 
-  // Soft diagonal boundary polygon matching standardZones
   const renderBackgroundSet = (themeObj: AdaptiveArtworkTheme, isOutgoingLayer: boolean) => {
-    const { diagonalTopPct, diagonalBottomPct } = placement.standardZones;
-    const diagPolygon = `polygon(${diagonalTopPct}% 0%, 100% 0%, 100% 100%, ${diagonalBottomPct}% 100%)`;
-    const diagEdgeBand = `polygon(${Math.max(0, diagonalTopPct - 0.6)}% 0%, ${Math.min(100, diagonalTopPct + 1.6)}% 0%, ${Math.min(100, diagonalBottomPct + 1.6)}% 100%, ${Math.max(0, diagonalBottomPct - 0.6)}% 100%)`;
-
     const modeFadeStyle =
       !shouldSnapResume && policy.modeTransitionMs > 0
         ? `opacity ${policy.modeTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
         : 'none';
-
-    const effectiveFocusArtwork =
-      themeObj.blurredArtworkUrl || (!themeObj.isFallback ? activeCoverUrl : '');
-    const effectiveNpArtwork =
-      themeObj.nowPlayingArtworkUrl || (!themeObj.isFallback ? activeCoverUrl : '');
 
     return (
       <div
@@ -1074,89 +1130,59 @@ export function NowPlayingPage() {
           zIndex: isOutgoingLayer ? 1 : 0,
         }}
       >
-        {/* LAYER A: Authentic DoReMi Editorial Dual-Tone Diagonal Canvas (Standard Now Playing) */}
+        {/* LAYER A: Breathable Editorial Atmosphere with Subtle Recognizable Album Wash */}
         <div
-          data-testid={isOutgoingLayer ? undefined : 'now-playing-diagonal-backdrop'}
+          data-testid={isOutgoingLayer ? undefined : 'now-playing-editorial-backdrop'}
           className="absolute inset-0 overflow-hidden"
           style={{
-            opacity: isFocusMode ? 0 : 1,
+            opacity: isStandardMode ? 1 : 0,
             transition: modeFadeStyle,
+            backgroundColor: 'var(--bg-base)',
           }}
         >
-          {/* Left Zone Rich Artwork Shadow Mood (un-dulled) */}
-          <div
-            data-testid={isOutgoingLayer ? undefined : 'now-playing-dark-tone'}
-            className="absolute inset-0"
-            style={{ background: themeObj.darkSurfaceGradient }}
-          />
-
-          {/* Right Diagonal Clipped Zone: Vivid Direct-Source Artwork + Subtle Contrast Veil */}
-          <div
-            data-testid={isOutgoingLayer ? undefined : 'now-playing-light-tone'}
-            className="absolute inset-0 overflow-hidden"
-            style={{
-              clipPath: diagPolygon,
-              WebkitClipPath: diagPolygon,
-              background: themeObj.lightSurfaceGradient,
-            }}
-          >
-            {policy.artworkBlurEnabled && effectiveNpArtwork && (
-              <img
-                src={effectiveNpArtwork}
-                alt=""
-                data-testid={isOutgoingLayer ? undefined : 'now-playing-right-artwork-bg'}
-                className={`pointer-events-none absolute top-0 right-0 h-full w-[66%] object-cover object-center saturate-[1.04] ${
-                  isLight ? 'opacity-[0.82]' : 'opacity-[0.86]'
-                }`}
-                style={{
-                  transform: 'scale(1.03)',
-                  maskImage:
-                    'linear-gradient(90deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.78) 18%, black 42%, black 100%)',
-                  WebkitMaskImage:
-                    'linear-gradient(90deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.78) 18%, black 42%, black 100%)',
-                }}
-              />
-            )}
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{ background: themeObj.lightZoneOverlayCss }}
+          {policy.artworkBlurEnabled && activeCoverUrl && !themeObj.isFallback && (
+            <img
+              src={activeCoverUrl}
+              alt=""
+              data-testid={isOutgoingLayer ? undefined : 'now-playing-editorial-artwork-wash'}
+              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[14px] saturate-[1.06] ${
+                isLight ? 'opacity-[0.16]' : 'opacity-[0.22]'
+              }`}
+              style={{ transform: 'scale(1.06)' }}
             />
-          </div>
-
-          {/* Luminous Artwork-Tinted Diagonal Divider Feather */}
+          )}
           <div
-            data-testid={isOutgoingLayer ? undefined : 'now-playing-diagonal-divider'}
             className="pointer-events-none absolute inset-0"
             style={{
-              clipPath: diagEdgeBand,
-              WebkitClipPath: diagEdgeBand,
-              background: themeObj.diagonalGlowCss,
+              background: isLight
+                ? `radial-gradient(circle at 72% 45%, rgba(${palette.glowRgb}, 0.16) 0%, rgba(${palette.secondaryGlowRgb}, 0.08) 48%, transparent 82%)`
+                : `radial-gradient(circle at 72% 45%, rgba(${palette.glowRgb}, 0.28) 0%, rgba(${palette.secondaryGlowRgb}, 0.14) 46%, transparent 82%)`,
             }}
           />
         </div>
 
-        {/* LAYER B: Simplified Cover-Fill Blurred Artwork Focus Backdrop (`Phase 4.4B`) */}
+        {/* LAYER B: Clearer Frosted-Glass Album Artwork Focus & Orbital Backdrop */}
         <div
           data-testid={isOutgoingLayer ? undefined : 'focus-ambient-backdrop'}
           className="absolute inset-0 overflow-hidden"
           style={{
-            opacity: isFocusMode ? 1 : 0,
+            opacity: isImmersiveVinylMode ? 1 : 0,
             transition: modeFadeStyle,
-            backgroundColor: themeObj.focusBaseColor,
+            backgroundColor: 'var(--bg-base)',
           }}
         >
-          {/* Full-bleed blurred artwork fill right to viewport edges: eliminates right boundary seam cleanly */}
-          {policy.diffuseBackdropEnabled && effectiveFocusArtwork ? (
+          {/* Single controlled CSS blur on unblurred artwork so shapes & atmosphere stay recognizable */}
+          {policy.diffuseBackdropEnabled && activeCoverUrl && !themeObj.isFallback ? (
             <img
-              src={effectiveFocusArtwork}
+              src={activeCoverUrl}
               alt=""
               data-testid={isOutgoingLayer ? undefined : 'focus-artwork-ambient-wash'}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-cover saturate-[1.06] ${
-                isLight ? 'opacity-[0.84]' : 'opacity-[0.90]'
+              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[14px] saturate-[1.08] ${
+                isLight ? 'opacity-[0.78]' : 'opacity-[0.84]'
               }`}
               style={{
                 objectPosition: '58% 50%',
-                transform: 'scale(1.06)',
+                transform: 'scale(1.05)',
               }}
             />
           ) : (
@@ -1168,10 +1194,15 @@ export function NowPlayingPage() {
             )
           )}
 
-          {/* Soft Readability Protection Scrim (preserves natural cover saturation & >= 7:1 text contrast) */}
+          {/* Theme-Coherent Contrast Protection Scrim (guarantees crisp Dark/Light foreground contrast) */}
           <div
+            data-testid={isOutgoingLayer ? undefined : 'focus-contrast-scrim'}
             className="pointer-events-none absolute inset-0"
-            style={{ background: themeObj.focusContrastScrimCss }}
+            style={{
+              background: isLight
+                ? 'linear-gradient(90deg, rgba(246,247,251,0.34) 0%, rgba(246,247,251,0.56) 48%, rgba(246,247,251,0.70) 100%)'
+                : 'linear-gradient(90deg, rgba(14,16,22,0.14) 0%, rgba(14,16,22,0.38) 48%, rgba(14,16,22,0.54) 100%)',
+            }}
           />
         </div>
       </div>
@@ -1223,40 +1254,15 @@ export function NowPlayingPage() {
       ? `${policy.modeTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
       : '0ms linear';
 
-  const leftZoneScopedVars = {
-    '--text-primary': adaptiveTheme.darkZoneTextPrimary,
-    '--text-secondary': adaptiveTheme.darkZoneTextSecondary,
-    '--text-muted': adaptiveTheme.darkZoneTextMuted,
-    '--np-divider': adaptiveTheme.darkZoneDivider,
-    '--border-subtle': adaptiveTheme.darkZoneDivider,
-    '--border-glass': 'rgba(255, 255, 255, 0.16)',
-    '--surface-hover': 'rgba(255, 255, 255, 0.1)',
-    '--surface-glass-light': 'rgba(255, 255, 255, 0.055)',
-    '--bg-elevated': adaptiveTheme.darkToneHex,
-    color: adaptiveTheme.darkZoneTextPrimary,
-  } as CSSProperties;
-
   const rightZoneScopedVars = {
-    '--np-bg': adaptiveTheme.lightToneHex,
-    '--np-text-primary': adaptiveTheme.lightZoneTextPrimary,
-    '--np-text-secondary': adaptiveTheme.lightZoneTextSecondary,
-    '--np-text-muted': adaptiveTheme.lightZoneTextMuted,
-    '--np-btn-primary-bg': adaptiveTheme.lightZonePrimaryBtnBg,
-    '--np-btn-primary-fg': adaptiveTheme.lightZonePrimaryBtnFg,
-    '--np-btn-ghost-bg': adaptiveTheme.lightZoneGhostBtnBg,
-    '--np-btn-ghost-fg': adaptiveTheme.lightZoneGhostBtnFg,
-    '--np-btn-ghost-border': adaptiveTheme.lightZoneGhostBtnBorder,
-    '--text-primary': adaptiveTheme.lightZoneTextPrimary,
-    '--text-secondary': adaptiveTheme.lightZoneTextSecondary,
-    '--text-muted': adaptiveTheme.lightZoneTextMuted,
-    '--bg-deep': adaptiveTheme.lightToneHex,
-    '--np-divider': adaptiveTheme.lightZoneDivider,
-    '--border-subtle': adaptiveTheme.lightZoneDivider,
-    '--border-glass': 'rgba(20, 22, 29, 0.22)',
-    '--surface-hover': 'rgba(20, 22, 29, 0.09)',
-    '--surface-glass-light': 'rgba(20, 22, 29, 0.075)',
-    '--surface-glass-strong': 'rgba(255, 255, 255, 0.90)',
-    color: adaptiveTheme.lightZoneTextPrimary,
+    '--np-bg': 'var(--bg-base)',
+    '--np-text-primary': 'var(--text-primary)',
+    '--np-text-secondary': 'var(--text-secondary)',
+    '--np-text-muted': 'var(--text-muted)',
+    '--np-btn-primary-bg': 'var(--user-accent)',
+    '--np-btn-primary-fg': 'var(--user-accent-on)',
+    '--np-divider': 'var(--border-subtle)',
+    color: 'var(--text-primary)',
   } as CSSProperties;
 
   const standardBarScopedVars = {
@@ -1292,6 +1298,28 @@ export function NowPlayingPage() {
   const activeBarAccentHex = isLight
     ? adaptiveTheme.lightZoneAccentHex
     : adaptiveTheme.darkZoneAccentHex;
+
+  const adaptiveWaveform = useMemo(
+    () =>
+      resolveAdaptiveWaveformColor({
+        accentHex: isImmersiveVinylMode ? adaptiveTheme.focusAccentHex : activeBarAccentHex,
+        themeMode: ui.preferences.themeMode,
+        bgHex: isImmersiveVinylMode
+          ? isLight
+            ? '#F6F7FB'
+            : '#0E1016'
+          : isLight
+            ? '#F6F7FB'
+            : '#0E1016',
+      }),
+    [
+      isImmersiveVinylMode,
+      adaptiveTheme.focusAccentHex,
+      activeBarAccentHex,
+      ui.preferences.themeMode,
+      isLight,
+    ],
+  );
 
   return (
     <div
@@ -1344,7 +1372,14 @@ export function NowPlayingPage() {
       <div
         data-testid="vinyl-shared-transform-stage"
         className="pointer-events-none fixed inset-0 overflow-hidden"
-        style={{ zIndex: 20 }}
+        style={{
+          zIndex: 20,
+          opacity: isStandardMode ? 0 : 1,
+          transition:
+            !shouldSnapResume && policy.modeTransitionMs > 0
+              ? `opacity ${Math.round(policy.modeTransitionMs * 0.72)}ms cubic-bezier(0.22, 1, 0.36, 1)`
+              : 'none',
+        }}
       >
         <div
           data-testid="vinyl-shared-wrapper"
@@ -1400,13 +1435,11 @@ export function NowPlayingPage() {
       <header className="pointer-events-none relative z-30 flex h-[44px] shrink-0 items-center justify-between px-5 pt-1">
         <button
           type="button"
+          data-testid="btn-now-playing-back"
           onClick={() => uiStore.closeNowPlaying()}
           title="Trở về màn hình trước"
           aria-label="Quay lại"
           style={{
-            color: isFocusMode
-              ? adaptiveTheme.focusTextSecondary
-              : adaptiveTheme.darkZoneTextSecondary,
             transform: ui.nowPlayingSidebarRevealed
               ? 'translate3d(76px, 0, 0)'
               : 'translate3d(0, 0, 0)',
@@ -1415,285 +1448,311 @@ export function NowPlayingPage() {
                 ? `transform ${policy.sidebarTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
                 : 'none',
           }}
-          className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium transition hover:bg-white/10"
+          className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <ChevronDown className="h-4 w-4" />
           <span>Quay lại</span>
         </button>
 
-        <div className="pointer-events-auto relative flex items-center gap-1.5">
-          {isFocusMode ? (
-            <>
-              <button
-                key="hdr-focus-fav"
-                type="button"
-                onClick={() => uiStore.toggleFavorite(activeTrackId)}
-                title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích bài hát'}
-                aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
-                style={{ color: adaptiveTheme.focusTextSecondary }}
-                className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10 dark:hover:bg-white/10"
-              >
-                <Heart
-                  className="h-4 w-4"
-                  style={
-                    isFavorite ? { color: palette.dominant, fill: palette.dominant } : undefined
-                  }
-                />
-              </button>
-              <button
-                key="hdr-exit-focus"
-                type="button"
-                data-testid="btn-exit-focus-mode"
-                onClick={() => uiStore.setNowPlayingMode('standard')}
-                title="Thoát Focus Vinyl (Esc)"
-                aria-label="Thoát chế độ Tập trung Vinyl"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] px-3.5 text-[12px] font-medium text-[var(--text-primary)] shadow-sm backdrop-blur-md transition hover:bg-[var(--surface-hover)]"
-              >
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>Thoát Focus</span>
-              </button>
-            </>
-          ) : (
-            <>
-              {!placement.hasThreeZoneDesktop && (
-                <button
-                  key="hdr-std-queue"
-                  type="button"
-                  data-testid="btn-compact-queue-toggle"
-                  onClick={() =>
-                    uiStore.setNowPlayingRightTab(
-                      rightTabSafe === 'queue' ? 'lyrics' : 'queue',
-                    )
-                  }
-                  title="Mở hàng đợi phát nhạc"
-                  style={{
-                    color: adaptiveTheme.lightZoneTextPrimary,
-                    backgroundColor:
-                      rightTabSafe === 'queue'
-                        ? 'rgba(20, 22, 29, 0.12)'
-                        : 'rgba(20, 22, 29, 0.05)',
-                  }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition hover:brightness-95"
-                >
-                  <ListMusic className="h-3.5 w-3.5" />
-                  <span>Hàng đợi</span>
-                </button>
-              )}
+        <div
+          ref={queueBtnRef as unknown as React.RefObject<HTMLDivElement>}
+          className="pointer-events-auto relative flex items-center gap-1.5"
+        >
+          {/* Lightweight Borderless 3-Mode Switcher */}
+          <div
+            data-testid="nve-mode-switcher"
+            role="group"
+            aria-label="Chế độ nghe nhạc"
+            className="flex items-center gap-0.5 rounded-full bg-[var(--surface-glass-subtle)] p-0.5 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              data-testid="btn-mode-standard"
+              onClick={() => uiStore.setNowPlayingMode('standard')}
+              aria-pressed={isStandardMode}
+              title="Now Playing — Editorial"
+              className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition ${
+                isStandardMode
+                  ? 'bg-[var(--user-accent)] text-[var(--user-accent-on)] shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span>Now Playing</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-mode-focus"
+              onClick={() => uiStore.setNowPlayingMode('focus')}
+              aria-pressed={isFocusMode}
+              title="Focus Vinyl — Immersive Radial"
+              className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition ${
+                isFocusMode
+                  ? 'bg-[var(--user-accent)] text-[var(--user-accent-on)] shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Disc3 className="h-3 w-3" />
+              <span className="hidden sm:inline">Focus</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-mode-orbital"
+              onClick={() => uiStore.setNowPlayingMode('orbital')}
+              aria-pressed={isOrbitalMode}
+              title="Orbital Vinyl — Geometric Minimalism"
+              className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium transition ${
+                isOrbitalMode
+                  ? 'bg-[var(--user-accent)] text-[var(--user-accent-on)] shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Orbit className="h-3 w-3" />
+              <span className="hidden sm:inline">Orbital</span>
+            </button>
+          </div>
 
-              <button
-                key="hdr-enter-focus"
-                type="button"
-                onClick={() => uiStore.setNowPlayingMode('focus')}
-                data-testid="btn-header-focus-mode"
-                title="Chế độ Tập trung Vinyl (Focus Vinyl Mode)"
-                aria-label="Bật chế độ Tập trung Vinyl"
-                style={{ color: adaptiveTheme.lightZoneTextPrimary }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition hover:bg-black/10"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Focus Vinyl</span>
-              </button>
+          <button
+            key="hdr-more-btn"
+            ref={moreBtnRef}
+            type="button"
+            data-testid="btn-now-playing-more"
+            onClick={() => setIsMoreOpen((prev) => !prev)}
+            title="Tùy chọn bài hát, phổ âm thanh và lời"
+            aria-label="Tùy chọn khác"
+            aria-expanded={isMoreOpen}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
 
+          <AnchoredPopover
+            open={isQueuePopoverOpen}
+            anchorRef={queueBtnRef}
+            onClose={() => setIsQueuePopoverOpen(false)}
+            placement="bottom"
+            align="end"
+            role="dialog"
+            ariaLabel="Hàng đợi phát nhạc"
+            testId="now-playing-queue-popover"
+            className="lp-glass-pill flex h-[min(68vh,520px)] w-[min(92vw,360px)] flex-col rounded-2xl p-4"
+          >
+            <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex items-center gap-2">
+                <ListMusic className="h-4 w-4" style={{ color: activeSurfaceAccentHex }} />
+                <span className="text-[12.5px] font-semibold tracking-wider text-[var(--text-primary)] uppercase">
+                  Hàng đợi phát
+                </span>
+              </div>
               <button
-                key="hdr-std-more"
-                ref={moreBtnRef}
                 type="button"
-                onClick={() => setIsMoreOpen((prev) => !prev)}
-                title="Tùy chọn bài hát, ảnh bìa và lời"
-                aria-label="Tùy chọn khác"
-                aria-expanded={isMoreOpen}
-                style={{ color: adaptiveTheme.lightZoneTextPrimary }}
-                className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10"
+                onClick={() => setIsQueuePopoverOpen(false)}
+                aria-label="Đóng hàng đợi"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
               >
-                <MoreHorizontal className="h-4 w-4" />
+                <X className="h-4 w-4" />
               </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <PlaybackQueuePanel
+                accentColor={activeSurfaceAccentHex}
+                isVisible={isQueuePopoverOpen}
+                variant="tab"
+              />
+            </div>
+          </AnchoredPopover>
 
-              <AnchoredPopover
-                open={isMoreOpen}
-                anchorRef={moreBtnRef}
-                onClose={() => setIsMoreOpen(false)}
-                placement="bottom"
-                align="end"
-                role="menu"
-                ariaLabel="Tùy chọn bài hát"
-                className="lp-glass-pill w-60 rounded-2xl p-1.5 text-[13px] text-[var(--text-primary)]"
+          <AnchoredPopover
+            open={isMoreOpen}
+            anchorRef={moreBtnRef}
+            onClose={() => setIsMoreOpen(false)}
+            placement="bottom"
+            align="end"
+            role="menu"
+            ariaLabel="Tùy chọn bài hát"
+            className="lp-glass-pill w-64 rounded-2xl p-1.5 text-[13px] text-[var(--text-primary)]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="menu-toggle-spectrum"
+              onClick={() => {
+                const nextNve = {
+                  lastListeningMode: ui.nowPlayingMode,
+                  orbitalEnabled: true,
+                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
+                  spectrumVisible: !spectrumVisible,
+                  spectrumIntensity,
+                };
+                uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                setIsMoreOpen(false);
+              }}
+              className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <span className="flex items-center gap-2.5">
+                <Activity className="h-4 w-4 text-[var(--text-secondary)]" />
+                <span>Phổ âm thanh (Spectrum)</span>
+              </span>
+              <span className="text-[11px] font-semibold text-[var(--user-accent)]">
+                {spectrumVisible ? 'Bật' : 'Tắt'}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="menu-cycle-spectrum-style"
+              onClick={() => {
+                const order = ['bars', 'fluid', 'hybrid'] as const;
+                const nextStyle = order[(order.indexOf(activeSpectrumStyle) + 1) % order.length];
+                const nextNve = {
+                  lastListeningMode: ui.nowPlayingMode,
+                  orbitalEnabled: true,
+                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
+                  spectrumVisible,
+                  spectrumIntensity,
+                  spectrumStyle: nextStyle,
+                };
+                uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                setIsMoreOpen(false);
+              }}
+              className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <span className="flex items-center gap-2.5">
+                <Activity className="h-4 w-4 text-[var(--text-secondary)]" />
+                <span>Kiểu phổ âm thanh</span>
+              </span>
+              <span className="text-[11px] font-semibold text-[var(--user-accent)]">
+                {activeSpectrumStyle === 'fluid'
+                  ? 'Sóng'
+                  : activeSpectrumStyle === 'hybrid'
+                    ? 'Kết hợp'
+                    : 'Thanh'}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void handleImportCustomCover()}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <ImagePlus className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>{hasCustomArtwork ? 'Thay ảnh bìa tùy chỉnh' : 'Đổi ảnh bìa bài hát'}</span>
+            </button>
+            {hasCustomArtwork && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void handleRemoveCustomCover()}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-amber-600 transition hover:bg-[var(--surface-hover)] dark:text-amber-300"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleImportCustomCover()}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <ImagePlus className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>
-                    {hasCustomArtwork ? 'Thay ảnh bìa tùy chỉnh' : 'Đổi ảnh bìa bài hát'}
-                  </span>
-                </button>
-                {hasCustomArtwork && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => void handleRemoveCustomCover()}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-amber-600 transition hover:bg-[var(--surface-hover)] dark:text-amber-300"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    <span>Khôi phục ảnh bìa gốc</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    setIsMetadataModalOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <Pencil className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>Chỉnh sửa thông tin bài hát</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleImportLyricsFile()}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <Upload className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>Nhập file lời (.lrc / .txt)</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={openLyricsEditorModal}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <Plus className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>
-                    {resolvedLyrics.format !== 'none'
-                      ? 'Chỉnh sửa lời bài hát'
-                      : 'Thêm lời bài hát'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    const matched = uiStore
-                      .getUnifiedTracks()
-                      .find((t) => t.id === localTrack.id);
-                    if (matched) {
-                      uiStore.openAlbumDetail(matched.albumId);
-                    }
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <Disc3 className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>Xem Album</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    uiStore.openArtistDetail(activeArtist);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
-                >
-                  <User className="h-4 w-4 text-[var(--text-secondary)]" />
-                  <span>Xem Nghệ sĩ</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    uiStore.closeNowPlaying();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Trở về màn hình trước</span>
-                </button>
-              </AnchoredPopover>
-            </>
-          )}
+                <RotateCcw className="h-4 w-4" />
+                <span>Khôi phục ảnh bìa gốc</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsMoreOpen(false);
+                setIsMetadataModalOpen(true);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <Pencil className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>Chỉnh sửa thông tin bài hát</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void handleImportLyricsFile()}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <Upload className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>Nhập file lời (.lrc / .txt)</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={openLyricsEditorModal}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <Plus className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>
+                {resolvedLyrics.format !== 'none' ? 'Chỉnh sửa lời bài hát' : 'Thêm lời bài hát'}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsMoreOpen(false);
+                const matched = uiStore.getUnifiedTracks().find((t) => t.id === localTrack.id);
+                if (matched) {
+                  uiStore.openAlbumDetail(matched.albumId);
+                }
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <Disc3 className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>Xem Album</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsMoreOpen(false);
+                uiStore.openArtistDetail(activeArtist);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <User className="h-4 w-4 text-[var(--text-secondary)]" />
+              <span>Xem Nghệ sĩ</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setIsMoreOpen(false);
+                uiStore.closeNowPlaying();
+              }}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Trở về màn hình trước</span>
+            </button>
+          </AnchoredPopover>
         </div>
       </header>
 
       {/* =================================================================== */}
-      {/* THREE-ZONE NOW PLAYING STAGE (Standard Mode — Reference B)          */}
+      {/* MODE A: CINEMATIC EDITORIAL NOW PLAYING (V5: Left Text/Lyrics, Right Artwork) */}
       {/* =================================================================== */}
       <div
         data-testid="now-playing-standard-layout"
-        aria-hidden={isFocusMode}
-        className="pointer-events-none relative flex min-h-0 flex-1 items-stretch overflow-hidden"
+        aria-hidden={!isStandardMode}
+        className="pointer-events-none relative mx-auto flex min-h-0 w-full max-w-[min(90vw,1560px)] flex-1 flex-col-reverse items-center justify-center gap-4 overflow-hidden px-5 py-2 md:flex-row md:justify-between md:gap-10 md:px-10 lg:gap-16 lg:px-14"
         style={{
           zIndex: 25,
-          opacity: isFocusMode ? 0 : 1,
+          opacity: isStandardMode ? 1 : 0,
           transition:
             !shouldSnapResume && policy.modeTransitionMs > 0
               ? `opacity ${Math.round(policy.modeTransitionMs * 0.72)}ms ease`
               : 'none',
         }}
       >
-        {/* LEFT ZONE (~26.5% on desktop): Dedicated Artwork-Tinted Editorial Playback Queue */}
-        {placement.hasThreeZoneDesktop && (
-          <aside
-            data-testid="now-playing-left-zone"
-            aria-label="Hàng đợi phát nhạc"
-            style={{
-              ...leftZoneScopedVars,
-              pointerEvents: isFocusMode ? 'none' : 'auto',
-              width: `${placement.standardZones.leftQueueWidth}px`,
-              transform: isFocusMode ? 'translate3d(-24px, 0, 0)' : 'translate3d(0, 0, 0)',
-              transition:
-                !shouldSnapResume && policy.modeTransitionMs > 0
-                  ? `transform ${transitionTimingCss}`
-                  : 'none',
-            }}
-            className="flex min-h-0 shrink-0 flex-col px-5 pt-2 pb-3"
-          >
-            <div className="mb-1 flex items-center justify-between border-b border-[var(--np-divider)] pb-2">
-              <div className="flex items-center gap-2">
-                <ListMusic className="h-4 w-4" style={{ color: adaptiveTheme.darkZoneAccentHex }} />
-                <h2 className="text-[12px] font-semibold tracking-[0.14em] text-[var(--text-secondary)] uppercase">
-                  Hàng đợi phát
-                </h2>
-              </div>
-            </div>
-
-            <div className="flex min-h-0 flex-1 flex-col">
-              <PlaybackQueuePanel
-                accentColor={adaptiveTheme.darkZoneAccentHex}
-                isVisible={!isFocusMode && placement.hasThreeZoneDesktop}
-                variant="tab"
-              />
-            </div>
-          </aside>
-        )}
-
-        {/* CENTER SPACER ZONE (~40%): Reserved visually for the shared center Vinyl */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none min-h-0 flex-1"
-        />
-
-        {/* RIGHT ZONE (~34.5% on desktop): Translucent Artwork-Backed Info & Lyrics */}
+        {/* LEFT EDITORIAL COLUMN: Oversized Title + Artist + Meta + Default Lyrics */}
         <aside
           data-testid="now-playing-right-zone"
           aria-label="Thông tin bài hát và lời bài hát"
           style={{
             ...rightZoneScopedVars,
-            pointerEvents: isFocusMode ? 'none' : 'auto',
-            width: `${placement.standardZones.rightInfoWidth}px`,
-            transform: isFocusMode ? 'translate3d(24px, 0, 0)' : 'translate3d(0, 0, 0)',
+            pointerEvents: isStandardMode ? 'auto' : 'none',
+            transform: isStandardMode ? 'translate3d(0, 0, 0)' : 'translate3d(-24px, 0, 0)',
             transition:
               !shouldSnapResume && policy.modeTransitionMs > 0
                 ? `transform ${transitionTimingCss}`
                 : 'none',
           }}
-          className="flex min-h-0 shrink-0 flex-col overflow-hidden px-6 pt-1 pb-2 lg:px-7 xl:px-9"
+          className="flex h-full max-h-[82vh] min-h-0 w-full max-w-[min(48vw,780px)] flex-1 flex-col overflow-hidden px-1 pt-1 pb-2"
         >
           {/* Editorial Track Header (Clean Vietnamese Display Typography, Original Casing) */}
           <div className="shrink-0">
@@ -2004,7 +2063,7 @@ export function NowPlayingPage() {
               effectiveActiveLyricIdx={activeLyricIndex}
               resolvedLyrics={resolvedLyrics}
               isManualScrolling={isManualScrolling}
-              accentHex={adaptiveTheme.lightZoneAccentHex}
+              accentHex={activeSurfaceAccentHex}
               lyricsContainerRef={lyricsContainerRef}
               activeLineRef={activeLineRef}
               onManualScroll={handleManualLyricsScroll}
@@ -2015,6 +2074,54 @@ export function NowPlayingPage() {
             />
           )}
         </aside>
+
+        {/* RIGHT HERO ARTWORK COLUMN (V5 Approved Orientation: Large Square Album Poster) */}
+        <div
+          data-testid="now-playing-hero-column"
+          style={{
+            pointerEvents: isStandardMode ? 'auto' : 'none',
+            transform: isStandardMode ? 'translate3d(0, 0, 0)' : 'translate3d(24px, 0, 0)',
+            transition:
+              !shouldSnapResume && policy.modeTransitionMs > 0
+                ? `transform ${transitionTimingCss}`
+                : 'none',
+          }}
+          className="flex shrink-0 flex-col items-center justify-center"
+        >
+          <div className="relative">
+            {policy.diffuseBackdropEnabled && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-6 rounded-[32px] opacity-50 blur-2xl"
+                style={{
+                  background: `radial-gradient(circle, rgba(${palette.glowRgb}, 0.45) 0%, transparent 72%)`,
+                }}
+              />
+            )}
+            <div
+              className="relative aspect-square overflow-hidden rounded-2xl border border-[var(--border-glass)] bg-black/20"
+              style={{
+                width: 'clamp(210px, 34vw, 600px)',
+                maxHeight: 'min(64vh, 600px)',
+                boxShadow: 'var(--nve-shadow-artwork)',
+              }}
+            >
+              <img
+                src={activeCoverUrl}
+                alt={activeTitle}
+                data-testid="now-playing-hero-artwork"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (img.dataset.fallbackApplied !== '1') {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = DEFAULT_DOREMI_ARTWORK_URL;
+                  }
+                }}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* =================================================================== */}
@@ -2029,8 +2136,8 @@ export function NowPlayingPage() {
         style={
           {
             zIndex: 25,
-            '--np-focus-primary': adaptiveTheme.focusTextPrimary,
-            '--np-focus-muted': adaptiveTheme.focusTextMuted,
+            '--np-focus-primary': 'var(--text-primary)',
+            '--np-focus-muted': 'var(--text-muted)',
             opacity: isFocusMode ? 1 : 0,
             transition:
               !shouldSnapResume && policy.modeTransitionMs > 0
@@ -2063,7 +2170,7 @@ export function NowPlayingPage() {
             style={{
               fontSize: focusTitleTypography.fontSize,
               lineHeight: focusTitleTypography.lineHeight,
-              color: adaptiveTheme.focusTextPrimary,
+              color: 'var(--text-primary)',
             }}
           >
             {activeTitle}
@@ -2086,7 +2193,7 @@ export function NowPlayingPage() {
               style={{
                 fontSize: 'clamp(21px, 1.55vw, 28px)',
                 lineHeight: 1.24,
-                color: adaptiveTheme.focusTextSecondary,
+                color: 'var(--text-secondary)',
               }}
             >
               {activeArtist}
@@ -2131,7 +2238,7 @@ export function NowPlayingPage() {
               aria-label="Bài trước"
               tabIndex={isFocusMode ? 0 : -1}
               data-testid="focus-prev-btn"
-              style={{ color: adaptiveTheme.focusTextSecondary }}
+              style={{ color: 'var(--text-secondary)' }}
               className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10 dark:hover:bg-white/10"
             >
               <SkipBack className="h-[15px] w-[15px]" />
@@ -2145,8 +2252,8 @@ export function NowPlayingPage() {
               title={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
               aria-label={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
               style={{
-                backgroundColor: adaptiveTheme.focusPrimaryBtnBg,
-                color: adaptiveTheme.focusPrimaryBtnFg,
+                backgroundColor: 'var(--text-primary)',
+                color: 'var(--bg-base)',
               }}
               className="mx-0.5 flex h-9 w-9 items-center justify-center rounded-full shadow-sm transition hover:scale-105 active:scale-95"
             >
@@ -2164,7 +2271,7 @@ export function NowPlayingPage() {
               aria-label="Bài tiếp theo"
               tabIndex={isFocusMode ? 0 : -1}
               data-testid="focus-next-btn"
-              style={{ color: adaptiveTheme.focusTextSecondary }}
+              style={{ color: 'var(--text-secondary)' }}
               className="flex h-8 w-8 items-center justify-center rounded-full transition hover:bg-black/10 dark:hover:bg-white/10"
             >
               <SkipForward className="h-[15px] w-[15px]" />
@@ -2173,7 +2280,7 @@ export function NowPlayingPage() {
             <PlaybackOptionsPopover
               repeatMode={ui.repeat}
               autoNextEnabled={ui.autoNext}
-              remainingReplays={playback.remainingReplays}
+              remainingReplays={playback.remainingReplays ?? 0}
               hasActiveTrack={Boolean(localTrack)}
               accentColor={adaptiveTheme.focusAccentHex}
               onSelectRepeat={(mode) => uiStore.setRepeatMode(mode)}
@@ -2183,6 +2290,51 @@ export function NowPlayingPage() {
               testId="focus-options-btn"
               neutralClassName="text-[var(--np-focus-muted)] hover:bg-black/10 dark:hover:bg-white/10 hover:text-[var(--np-focus-primary)]"
             />
+
+            <div
+              data-testid="focus-secondary-controls"
+              className={`flex items-center gap-1 pl-1 transition-opacity duration-300 ${
+                focusIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+              }`}
+            >
+              <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
+              <PlaybackTransitionControl
+                accentHex={adaptiveTheme.focusAccentHex}
+                accentGlowRgb={palette.glowRgb}
+              />
+              <button
+                type="button"
+                data-testid="focus-queue-btn"
+                onClick={() => setIsQueuePopoverOpen((prev) => !prev)}
+                title="Hàng đợi phát nhạc"
+                aria-label="Mở hàng đợi phát nhạc"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                <ListMusic className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                data-testid="focus-spectrum-btn"
+                aria-pressed={spectrumVisible}
+                onClick={() => {
+                  const nextNve = {
+                    lastListeningMode: ui.nowPlayingMode,
+                    orbitalEnabled: true,
+                    lyricsVisible: nvePrefs?.lyricsVisible ?? true,
+                    spectrumVisible: !spectrumVisible,
+                    spectrumIntensity,
+                    spectrumStyle: activeSpectrumStyle,
+                  };
+                  uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                }}
+                title={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+                aria-label={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+                style={spectrumVisible ? { color: adaptiveTheme.focusAccentHex } : undefined}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Activity className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Thin Synced Horizontal Progress Bar (Audible Scrubbing Preserved) */}
@@ -2194,8 +2346,8 @@ export function NowPlayingPage() {
             isLight={isLight}
             isFocusMode={isFocusMode}
             shouldSnapResume={shouldSnapResume}
-            currentTimeTextColor={adaptiveTheme.focusTextSecondary}
-            mutedTextColor={adaptiveTheme.focusTextMuted}
+            currentTimeTextColor={'var(--text-secondary)'}
+            mutedTextColor={'var(--text-muted)'}
             marginTopPx={focusRadial.groupBPlaybackInteraction.controlsToProgressGapPx}
           />
         </div>
@@ -2229,18 +2381,204 @@ export function NowPlayingPage() {
               onBrowseStateChange={handleFocusBrowseStateChange}
               focusRadial={focusRadial}
               accentColor={adaptiveTheme.focusAccentHex}
-              textPrimary={adaptiveTheme.focusTextPrimary}
-              textSecondary={adaptiveTheme.focusTextSecondary}
-              textMuted={adaptiveTheme.focusTextMuted}
+              textPrimary={'var(--text-primary)'}
+              textSecondary={'var(--text-secondary)'}
+              textMuted={'var(--text-muted)'}
               buttonBg={focusReturnButtonBg}
-              buttonFg={adaptiveTheme.focusTextPrimary}
+              buttonFg={'var(--text-primary)'}
               buttonBorder={focusReturnButtonBorder}
               transitionMs={policy.lyricsTransitionMs}
               onSeekToLine={handleSeekToLyricLine}
             />
           </div>
         )}
+        {/* Visible-Arc Audio-Reactive Spectrum (Focus Vinyl Only) */}
+        {isFocusMode && (
+          <NveSpectrumCanvas
+            variant="arc"
+            styleMode={activeSpectrumStyle}
+            visible={spectrumVisible}
+            isPlaying={isActuallyPlaying}
+            spectrumEnabled={spectrumEnabled}
+            pureAudioRequested={pureAudioRequested}
+            isHidden={foregroundResume.isHidden}
+            reducedMotion={policy.reducedMotionEffective}
+            qualityPreset={ui.preferences.uiQualityPreset}
+            intensity={spectrumIntensity}
+            accentColor={adaptiveWaveform.strokeHex}
+            glowRgb={adaptiveWaveform.glowRgb}
+            centerX={placement.centerX}
+            centerY={placement.centerY}
+            radiusPx={placement.discRadiusPx}
+            className="fixed inset-0 h-full w-full"
+            testId="focus-arc-spectrum"
+          />
+        )}
       </section>
+
+      {/* =================================================================== */}
+      {/* MODE C: ORBITAL VINYL — GEOMETRIC MINIMALISM                        */}
+      {/* Centered vinyl, 360-degree spectrum, geometric rings, minimal UI     */}
+      {/* =================================================================== */}
+      {isOrbitalMode && (
+        <section
+          data-testid="now-playing-orbital-showcase"
+          aria-label="Chế độ Orbital Vinyl"
+          className="pointer-events-none fixed inset-0 overflow-hidden"
+          style={{ zIndex: 25 }}
+        >
+          {/* 360-Degree Fluid Wave Spectrum synchronized with Orbital Vinyl assembly */}
+          <div
+            className="pointer-events-none fixed inset-0"
+            style={{
+              transform: `translate3d(${placement.centerX - Math.round(viewport.width * 0.5)}px, 0, 0)`,
+              transition:
+                !shouldSnapResume && policy.modeTransitionMs > 0
+                  ? `transform ${transitionTimingCss}`
+                  : 'none',
+              willChange: policy.modeTransitionMs > 0 ? 'transform' : 'auto',
+            }}
+          >
+            <NveSpectrumCanvas
+              variant="orbital"
+              styleMode="fluid"
+              visible={spectrumVisible}
+              isPlaying={isActuallyPlaying}
+              spectrumEnabled={spectrumEnabled}
+              pureAudioRequested={pureAudioRequested}
+              isHidden={foregroundResume.isHidden}
+              reducedMotion={policy.reducedMotionEffective}
+              qualityPreset={ui.preferences.uiQualityPreset}
+              intensity={spectrumIntensity}
+              accentColor={adaptiveWaveform.strokeHex}
+              glowRgb={adaptiveWaveform.glowRgb}
+              centerX={Math.round(viewport.width * 0.5)}
+              centerY={placement.centerY}
+              radiusPx={placement.discRadiusPx}
+              className="h-full w-full"
+              testId="orbital-360-spectrum"
+            />
+          </div>
+
+          {/* Borderless Right-Side Editorial Lyrics (State B: Orbital assembly shifted left) */}
+          {isOrbitalLyricsOpen && (
+            <div
+              data-testid="orbital-lyrics-panel"
+              className="pointer-events-auto fixed top-20 right-8 bottom-32 overflow-hidden"
+              style={{
+                left:
+                  viewport.width >= 960
+                    ? `${Math.max(
+                        Math.round(viewport.width * 0.55),
+                        Math.round(placement.centerX + placement.discRadiusPx * 1.14 + 78),
+                      )}px`
+                    : '24px',
+                transition:
+                  !shouldSnapResume && policy.modeTransitionMs > 0
+                    ? `opacity ${Math.round(policy.modeTransitionMs * 0.72)}ms cubic-bezier(0.22, 1, 0.36, 1)`
+                    : 'none',
+              }}
+            >
+              <NowPlayingLyricsPanel
+                sourceLabel={lyricsSourceLabel}
+                isLoadingLyrics={isLoadingLyrics}
+                isLrcLyrics={isLrcLyrics}
+                isTxtLyrics={isTxtLyrics}
+                lyricGroups={lyricGroups}
+                effectiveActiveLyricIdx={activeLyricIndex}
+                resolvedLyrics={resolvedLyrics}
+                isManualScrolling={isManualScrolling}
+                accentHex={adaptiveTheme.focusAccentHex}
+                lyricsContainerRef={lyricsContainerRef}
+                activeLineRef={activeLineRef}
+                onManualScroll={handleManualLyricsScroll}
+                onSeekToLine={handleSeekToLyricLine}
+                onResyncLyrics={snapBackToLyrics}
+                onOpenLyricsEditor={openLyricsEditorModal}
+                onImportLyricsFile={handleImportLyricsClick}
+              />
+            </div>
+          )}
+
+          {/* Safe-Zone Title, Artist, Minimal Tech Spec & Minimal Shared Controls */}
+          <div
+            data-testid="orbital-safe-zone-footer"
+            className="pointer-events-auto fixed inset-x-0 bottom-5 flex flex-col items-center gap-2 px-6 text-center"
+          >
+            <div className="max-w-[min(640px,90vw)]">
+              <h1
+                data-testid="orbital-track-title"
+                title={activeTitle}
+                className="font-display truncate text-[22px] font-semibold tracking-[-0.02em]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {activeTitle}
+              </h1>
+              <p
+                data-testid="orbital-track-artist"
+                className="mt-0.5 truncate text-[13.5px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {activeArtist}
+                {activeTechSummary ? ` · ${activeTechSummary}` : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <NveSharedControls
+                density="minimal"
+                hasTrack={Boolean(localTrack)}
+                isPlaying={hasPlayIntent}
+                shuffleEnabled={ui.shuffle}
+                repeatMode={ui.repeat}
+                autoNextEnabled={ui.autoNext}
+                remainingReplays={playback.remainingReplays ?? 0}
+                accentHex={adaptiveTheme.focusAccentHex}
+                accentGlowRgb={palette.glowRgb}
+                primaryButtonBg={'var(--text-primary)'}
+                primaryButtonFg={'var(--bg-base)'}
+                onOpenQueue={() => setIsQueuePopoverOpen((prev) => !prev)}
+                testIdPrefix="orbital-controls"
+              />
+              <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+              <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
+              <button
+                type="button"
+                data-testid="btn-orbital-lyrics-toggle"
+                aria-pressed={isOrbitalLyricsOpen}
+                onClick={() => setIsOrbitalLyricsOpen((prev) => !prev)}
+                className="inline-flex h-8 items-center rounded-lg px-2.5 text-[12px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                {isOrbitalLyricsOpen ? 'Ẩn lời' : 'Lời bài hát'}
+              </button>
+              <button
+                type="button"
+                data-testid="orbital-fullscreen-toggle"
+                onClick={handleToggleFullscreen}
+                title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              >
+                {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <div className="w-[min(460px,86vw)]">
+              <LiveNowPlayingProgressBar
+                variant="focus"
+                hasTrack={Boolean(localTrack)}
+                durationSec={activeDurationSec}
+                accentColor={adaptiveTheme.focusAccentHex}
+                isLight={isLight}
+                isFocusMode={false}
+                shouldSnapResume={shouldSnapResume}
+                currentTimeTextColor={'var(--text-secondary)'}
+                mutedTextColor={'var(--text-muted)'}
+              />
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Floating Playback Error Banner (Never shifts layout) */}
       {playbackError && (
@@ -2259,21 +2597,45 @@ export function NowPlayingPage() {
       )}
 
       {/* =================================================================== */}
-      {/* BOTTOM SAMPLE 2 TRANSPORT BAR (Standard Mode Only)                  */}
+      {/* MODE A HORIZONTAL SPECTRUM + SHARED BOTTOM TRANSPORT BAR            */}
       {/* =================================================================== */}
-      {!isFocusMode && (
+      {isStandardMode && (
+        <div
+          data-testid="now-playing-horizontal-spectrum-strip"
+          className="relative z-30 h-12 w-full shrink-0 px-0 sm:h-16"
+        >
+          <NveSpectrumCanvas
+            variant="horizontal"
+            styleMode={activeSpectrumStyle}
+            visible={spectrumVisible}
+            isPlaying={isActuallyPlaying}
+            spectrumEnabled={spectrumEnabled}
+            pureAudioRequested={pureAudioRequested}
+            isHidden={foregroundResume.isHidden}
+            reducedMotion={policy.reducedMotionEffective}
+            qualityPreset={ui.preferences.uiQualityPreset}
+            intensity={spectrumIntensity}
+            accentColor={adaptiveWaveform.strokeHex}
+            glowRgb={adaptiveWaveform.glowRgb}
+            className="h-full w-full"
+            testId="now-playing-horizontal-spectrum"
+          />
+        </div>
+      )}
+
+      {isStandardMode && (
         <footer
           data-testid="now-playing-bottom-bar"
           aria-label="Thanh điều khiển phát nhạc"
-          className="relative z-30 flex h-[68px] shrink-0 items-center justify-between gap-4 border-t border-[var(--np-divider)] px-6 backdrop-blur-md"
+          className="relative z-30 flex h-[72px] shrink-0 items-center justify-between gap-4 border-t border-[var(--np-divider)] px-5 backdrop-blur-md lg:px-6"
           style={{
             ...standardBarScopedVars,
             background: 'var(--np-surface-bar)',
           }}
         >
-          {/* Compact Left Strip: Miniature artwork + Title + Artist + Favorite */}
-          <div className="flex w-[196px] min-w-0 shrink-0 items-center gap-2.5 xl:w-[224px]">
-            <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[var(--np-divider)] bg-black/15">
+          {/* LEFT CLUSTER: Square Artwork + Title + Artist + Small Favorite */}
+          <div className="flex w-[196px] min-w-0 shrink-0 items-center gap-2.5 xl:w-[240px]">
+            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--np-divider)] bg-black/15">
               <img
                 src={activeThumbUrl}
                 alt={activeTitle}
@@ -2306,6 +2668,7 @@ export function NowPlayingPage() {
             </div>
             <button
               type="button"
+              data-testid="now-playing-bottom-favorite"
               onClick={() => uiStore.toggleFavorite(activeTrackId)}
               title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
               aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
@@ -2314,75 +2677,29 @@ export function NowPlayingPage() {
               <Heart
                 className="h-3.5 w-3.5"
                 style={
-                  isFavorite ? { color: palette.dominant, fill: palette.dominant } : undefined
+                  isFavorite ? { color: activeBarAccentHex, fill: activeBarAccentHex } : undefined
                 }
               />
             </button>
           </div>
 
-          {/* Vertically centered Transport Bar accents using contrast-safe bar tokens */}
-          <div className="flex min-w-0 flex-1 max-w-[540px] flex-col items-center gap-1">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <ShuffleButton
-                enabled={ui.shuffle}
-                accentColor={activeBarAccentHex}
-                onToggle={() => uiStore.toggleShuffle()}
-                size="sm"
-                testId="now-playing-shuffle-btn"
-                neutralClassName="text-[var(--np-text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
-              />
-
-              <button
-                type="button"
-                onClick={() => uiStore.previousTrack()}
-                title="Bài trước"
-                aria-label="Bài trước"
-                data-testid="now-playing-prev-btn"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--np-text-primary)] transition hover:bg-[var(--surface-hover)]"
-              >
-                <SkipBack className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => uiStore.togglePlayPause()}
-                title={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
-                aria-label={hasPlayIntent ? 'Tạm dừng' : 'Phát nhạc'}
-                data-testid="now-playing-play-pause-btn"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--np-text-primary)] text-[var(--np-bg)] shadow-sm transition hover:scale-105 active:scale-95"
-              >
-                {hasPlayIntent ? (
-                  <Pause className="h-4 w-4 fill-current" />
-                ) : (
-                  <Play className="ml-0.5 h-4 w-4 fill-current" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => uiStore.nextTrack()}
-                title="Bài tiếp theo"
-                aria-label="Bài tiếp theo"
-                data-testid="now-playing-next-btn"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--np-text-primary)] transition hover:bg-[var(--surface-hover)]"
-              >
-                <SkipForward className="h-4 w-4" />
-              </button>
-
-              <PlaybackOptionsPopover
-                repeatMode={ui.repeat}
-                autoNextEnabled={ui.autoNext}
-                remainingReplays={playback.remainingReplays}
-                hasActiveTrack={Boolean(localTrack)}
-                accentColor={activeBarAccentHex}
-                onSelectRepeat={(mode) => uiStore.setRepeatMode(mode)}
-                onToggleAutoNext={() => uiStore.toggleAutoNext()}
-                size="sm"
-                placement="top"
-                testId="now-playing-options-btn"
-                neutralClassName="text-[var(--np-text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
-              />
-            </div>
+          {/* CENTER CLUSTER: Classic 5-Button Transport + Integrated Seek Bar */}
+          <div className="flex min-w-0 flex-1 max-w-[560px] flex-col items-center gap-1">
+            <NveSharedControls
+              density="full"
+              includeUtilities={false}
+              hasTrack={Boolean(localTrack)}
+              isPlaying={hasPlayIntent}
+              shuffleEnabled={ui.shuffle}
+              repeatMode={ui.repeat}
+              autoNextEnabled={ui.autoNext}
+              remainingReplays={playback.remainingReplays ?? 0}
+              accentHex={activeBarAccentHex}
+              accentGlowRgb={palette.glowRgb}
+              primaryButtonBg="var(--np-text-primary)"
+              primaryButtonFg="var(--np-bg)"
+              testIdPrefix="now-playing-shared"
+            />
 
             <LiveNowPlayingProgressBar
               variant="standard"
@@ -2395,13 +2712,47 @@ export function NowPlayingPage() {
             />
           </div>
 
-          {/* Right Controls: Quick EQ + Fade + Volume + Focus Mode Button */}
-          <div className="flex shrink-0 items-center justify-end gap-2.5">
+          {/* RIGHT CLUSTER: Quick EQ + Fade + Spectrum + Queue + Volume + Fullscreen */}
+          <div className="flex shrink-0 items-center justify-end gap-1.5 lg:gap-2">
             <QuickEqPopover accentHex={activeBarAccentHex} accentGlowRgb={palette.glowRgb} />
             <PlaybackTransitionControl
               accentHex={activeBarAccentHex}
               accentGlowRgb={palette.glowRgb}
             />
+            <button
+              type="button"
+              data-testid="bar-spectrum-toggle"
+              aria-pressed={spectrumVisible}
+              onClick={() => {
+                const nextNve = {
+                  lastListeningMode: ui.nowPlayingMode,
+                  orbitalEnabled: true,
+                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
+                  spectrumVisible: !spectrumVisible,
+                  spectrumIntensity,
+                  spectrumStyle: activeSpectrumStyle,
+                };
+                uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+              }}
+              title={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+              aria-label={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+              style={spectrumVisible ? { color: activeBarAccentHex } : undefined}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--np-text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
+            >
+              <Activity className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-testid="bar-queue-toggle"
+              aria-expanded={isQueuePopoverOpen}
+              onClick={() => setIsQueuePopoverOpen((prev) => !prev)}
+              title="Hàng đợi phát nhạc"
+              aria-label="Mở hàng đợi phát nhạc"
+              style={isQueuePopoverOpen ? { color: activeBarAccentHex } : undefined}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--np-text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
+            >
+              <ListMusic className="h-4 w-4" />
+            </button>
 
             <div className="flex items-center gap-1.5">
               <button
@@ -2463,13 +2814,17 @@ export function NowPlayingPage() {
 
             <button
               type="button"
-              data-testid="btn-toggle-focus-mode"
-              onClick={() => uiStore.toggleNowPlayingFocusMode()}
-              title="Chế độ Tập trung Vinyl (Focus Vinyl)"
-              aria-label="Chế độ Tập trung Vinyl"
+              data-testid="bar-fullscreen-toggle"
+              onClick={handleToggleFullscreen}
+              title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+              aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
               className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--np-text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
         </footer>

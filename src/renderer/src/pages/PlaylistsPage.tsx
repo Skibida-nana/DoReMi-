@@ -26,7 +26,7 @@ export function PlaylistsPage() {
   };
 
   return (
-    <div data-testid="playlists-page" className="mx-auto flex w-full max-w-[1440px] flex-col pb-24">
+    <div data-testid="playlists-page" className="mx-auto flex w-full max-w-[min(94vw,1760px)] flex-col">
       <EditorialPlaylistGallery
         onRequestCreatePlaylist={() => setShowCreateModal(true)}
       />

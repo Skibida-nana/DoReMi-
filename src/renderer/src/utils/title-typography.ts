@@ -17,23 +17,30 @@ export function resolveNowPlayingTitleTypography(
   const normalizedLen = Array.from((title ?? '').normalize('NFC').trim()).length;
 
   if (mode === 'standard') {
-    if (normalizedLen <= 24) {
+    if (normalizedLen <= 18) {
       return {
-        fontSize: 'clamp(26px, 2.35vw, 40px)',
-        lineHeight: 1.24,
+        fontSize: 'clamp(36px, 4.4vw, 88px)',
+        lineHeight: 1.14,
         maxLines: 3,
       };
     }
-    if (normalizedLen <= 46) {
+    if (normalizedLen <= 34) {
       return {
-        fontSize: 'clamp(22px, 1.9vw, 32px)',
-        lineHeight: 1.26,
+        fontSize: 'clamp(30px, 3.3vw, 64px)',
+        lineHeight: 1.18,
+        maxLines: 3,
+      };
+    }
+    if (normalizedLen <= 54) {
+      return {
+        fontSize: 'clamp(25px, 2.5vw, 46px)',
+        lineHeight: 1.22,
         maxLines: 3,
       };
     }
     return {
-      fontSize: 'clamp(19px, 1.6vw, 26px)',
-      lineHeight: 1.28,
+      fontSize: 'clamp(21px, 2.0vw, 34px)',
+      lineHeight: 1.25,
       maxLines: 3,
     };
   }

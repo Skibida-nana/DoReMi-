@@ -1015,6 +1015,20 @@ export const VinylTurntable = memo(function VinylTurntable({
                 }}
               />
 
+              {/* Layer 4A-bis: Anisotropic-like studio light sheen & disc thickness rim */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background: isLight
+                    ? 'conic-gradient(from 38deg at 50% 50%, rgba(255,255,255,0.28) 0deg, transparent 58deg, rgba(255,255,255,0.16) 180deg, transparent 245deg, rgba(255,255,255,0.28) 360deg)'
+                    : 'conic-gradient(from 38deg at 50% 50%, rgba(255,255,255,0.12) 0deg, transparent 56deg, rgba(255,255,255,0.06) 180deg, transparent 242deg, rgba(255,255,255,0.12) 360deg)',
+                  boxShadow: isLight
+                    ? 'inset 0 1px 2px rgba(255,255,255,0.65), inset 0 -2px 6px rgba(18,22,34,0.12)'
+                    : 'inset 0 1px 2px rgba(255,255,255,0.16), inset 0 -3px 8px rgba(0,0,0,0.65)',
+                }}
+              />
+
               {/* Layer 4B: Realistic LP track-band dividers & inner run-out groove */}
               <div
                 aria-hidden="true"

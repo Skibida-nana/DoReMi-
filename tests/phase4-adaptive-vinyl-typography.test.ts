@@ -549,8 +549,8 @@ test('Phase 4.1: Custom media protocol services expose CORS headers & Focus Lyri
     path.resolve(process.cwd(), 'src/renderer/src/pages/NowPlayingPage.tsx'),
     'utf8',
   );
-  assert.match(npTsx, /'--np-bg':\s*adaptiveTheme\.lightToneHex/);
-  assert.match(npTsx, /'--np-btn-primary-bg':\s*adaptiveTheme\.lightZonePrimaryBtnBg/);
+  assert.match(npTsx, /'--np-bg':\s*'var\(--bg-base\)'/);
+  assert.match(npTsx, /'--np-btn-primary-bg':\s*'var\(--user-accent\)'/);
   assert.ok(
     computeContrastRatio(
       { r: 16, g: 18, b: 25 },

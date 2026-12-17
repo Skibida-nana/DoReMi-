@@ -1,0 +1,303 @@
+/**
+ * Read-only Audio Telemetry Foundation for NVE visualizers (Now Playing horizontal,
+ * Focus Vinyl visible-arc, Orbital Vinyl 360-degree).
+ *
+ * Strictly non-blocking, bounded, and isolated from real-time audio execution:
+ * - Never generates synthetic spectrum data when telemetry is unavailable.
+ * - Never alters output PCM, DSP, or Pure Audio state.
+ * - Respects Pure Audio mode, disabled spectrum, paused state, hidden window, and Reduced Motion.
+ * - Matches backend buffer-size expectations (e.g., WebAudio frequencyBinCount = 512/1024
+ *   and Native NALI_SPECTRUM_BINS) via bounded raw read + perceptual aggregation into <= 256 bins.
+ */
+
+export const MAX_TELEMETRY_SPECTRUM_BINS = 256;
+export const MAX_RAW_BACKEND_BINS = 2048;
+
+export type TelemetryUnavailableReason =
+  | 'pure-audio'
+  | 'spectrum-disabled'
+  | 'paused'
+  | 'hidden'
+  | 'reduced-motion'
+  | 'unavailable';
+
+export interface AudioSpectrumSource {
+  readSpectrumData(target: Uint8Array): boolean;
+  getAnalyserBinCount(): number;
+}
+
+export interface AudioTelemetrySampleContext {
+  isPlaying: boolean;
+  spectrumEnabled: boolean;
+  pureAudioRequested: boolean;
+  isHidden: boolean;
+  reducedMotion: boolean;
+}
+
+export interface AudioTelemetrySampleResult {
+  available: boolean;
+  binCount: number;
+  rawBinCount: number;
+  reason: TelemetryUnavailableReason | null;
+}
+
+export type NveSpectrumRingVariant = 'horizontal' | 'arc' | 'orbital';
+
+export interface AdaptiveWaveformColorResult {
+  strokeHex: string;
+  glowRgb: string;
+  contrastRatio: number;
+}
+
+function clampByte(v: number): number {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function relLuminance(r: number, g: number, b: number): number {
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function contrast(l1: number, l2: number): number {
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+/**
+ * Resolves background-aware waveform foreground color targeting >= 3:1 contrast
+ * while preserving hue identity. Memoizable per track/theme/mode (zero per-frame cost).
+ */
+export function resolveAdaptiveWaveformColor(input: {
+  accentHex: string;
+  themeMode: 'dark' | 'light';
+  bgHex?: string;
+}): AdaptiveWaveformColorResult {
+  const baseRgb = parseHexRgb(input.accentHex) ?? [139, 92, 246];
+  const bgRgb =
+    (input.bgHex ? parseHexRgb(input.bgHex) : null) ??
+    (input.themeMode === 'light' ? [242, 244, 248] : [14, 16, 22]);
+  const bgLum = relLuminance(bgRgb[0], bgRgb[1], bgRgb[2]);
+
+  let [r, g, b] = baseRgb;
+  let ratio = contrast(relLuminance(r, g, b), bgLum);
+
+  // Nudge luminance away from representative background until >= 3.2:1 or clamped
+  for (let step = 0; step < 10 && ratio < 3.2; step += 1) {
+    if (bgLum < 0.35) {
+      // Dark background -> brighten waveform preserving hue ratio
+      r = clampByte(r + (255 - r) * 0.2);
+      g = clampByte(g + (255 - g) * 0.2);
+      b = clampByte(b + (255 - b) * 0.2);
+    } else {
+      // Light background -> deepen waveform preserving hue ratio
+      r = clampByte(r * 0.8);
+      g = clampByte(g * 0.8);
+      b = clampByte(b * 0.8);
+    }
+    ratio = contrast(relLuminance(r, g, b), bgLum);
+  }
+
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return {
+    strokeHex: `#${toHex(r)}${toHex(g)}${toHex(b)}`,
+    glowRgb: `${r}, ${g}, ${b}`,
+    contrastRatio: Number(ratio.toFixed(2)),
+  };
+}
+
+export function computeSpectrumRingGeometry(
+  variant: NveSpectrumRingVariant,
+  discRadiusPx: number,
+) {
+  if (variant === 'arc') {
+    // Detached external soundwave: sits 30px+ outside the circular progress arc
+    // (progress arc is ~discRadiusPx + 14..24px), with generous 56px peak displacement.
+    return {
+      baseRadiusPx: discRadiusPx + 54,
+      maxExtendPx: 56,
+      startAngle: -Math.PI * 0.55,
+      endAngle: Math.PI * 0.55,
+    };
+  }
+  // Orbital: dedicated outer lane for enlarged record + expressive Fluid Wave
+  return {
+    baseRadiusPx: Math.round(discRadiusPx * 1.14 + 14),
+    maxExtendPx: 54,
+    startAngle: -Math.PI / 2,
+    endAngle: Math.PI * 1.5,
+  };
+}
+
+export class BoundedAudioTelemetrySession {
+  private outputBuffer: Uint8Array;
+  private rawBuffer: Uint8Array;
+  private disposed = false;
+
+  constructor(outputBins: number = MAX_TELEMETRY_SPECTRUM_BINS) {
+    const safeBins = Math.max(16, Math.min(MAX_TELEMETRY_SPECTRUM_BINS, Math.floor(outputBins)));
+    this.outputBuffer = new Uint8Array(safeBins);
+    this.rawBuffer = new Uint8Array(Math.max(512, safeBins));
+  }
+
+  getBuffer(): Uint8Array {
+    return this.outputBuffer;
+  }
+
+  isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  sample(
+    source: AudioSpectrumSource,
+    context: AudioTelemetrySampleContext,
+  ): AudioTelemetrySampleResult {
+    if (this.disposed) {
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'unavailable' };
+    }
+    if (context.isHidden) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'hidden' };
+    }
+    if (context.reducedMotion) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'reduced-motion' };
+    }
+    if (context.pureAudioRequested) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'pure-audio' };
+    }
+    if (!context.spectrumEnabled) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'spectrum-disabled' };
+    }
+    if (!context.isPlaying) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'paused' };
+    }
+
+    const rawBinCount = Math.min(MAX_RAW_BACKEND_BINS, Math.max(0, source.getAnalyserBinCount()));
+    if (rawBinCount <= 0) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount: 0, reason: 'unavailable' };
+    }
+
+    if (this.rawBuffer.length < rawBinCount) {
+      this.rawBuffer = new Uint8Array(rawBinCount);
+    }
+
+    const ok = source.readSpectrumData(this.rawBuffer);
+    if (!ok) {
+      this.outputBuffer.fill(0);
+      return { available: false, binCount: 0, rawBinCount, reason: 'unavailable' };
+    }
+
+    const outCount = Math.min(this.outputBuffer.length, rawBinCount);
+    if (rawBinCount <= this.outputBuffer.length) {
+      for (let i = 0; i < outCount; i += 1) {
+        this.outputBuffer[i] = this.rawBuffer[i] ?? 0;
+      }
+      for (let i = outCount; i < this.outputBuffer.length; i += 1) {
+        this.outputBuffer[i] = 0;
+      }
+      return { available: true, binCount: outCount, rawBinCount, reason: null };
+    }
+
+    // Perceptual peak-preserving downsampling from rawBinCount -> outputBuffer.length
+    const ratio = rawBinCount / this.outputBuffer.length;
+    for (let i = 0; i < this.outputBuffer.length; i += 1) {
+      const start = Math.floor(i * ratio);
+      const end = Math.max(start + 1, Math.min(rawBinCount, Math.floor((i + 1) * ratio)));
+      let peak = 0;
+      for (let j = start; j < end; j += 1) {
+        const val = this.rawBuffer[j] ?? 0;
+        if (val > peak) peak = val;
+      }
+      this.outputBuffer[i] = peak;
+    }
+
+    return { available: true, binCount: this.outputBuffer.length, rawBinCount, reason: null };
+  }
+
+  dispose(): void {
+    this.outputBuffer.fill(0);
+    this.rawBuffer.fill(0);
+    this.disposed = true;
+  }
+}
+
+const SPECTRUM_LOG_MIN_HZ = Math.log10(36);
+const SPECTRUM_LOG_MAX_HZ = Math.log10(16000);
+const SPECTRUM_ASSUMED_NYQUIST_HZ = 24000;
+
+/**
+ * Samples an expressive, normalized `[0..1]` magnitude for a logarithmic spectrum bar `[normStart..normEnd]`
+ * from real FFT byte bins (`0..255`). Uses fractional linear interpolation when a bar maps to `< 1.5` FFT bins
+ * (eliminating low-frequency flat plateaus / staircase artifacts) and a weighted peak+average blend for wider
+ * upper-frequency bands, with gentle perceptual HF balance and zero synthetic/random data.
+ */
+export function sampleInterpolatedSpectrumBar(
+  raw: Uint8Array,
+  binCount: number,
+  normStart: number,
+  normEnd: number,
+  intensity: number,
+): { normalized: number; rawPeak: number } {
+  if (binCount <= 0 || raw.length === 0) {
+    return { normalized: 0, rawPeak: 0 };
+  }
+
+  const t0 = Math.max(0, Math.min(1, normStart));
+  const t1 = Math.max(t0, Math.min(1, normEnd));
+  const tCenter = (t0 + t1) * 0.5;
+  const f0 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t0 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
+  const f1 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t1 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
+  const fCenter = Math.sqrt(f0 * f1);
+
+  const exactB0 = (f0 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
+  const exactB1 = (f1 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
+  const exactCenter = Math.max(0, Math.min(binCount - 1, (fCenter / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount));
+
+  let sampledByte = 0;
+  let rawPeak = 0;
+
+  if (exactB1 - exactB0 < 1.5) {
+    const lo = Math.max(0, Math.min(binCount - 1, Math.floor(exactCenter)));
+    const hi = Math.max(0, Math.min(binCount - 1, lo + 1));
+    const frac = Math.max(0, Math.min(1, exactCenter - lo));
+    const vLo = raw[lo] ?? 0;
+    const vHi = raw[hi] ?? vLo;
+    sampledByte = vLo + (vHi - vLo) * frac;
+    rawPeak = Math.max(vLo, vHi);
+  } else {
+    const b0 = Math.max(0, Math.min(binCount - 1, Math.floor(exactB0)));
+    const b1 = Math.max(b0, Math.min(binCount - 1, Math.ceil(exactB1)));
+    let sum = 0;
+    let count = 0;
+    for (let b = b0; b <= b1; b += 1) {
+      const v = raw[b] ?? 0;
+      if (v > rawPeak) rawPeak = v;
+      sum += v;
+      count += 1;
+    }
+    const avg = count > 0 ? sum / count : 0;
+    sampledByte = 0.62 * rawPeak + 0.38 * avg;
+  }
+
+  const clampedIntensity = Math.max(0.15, Math.min(1, intensity));
+  const hfBalance = 1 + tCenter * 0.26;
+  const scaled = Math.min(255, sampledByte * hfBalance);
+  const normalized = Math.min(1, Math.pow(scaled / 255, 0.8) * clampedIntensity * 1.44);
+  return { normalized, rawPeak };
+}

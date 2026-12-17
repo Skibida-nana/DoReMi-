@@ -83,9 +83,12 @@ export function EditorialPlaylistGallery({
   const playlists = ui.playlists;
   const userAccent = uiStore.getUserAccentPalette();
   const [showQuickJump, setShowQuickJump] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1440,
-  );
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
+  const viewportWidth = viewportSize.width;
+  const viewportHeight = viewportSize.height;
 
   const cardNodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const prevOffsetByIdRef = useRef<Map<string, number>>(new Map());
@@ -94,7 +97,8 @@ export function EditorialPlaylistGallery({
   const pendingRafIdsRef = useRef<number[]>([]);
 
   useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
+    const onResize = () =>
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -134,6 +138,10 @@ export function EditorialPlaylistGallery({
   }, [playlists, ui.selectedGalleryIndex]);
 
   const compact = viewportWidth < 1260;
+  const galleryScale = Math.max(
+    0.76,
+    Math.min(1.4, Math.min(viewportWidth / 1380, Math.max(320, viewportHeight - 230) / 540)),
+  );
   const maxVisibleSlots = viewportWidth < 1080 ? 5 : 7;
   const isLight = ui.preferences.themeMode === 'light';
   const reducedMotion = ui.preferences.reducedMotion;
@@ -318,7 +326,7 @@ export function EditorialPlaylistGallery({
       aria-label="Editorial Playlist Gallery"
       data-testid="editorial-playlist-gallery"
       data-gallery-direction={String(activeDirectionRef.current)}
-      className="relative flex min-h-[calc(100vh-176px)] flex-col justify-between overflow-hidden rounded-[32px] select-none"
+      className="relative flex min-h-[calc(100vh-204px)] flex-col justify-between overflow-hidden rounded-[32px] select-none"
     >
       {/* Layer 3: Dedicated Editorial Background Typography strictly behind Playlist Portrait Cards */}
       <HomeEditorialTypography
@@ -402,10 +410,10 @@ export function EditorialPlaylistGallery({
       <div
         data-testid="editorial-gallery-stage"
         className="relative z-20 mx-auto flex w-full flex-1 items-center justify-center overflow-visible"
-        style={{ minHeight: compact ? 375 : 464 }}
+        style={{ minHeight: Math.round(448 * galleryScale) }}
       >
         {stableCards.map(({ item: playlist, itemIndex, offset }) => {
-          const geo = getEditorialCardGeometry(offset, compact);
+          const geo = getEditorialCardGeometry(offset, compact, galleryScale);
           const isCenter = offset === 0;
           const cardPalette = uiStore.getPaletteForPlaylist(playlist);
 
