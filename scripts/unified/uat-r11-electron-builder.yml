@@ -1,0 +1,59 @@
+appId: com.notmusic.unified.uat
+productName: NỐT Unified UAT
+copyright: Copyright © 2026 NỐT
+
+directories:
+  buildResources: build
+  output: release/not-v1.2.0-unified-uat-r11
+
+files:
+  - out/**/*
+  - package.json
+  - "!src/**"
+  - "!tests/**"
+  - "!scripts/**"
+  - "!backups/**"
+  - "!qa/**"
+  - "!docs/**"
+  - "!dist/**"
+  - "!release/**"
+  - "!.ai-context/**"
+  - "!.github/**"
+  - "!*.md"
+  - "!**/*.map"
+
+asar: true
+asarUnpack:
+  - "node_modules/better-sqlite3/**"
+
+extraResources:
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: resources/codecs/manifest.json
+    to: codecs/manifest.json
+  - from: build/icon.ico
+    to: icon.ico
+  - from: build/brand/raster
+    to: brand
+    filter:
+      - icon-64.png
+      - icon-light-64.png
+      - icon-256.png
+      - icon-light-256.png
+  - from: build/tray.ico
+    to: tray/tray.ico
+  - from: build/tray.png
+    to: tray/tray.png
+
+npmRebuild: false
+
+win:
+  executableName: NOT-UNIFIED-UAT
+  icon: build/icon.ico
+  target:
+    - target: dir
+      arch:
+        - x64
+  requestedExecutionLevel: asInvoker
+
+publish: null

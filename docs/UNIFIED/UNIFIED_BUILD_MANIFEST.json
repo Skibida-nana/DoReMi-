@@ -1,15 +1,16 @@
 {
-  "releaseName": "NOT-v1.2.0-unified-uat-r10",
+  "releaseName": "NOT-v1.2.0-unified-uat-r11",
   "branch": "feature/not-v1.2.0-unified",
   "commonAncestor": "ab1f5fb9c36a0c0219b3ac19c0f908c7e306c6e4",
   "nveCheckpointCommit": "37a2b20839c0ebf0b8cf1928a84c89c0d8489bb2",
   "unifiedMergeCommit": "b3bf2110ce39df266267e3b366dea8e5592a293f",
   "r9Fix1CheckpointCommit": "4d59e06c8a3361aa6bccc8b93da598d37ac838ca",
-  "executable": "release/not-v1.2.0-unified-uat-r10/win-unpacked/NOT-UNIFIED-UAT.exe",
-  "launcher": "release/not-v1.2.0-unified-uat-r10/Launch-NOT-UNIFIED-UAT.cmd",
+  "r10BaselineCommit": "d4064bcd4258c452df4d67d26bb68ddf78d835d0",
+  "executable": "release/not-v1.2.0-unified-uat-r11/win-unpacked/NOT-UNIFIED-UAT.exe",
+  "launcher": "release/not-v1.2.0-unified-uat-r11/Launch-NOT-UNIFIED-UAT.cmd",
   "sha256": {
-    "NOT-UNIFIED-UAT.exe": "a2e065af3c74f917e19d7ab16bb178464b8843afb5bde8012f2d2f423236713b",
-    "app.asar": "b6f8529f2ad43483c76d09d65c9556ff88c2da6f7e601a1fe18629ea71de4ecc",
+    "NOT-UNIFIED-UAT.exe": "ec4c2a93abce0575aa07dbe1592e917c2188a14199e65cb241820bd35c7edbfc",
+    "app.asar": "f5972cba9e17bf7b6e399048328a087550acd82feb0202a925349a6c433105fd",
     "better-sqlite3/prebuilds/win32-x64.node": "2442992c114c9dcaa299c2495370f09a890e02706e96c642f9f8d61ce2998848"
   }
 }

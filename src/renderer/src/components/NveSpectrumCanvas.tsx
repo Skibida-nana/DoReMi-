@@ -3,6 +3,7 @@ import type { NveSpectrumStyle, UiQualityPreset } from '../../../shared/types/st
 import { playerActions } from '../stores/player-store';
 import {
   BoundedAudioTelemetrySession,
+  computeMirroredSpectrumNormRange,
   computeSpectrumRingGeometry,
   sampleInterpolatedSpectrumBar,
   type NveSpectrumRingVariant,
@@ -83,8 +84,8 @@ export function NveSpectrumCanvas({
         : 160
       : variant === 'orbital-horizontal'
         ? qualityPreset === 'power-saver'
-          ? 160
-          : 288
+          ? 180
+          : 360
         : variant === 'arc'
           ? qualityPreset === 'power-saver'
             ? 84
@@ -178,17 +179,25 @@ export function NveSpectrumCanvas({
       for (let i = 0; i < props.barCount; i += 1) {
         let targetVal = 0;
         if (sample.available && sample.binCount > 0) {
-          // For 360° Orbital, fold spectrum symmetrically so 12 o'clock has zero seam
-          const half = Math.max(1, props.barCount / 2);
-          const normPos =
-            variant === 'orbital'
-              ? i <= half
-                ? i / half
-                : (props.barCount - i) / half
-              : i / Math.max(1, props.barCount - 1);
-          const span = 1 / Math.max(1, variant === 'orbital' ? half : props.barCount);
-          const t0 = Math.max(0, normPos);
-          const t1 = Math.min(1, normPos + span);
+          let t0: number;
+          let t1: number;
+          if (variant === 'orbital-horizontal') {
+            const mirrored = computeMirroredSpectrumNormRange(i, props.barCount);
+            t0 = mirrored.t0;
+            t1 = mirrored.t1;
+          } else {
+            // For 360° Orbital, fold spectrum symmetrically so 12 o'clock has zero seam
+            const half = Math.max(1, props.barCount / 2);
+            const normPos =
+              variant === 'orbital'
+                ? i <= half
+                  ? i / half
+                  : (props.barCount - i) / half
+                : i / Math.max(1, props.barCount - 1);
+            const span = 1 / Math.max(1, variant === 'orbital' ? half : props.barCount);
+            t0 = Math.max(0, normPos);
+            t1 = Math.min(1, normPos + span);
+          }
 
           const sampled = sampleInterpolatedSpectrumBar(
             raw,
@@ -200,7 +209,10 @@ export function NveSpectrumCanvas({
           if (sampled.rawPeak > 0) nonZeroBins += 1;
           if (sampled.rawPeak > maxVal) maxVal = sampled.rawPeak;
           sumVal += sampled.rawPeak;
-          targetVal = sampled.normalized;
+          targetVal =
+            variant === 'orbital-horizontal'
+              ? Math.min(1, sampled.normalized * (1 + t0 * 0.42))
+              : sampled.normalized;
         }
 
         const prev = smoothed[i] ?? 0;
@@ -270,37 +282,16 @@ export function NveSpectrumCanvas({
       if (variant === 'orbital-horizontal') {
         const axisY = props.centerY > 0 ? props.centerY : height * 0.43;
         const maxExtend = Math.min(Math.round(height * 0.17), 136) * clampedIntensity;
-        const gap = 1.25;
-        const barWidth = Math.max(1.8, (width - gap * (props.barCount - 1)) / props.barCount);
+        const gap = 1.6;
+        const barWidth = Math.max(1.4, (width - gap * (props.barCount - 1)) / props.barCount);
 
-        // Symmetric vertical energy bars around the vinyl centerline
+        // Crisp, distinct mirrored vertical energy bars around the vinyl centerline (no solid-block envelope)
         for (let i = 0; i < props.barCount; i += 1) {
           const mag = smoothed[i] ?? 0;
           const halfH = Math.max(1.5, mag * maxExtend);
           const x = i * (barWidth + gap);
-          ctx.globalAlpha = 0.24 + mag * 0.56;
+          ctx.globalAlpha = 0.28 + mag * 0.66;
           ctx.fillRect(x, axisY - halfH, barWidth, halfH * 2);
-        }
-
-        // Smooth mirrored upper & lower contour lines for musical continuity
-        for (const sign of [-1, 1] as const) {
-          ctx.beginPath();
-          for (let i = 0; i < props.barCount; i += 1) {
-            const mag = smoothed[i] ?? 0;
-            const x = i * (barWidth + gap) + barWidth * 0.5;
-            const y = axisY + sign * Math.max(2, mag * maxExtend);
-            if (i === 0) {
-              ctx.moveTo(x, y);
-            } else {
-              const prevMag = smoothed[i - 1] ?? 0;
-              const prevX = (i - 1) * (barWidth + gap) + barWidth * 0.5;
-              const prevY = axisY + sign * Math.max(2, prevMag * maxExtend);
-              ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
-            }
-          }
-          ctx.globalAlpha = 0.72;
-          ctx.lineWidth = 2.0;
-          ctx.stroke();
         }
       } else if (variant === 'horizontal') {
         const gap = 1.5;

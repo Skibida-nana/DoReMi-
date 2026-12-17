@@ -22,8 +22,10 @@ import {
 import { uiStore, useUiState } from '../stores/ui-store';
 import { useUiAnimationPolicy } from '../utils/animation-policy';
 import { formatDurationSeconds } from '../utils/formatters';
+import { isRemoteTrackId } from '../../../shared/contracts/connect-api';
 import { getVolumeSliderVisualState } from '../utils/volume-slider';
 import { CrossfadeArtwork } from './CrossfadeArtwork';
+import { HybridWaveformSeekBar } from './HybridWaveformSeekBar';
 import { PlaybackErrorBanner } from './PlaybackErrorBanner';
 import { ShuffleButton } from './PlaybackModeControls';
 import { PlaybackOptionsPopover } from './PlaybackOptionsPopover';
@@ -40,45 +42,6 @@ const MiniPlayerTimeReadout = memo(function MiniPlayerTimeReadout({
     <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-muted)]">
       {formatDurationSeconds(hasTrack ? currentTime : 0)} / {formatDurationSeconds(duration)}
     </span>
-  );
-});
-
-const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
-  hasTrack,
-  duration,
-  accentColor,
-}: {
-  hasTrack: boolean;
-  duration: number;
-  accentColor: string;
-}) {
-  const rawTime = usePlaybackTimeSeconds();
-  const currentTime = hasTrack ? rawTime : 0;
-  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-
-  return (
-    <div className="relative mt-1.5 flex items-center">
-      <div className="pointer-events-none h-[3px] w-full overflow-hidden rounded-full bg-[var(--slider-track)]">
-        <div
-          className="h-full rounded-full transition-[width] duration-200"
-          style={{
-            width: `${progressPct}%`,
-            backgroundColor: accentColor,
-          }}
-        />
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={Math.max(1, duration)}
-        step={0.5}
-        disabled={!hasTrack}
-        value={Math.min(currentTime, Math.max(1, duration))}
-        onChange={(e) => uiStore.seek(Number(e.target.value))}
-        aria-label="Tua tiến độ phát nhạc"
-        className="absolute inset-0 h-3 w-full cursor-pointer opacity-0 disabled:cursor-default"
-      />
-    </div>
   );
 });
 
@@ -130,6 +93,10 @@ export function MiniPlayer() {
     : 'Sẵn sàng phát lossless';
 
   const isPlaying = Boolean(localTrack && playback.status === 'playing');
+  const isRemote = Boolean(activeTrackId && isRemoteTrackId(activeTrackId));
+  const audioLabSettings = uiStore.getAudioLabSettings();
+  const spectrumEnabled = audioLabSettings.spectrumEnabled !== false;
+  const pureAudioRequested = spectrumEnabled && playerActions.getAnalyserBinCount() === 0;
   const playbackError =
     localTrack && playback.status === 'error' ? playback.errorMessage : null;
   const duration = localTrack
@@ -300,11 +267,21 @@ export function MiniPlayer() {
               </span>
             </div>
 
-            {/* Thin progress bar (isolated from outer MiniPlayer re-renders on timeupdate) */}
-            <MiniPlayerProgressBar
+            {/* Hybrid Waveform Seek Bar (replaces thin progress line while preserving MiniPlayer layout) */}
+            <HybridWaveformSeekBar
+              trackId={activeTrackId}
+              modifiedAtMs={localTrack?.modified_at_ms}
+              fileSizeBytes={localTrack?.file_size_bytes}
+              isRemoteTrack={isRemote}
               hasTrack={hasTrack}
               duration={duration}
               accentColor={userAccent.activeHex}
+              isPlaying={isPlaying}
+              spectrumEnabled={spectrumEnabled}
+              pureAudioRequested={pureAudioRequested}
+              reducedMotion={policy.reducedMotionEffective}
+              isLight={isLight}
+              onSeek={(timeSec) => uiStore.seek(timeSec)}
             />
           </div>
         </div>

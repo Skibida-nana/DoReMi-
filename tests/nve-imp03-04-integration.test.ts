@@ -6,11 +6,19 @@ import { getEditorialCardGeometry } from '../src/renderer/src/utils/gallery-moti
 import { resolveNowPlayingTitleTypography } from '../src/renderer/src/utils/title-typography';
 import {
   BoundedAudioTelemetrySession,
+  computeMirroredSpectrumNormRange,
   computeSpectrumRingGeometry,
   resolveAdaptiveWaveformColor,
   sampleInterpolatedSpectrumBar,
   type AudioSpectrumSource,
 } from '../src/renderer/src/utils/audio-telemetry';
+import {
+  BoundedWaveformCache,
+  buildWaveformCacheKey,
+  computeAdaptiveWaveformBarCount,
+  computeSeekTimeFromPointer,
+  downsampleWaveformBins,
+} from '../src/renderer/src/utils/waveform-seek';
 import {
   computeFocusRadialLayout,
   computeOrbitalLyricsRegionLayout,
@@ -485,4 +493,59 @@ test('FIX8 Predictive Auto Continue, Queue scrollability, Light Theme artwork re
   assert.ok(npSrc.includes('testId="orbital-360-spectrum"'));
   const orbitalRing = computeSpectrumRingGeometry('orbital', 240);
   assert.ok(orbitalRing.maxExtendPx >= 54);
+});
+
+test('FIX2 Hybrid Waveform Seek Bar & Symmetric Mirrored Orbital Soundwave', () => {
+  // 1. Seek position clamping & unknown duration safety
+  assert.equal(computeSeekTimeFromPointer(150, 100, 200, 120), 30);
+  assert.equal(computeSeekTimeFromPointer(50, 100, 200, 120), 0);
+  assert.equal(computeSeekTimeFromPointer(400, 100, 200, 120), 120);
+  assert.equal(computeSeekTimeFromPointer(150, 100, 200, 0), 0);
+  assert.equal(computeSeekTimeFromPointer(150, 100, 0, 120), 0);
+
+  // 2. Adaptive density & whole-track peak/RMS downsampling
+  assert.equal(computeAdaptiveWaveformBarCount(180), 48);
+  assert.equal(computeAdaptiveWaveformBarCount(450), 100);
+  assert.equal(computeAdaptiveWaveformBarCount(900), 132);
+
+  const bins = Array.from({ length: 200 }, (_, idx) => ({
+    min: idx < 100 ? -0.15 : -0.9,
+    max: idx < 100 ? 0.15 : 0.9,
+    rms: idx < 100 ? 0.08 : 0.65,
+  }));
+  const bars = downsampleWaveformBins(bins, 80);
+  assert.equal(bars.length, 80);
+  assert.ok(bars[60]! > bars[10]! + 0.4, 'Downsampled waveform must preserve quiet vs loud contrast');
+
+  // 3. Bounded cache LRU & metadata invalidation
+  const k1 = buildWaveformCacheKey('t1', 1000, 5000);
+  const k2 = buildWaveformCacheKey('t1', 2000, 5000);
+  assert.notEqual(k1, k2);
+  const cache = new BoundedWaveformCache(4);
+  for (let i = 0; i < 6; i += 1) cache.set(`k${i}`, [0.5]);
+  assert.equal(cache.size(), 4);
+  assert.equal(cache.get('k0'), undefined);
+  assert.ok(cache.get('k5'));
+
+  // 4. Exact left-right symmetry for odd and even bar counts
+  for (const count of [360, 361]) {
+    for (let i = 0; i < Math.floor(count / 2); i += 1) {
+      const left = computeMirroredSpectrumNormRange(i, count);
+      const right = computeMirroredSpectrumNormRange(count - 1 - i, count);
+      assert.ok(Math.abs(left.t0 - right.t0) < 1e-9);
+      assert.ok(Math.abs(left.t1 - right.t1) < 1e-9);
+    }
+  }
+
+  // 5. MiniPlayer mounts HybridWaveformSeekBar & skips remote full-track downloads
+  const mpSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'components', 'MiniPlayer.tsx'),
+    'utf8',
+  );
+  assert.ok(mpSrc.includes('<HybridWaveformSeekBar'));
+  const wfSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'components', 'HybridWaveformSeekBar.tsx'),
+    'utf8',
+  );
+  assert.ok(wfSrc.includes('if (isRemoteTrack'));
 });

@@ -301,3 +301,21 @@ export function sampleInterpolatedSpectrumBar(
   const normalized = Math.min(1, Math.pow(scaled / 255, 0.8) * clampedIntensity * 1.44);
   return { normalized, rawPeak };
 }
+
+/**
+ * Computes left-right symmetric `[t0, t1]` normalized frequency ranges around the horizontal center,
+ * ensuring identical baseline geometry and energy distribution on both sides for odd or even bar counts.
+ */
+export function computeMirroredSpectrumNormRange(
+  index: number,
+  barCount: number,
+): { t0: number; t1: number } {
+  const safeCount = Math.max(1, barCount);
+  if (safeCount === 1) return { t0: 0, t1: 1 };
+  const mid = (safeCount - 1) / 2;
+  const distFromCenter = Math.abs(index - mid) / mid;
+  const span = 1 / Math.max(1, safeCount / 2);
+  const t0 = Math.max(0, Math.min(1, distFromCenter));
+  const t1 = Math.max(t0, Math.min(1, distFromCenter + span));
+  return { t0, t1 };
+}
