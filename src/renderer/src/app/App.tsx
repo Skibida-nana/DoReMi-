@@ -8,8 +8,12 @@ import { TopHeader } from '../components/TopHeader';
 import { HomePage } from '../pages/HomePage';
 import { ConnectPlaybackLifecycle, connectStore } from '../stores/connect-store';
 import { libraryStore } from '../stores/library-store';
-import { playerActions } from '../stores/player-store';
+import { playerActions, usePlaybackCoreState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
+import {
+  getCachedAdaptiveArtworkTheme,
+  resolveAdaptiveArtworkTheme,
+} from '../utils/adaptive-artwork';
 import { useForegroundResumeState, useUiAnimationPolicy } from '../utils/animation-policy';
 import { resolveGlobalAppShortcut } from '../utils/keyboard-shortcuts';
 import {
@@ -66,6 +70,8 @@ const StatisticsPage = lazy(() =>
 
 export function App() {
   const ui = useUiState();
+  const playbackCore = usePlaybackCoreState();
+  const activeTrackId = playbackCore.currentTrackId;
   const policy = useUiAnimationPolicy(ui.preferences);
   useForegroundResumeState();
   const palette = uiStore.getCurrentPalette();
@@ -127,6 +133,40 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!ui.preferences.dynamicAlbumColors || !activeTrackId) {
+      return;
+    }
+    let cancelled = false;
+    const coverUrl = uiStore.getCoverForTrack(activeTrackId, 'thumb');
+    const cached = getCachedAdaptiveArtworkTheme({
+      artworkUrl: coverUrl,
+      themeMode: effectiveThemeMode,
+      dynamicAlbumColors: true,
+      qualityPreset: uiQualityPreset ?? 'balanced',
+    });
+    if (cached) {
+      const hex =
+        effectiveThemeMode === 'light' ? cached.lightZoneAccentHex : cached.focusAccentHex;
+      uiStore.setSynchronizedTrackAccent(activeTrackId, hex);
+      return;
+    }
+    void resolveAdaptiveArtworkTheme({
+      artworkUrl: coverUrl,
+      themeMode: effectiveThemeMode,
+      dynamicAlbumColors: true,
+      qualityPreset: uiQualityPreset ?? 'balanced',
+    }).then((theme) => {
+      if (cancelled) return;
+      const hex =
+        effectiveThemeMode === 'light' ? theme.lightZoneAccentHex : theme.focusAccentHex;
+      uiStore.setSynchronizedTrackAccent(activeTrackId, hex);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrackId, ui.preferences.dynamicAlbumColors, effectiveThemeMode, uiQualityPreset]);
+
+  useEffect(() => {
     if (typeof document === 'undefined') {
       return;
     }
@@ -135,7 +175,27 @@ export function App() {
     root.dataset.quality = uiQualityPreset ?? 'balanced';
     root.classList.toggle('dark', effectiveThemeMode === 'dark');
     root.style.setProperty('--glass-opacity', String(effectiveSurfaceOpacity));
-  }, [effectiveThemeMode, uiQualityPreset, effectiveSurfaceOpacity]);
+    root.style.setProperty('--accent-primary', palette.dominant);
+    root.style.setProperty('--accent-glow-rgb', palette.glowRgb);
+    root.style.setProperty('--accent-secondary-rgb', palette.secondaryGlowRgb);
+    root.style.setProperty('--user-accent', userAccent.activeHex);
+    root.style.setProperty('--user-accent-rgb', userAccent.glowRgb);
+    root.style.setProperty('--user-accent-on', userAccent.onAccentText);
+    root.style.setProperty('--brand-accent', brandAccentHex);
+    root.style.setProperty('--brand-accent-secondary', userAccent.secondaryHex);
+  }, [
+    effectiveThemeMode,
+    uiQualityPreset,
+    effectiveSurfaceOpacity,
+    palette.dominant,
+    palette.glowRgb,
+    palette.secondaryGlowRgb,
+    userAccent.activeHex,
+    userAccent.glowRgb,
+    userAccent.onAccentText,
+    brandAccentHex,
+    userAccent.secondaryHex,
+  ]);
 
   const dynamicCssVars = {
     '--accent-primary': palette.dominant,

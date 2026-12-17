@@ -13,9 +13,11 @@ import {
 } from '../src/renderer/src/utils/audio-telemetry';
 import {
   computeFocusRadialLayout,
+  computeOrbitalLyricsRegionLayout,
   computeUnifiedVinylPlacement,
   computeVinylRadialChordX,
 } from '../src/renderer/src/utils/focus-radial-layout';
+import { resolveSynchronizedAccentPalette } from '../src/renderer/src/utils/theme-presets';
 import {
   applyExplicitModeSelection,
   createAuthoritativePresentationState,
@@ -328,4 +330,106 @@ test('FIX6 Focus soundwave clearance, edge-to-edge spectrum, fractional interpol
   assert.equal(base1.rotateDeg, scaled1.rotateDeg);
   assert.equal(base1.scale, scaled1.scale);
   assert.ok(Math.abs(scaled1.xPx / scaled0.baseWidth - base1.xPx / base0.baseWidth) < 0.02);
+});
+
+test('FIX7 Orbital Focus-style lyrics bounds, visibility control recovery & persistence, and global Đồng bộ theme sync', () => {
+  // 1. Orbital lyrics safe region clears left-shifted vinyl+FluidWave and centered bottom footer
+  for (const vp of [
+    { width: 1366, height: 768 },
+    { width: 1600, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    const placement = computeUnifiedVinylPlacement({
+      viewportWidth: vp.width,
+      viewportHeight: vp.height,
+      isFocusMode: false,
+      mode: 'orbital',
+      isOrbitalLyricsOpen: true,
+    });
+    const region = computeOrbitalLyricsRegionLayout({
+      viewportWidth: vp.width,
+      viewportHeight: vp.height,
+      placement,
+      hasMultilineLyrics: true,
+    });
+    assert.ok(region.leftPx >= placement.centerX + placement.discRadiusPx * 1.14 + 78);
+    assert.ok(region.bottomPx <= vp.height - 192);
+    assert.ok([5, 7, 9].includes(region.visibleSlotCount));
+  }
+
+  // 2. Visibility preferences preserve controlsVisible & spectrumVisible cleanly
+  const hiddenBoth = normalizeNvePreferences({
+    lastListeningMode: 'orbital',
+    orbitalEnabled: true,
+    lyricsVisible: true,
+    controlsVisible: false,
+    spectrumVisible: false,
+    spectrumIntensity: 0.8,
+    spectrumStyle: 'fluid',
+  });
+  assert.equal(hiddenBoth.controlsVisible, false);
+  assert.equal(hiddenBoth.spectrumVisible, false);
+
+  const profileSvcSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'main', 'services', 'profile-service.ts'),
+    'utf8',
+  );
+  assert.ok(profileSvcSrc.includes('normalizeNvePreferencesMain'));
+
+  // 3. NowPlayingPage mounts OrbitalMinimalLyrics and menu-toggle-controls
+  const npSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'pages', 'NowPlayingPage.tsx'),
+    'utf8',
+  );
+  assert.ok(npSrc.includes('<OrbitalMinimalLyrics'));
+  assert.ok(npSrc.includes('data-testid="menu-toggle-controls"'));
+  assert.ok(npSrc.includes('isStandardMode && controlsVisible'));
+  assert.ok(npSrc.includes("isFocusMode && controlsVisible ? 'auto' : 'none'"));
+
+  // 4. Global Đồng bộ theme synchronization resolves album-derived accent when enabled & manual preset when disabled
+  const syncedDark = resolveSynchronizedAccentPalette(
+    {
+      accentPresetId: 'violet',
+      customAccentHex: null,
+      themeMode: 'dark',
+      dynamicAlbumColors: true,
+    },
+    '#10B981',
+    'dark',
+  );
+  assert.equal(syncedDark.id, 'synchronized-album');
+  assert.equal(syncedDark.activeHex, '#10B981');
+
+  const syncedLight = resolveSynchronizedAccentPalette(
+    {
+      accentPresetId: 'violet',
+      customAccentHex: null,
+      themeMode: 'light',
+      dynamicAlbumColors: true,
+    },
+    '#E0D8FF',
+    'light',
+  );
+  assert.equal(syncedLight.id, 'synchronized-album');
+  assert.notEqual(syncedLight.activeHex, '#E0D8FF');
+
+  const manualOnly = resolveSynchronizedAccentPalette(
+    {
+      accentPresetId: 'violet',
+      customAccentHex: null,
+      themeMode: 'dark',
+      dynamicAlbumColors: false,
+    },
+    '#10B981',
+    'dark',
+  );
+  assert.equal(manualOnly.id, 'violet');
+  assert.equal(manualOnly.activeHex, '#8B5CF6');
+
+  // 5. App.tsx propagates --user-accent to document.documentElement for React portals
+  const appSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'app', 'App.tsx'),
+    'utf8',
+  );
+  assert.ok(appSrc.includes("root.style.setProperty('--user-accent', userAccent.activeHex)"));
 });

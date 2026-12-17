@@ -356,7 +356,48 @@ export const DEFAULT_PERSONALIZATION_PREFERENCES: PersonalizationPreferences = {
   miniPlayer: { ...DEFAULT_MINI_PLAYER_PREFERENCES },
   editorialTypography: { ...DEFAULT_EDITORIAL_TYPOGRAPHY },
   editorialFonts: [],
+  nvePreferences: {
+    lastListeningMode: 'standard',
+    orbitalEnabled: true,
+    lyricsVisible: true,
+    controlsVisible: true,
+    spectrumVisible: true,
+    spectrumIntensity: 0.75,
+    spectrumStyle: 'bars',
+  },
 };
+
+function normalizeNvePreferencesMain(raw: unknown): PersonalizationPreferences['nvePreferences'] {
+  const defaults = DEFAULT_PERSONALIZATION_PREFERENCES.nvePreferences!;
+  if (!raw || typeof raw !== 'object') {
+    return { ...defaults };
+  }
+  const candidate = raw as NonNullable<PersonalizationPreferences['nvePreferences']>;
+  const lastListeningMode =
+    candidate.lastListeningMode === 'focus' || candidate.lastListeningMode === 'orbital'
+      ? candidate.lastListeningMode
+      : 'standard';
+  const rawIntensity =
+    typeof candidate.spectrumIntensity === 'number' && Number.isFinite(candidate.spectrumIntensity)
+      ? candidate.spectrumIntensity
+      : defaults.spectrumIntensity;
+  return {
+    lastListeningMode,
+    orbitalEnabled: true,
+    lyricsVisible: typeof candidate.lyricsVisible === 'boolean' ? candidate.lyricsVisible : true,
+    controlsVisible:
+      typeof candidate.controlsVisible === 'boolean' ? candidate.controlsVisible : true,
+    spectrumVisible:
+      typeof candidate.spectrumVisible === 'boolean' ? candidate.spectrumVisible : true,
+    spectrumIntensity: Math.max(0.1, Math.min(1, rawIntensity)),
+    spectrumStyle:
+      candidate.spectrumStyle === 'fluid' ||
+      candidate.spectrumStyle === 'hybrid' ||
+      candidate.spectrumStyle === 'bars'
+        ? candidate.spectrumStyle
+        : defaults.spectrumStyle,
+  };
+}
 
 import {
   DEFAULT_MINI_PLAYER_PREFERENCES,
@@ -780,6 +821,7 @@ export class ProfileService {
         validFontIds,
       ),
       editorialFonts,
+      nvePreferences: normalizeNvePreferencesMain(stored.nvePreferences),
     };
     return this.cachedPreferences;
   }
@@ -820,6 +862,11 @@ export class ProfileService {
       ),
       // Never allow client to spoof editorialFonts directly; managed via import/delete
       editorialFonts: current.editorialFonts,
+      nvePreferences: normalizeNvePreferencesMain(
+        partial.nvePreferences !== undefined
+          ? { ...(current.nvePreferences ?? {}), ...partial.nvePreferences }
+          : current.nvePreferences,
+      ),
     };
 
     // Never allow client to spoof customBackgroundUrl directly
