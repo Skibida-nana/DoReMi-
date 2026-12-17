@@ -249,7 +249,7 @@ test('SQLite creates automatic backup and preserves RC.6 v9 Connect data when mi
         .prepare('SELECT version, name FROM schema_migrations ORDER BY version ASC')
         .all() as Array<{ version: number; name: string }>;
       assert.equal(applied.length, MIGRATIONS.length);
-      assert.equal(applied[applied.length - 1].version, 10);
+      assert.equal(applied[applied.length - 1].version, MIGRATIONS[MIGRATIONS.length - 1].version);
 
       const hostCfg = conn.db.prepare('SELECT * FROM connect_host_config WHERE id = 1').get() as any;
       assert.equal(hostCfg.display_name, 'My RC6 Desktop');

@@ -38,6 +38,12 @@ export const remotePlaybackSourceAdapter: ExternalTrackResolver = {
     return buildRemoteTrackMediaUrl(parsed.hostId, parsed.trackId);
   },
   isTrackPlayable: (trackId) => connectStore.isRemoteTrackPlayable(trackId),
+  getSourceType: () => {
+    const snap = connectStore.getSnapshot().clientSnapshot;
+    if (snap?.activeTransport === 'remote-https') return 'remote-https';
+    if (snap?.activeTransport === 'lan-direct') return 'lan';
+    return 'unknown';
+  },
   resolveAutoContinue: (request) => connectStore.resolveAutoContinue(request),
   resolveRemoteDiagnosticHint: (trackId) => connectStore.resolveRemoteFailureHintForTrack(trackId),
 };

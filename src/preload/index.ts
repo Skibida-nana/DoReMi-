@@ -175,6 +175,84 @@ const losslessApi: LosslessDesktopApi = {
   getListeningStatistics: (query: StatisticsQuery) =>
     ipcRenderer.invoke(IPC_CHANNELS.STATISTICS_GET_DASHBOARD, query),
 
+  // ECU-02: Listening History Foundation
+  recordListeningEvent: (input: import('../shared/types/listening-history').ListeningEventInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LISTENING_RECORD_EVENT, input),
+
+  getListeningPrivacy: () => ipcRenderer.invoke(IPC_CHANNELS.LISTENING_GET_PRIVACY),
+
+  setListeningPrivacy: (enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LISTENING_SET_PRIVACY, enabled),
+
+  getListeningHistoryDiagnostics: (limit?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LISTENING_GET_DIAGNOSTICS, limit),
+
+  clearListeningHistory: (scope: 'all' | { startMs: number; endMs: number }) =>
+    ipcRenderer.invoke(IPC_CHANNELS.LISTENING_CLEAR_HISTORY, scope),
+
+  getRecapSnapshot: (query: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_GET_SNAPSHOT, query),
+
+  listRecapArchives: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_LIST_ARCHIVES),
+
+  saveRecapArchive: (snapshot: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_SAVE_ARCHIVE, snapshot),
+
+  getRecapArchive: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_GET_ARCHIVE, id),
+
+  deleteRecapArchive: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_DELETE_ARCHIVE, id),
+
+  createRecapSmartPlaylist: (input: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_CREATE_PLAYLIST, input),
+
+  exportRecapImage: (input: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_EXPORT_IMAGE, input),
+
+  exportRecapData: (input: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.RECAP_EXPORT_DATA, input),
+
+  getCloudDriveSnapshot: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_GET_SNAPSHOT),
+
+  importCloudOAuthClientFromDialog: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_IMPORT_OAUTH_CLIENT),
+
+  connectGoogleDrive: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_CONNECT),
+
+  cancelGoogleDriveAuth: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_CANCEL_AUTH),
+
+  disconnectGoogleDrive: (accountId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_DISCONNECT, accountId),
+
+  addCloudFolder: (input: { accountId: string; folderId: string; folderName: string }) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_ADD_FOLDER, input),
+
+  removeCloudFolder: (input: { accountId: string; folderId: string }) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_REMOVE_FOLDER, input),
+
+  scanCloudFolders: (accountId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_SCAN_FOLDERS, accountId),
+
+  syncCloudChanges: (accountId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_SYNC_CHANGES, accountId),
+
+  downloadCloudTrackOffline: (trackId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_DOWNLOAD_OFFLINE, trackId),
+
+  removeCloudOfflineTrack: (trackId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_REMOVE_OFFLINE, trackId),
+
+  clearCloudTempCache: (accountId?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_CLEAR_TEMP_CACHE, accountId),
+
+  setCloudCacheLimitBytes: (bytes: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_SET_CACHE_LIMIT, bytes),
+
   getDiagnosticLogs: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_DIAGNOSTICS),
 
   recordDiagnosticLog: (entry: DiagnosticRecordInput) =>

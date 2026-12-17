@@ -1,0 +1,13 @@
+{
+  "buildId": "v1.2.0-ecu04-uat01",
+  "branch": "feature/not-v1.2.0-ecu",
+  "baselineCommit": "ab1f5fb",
+  "scope": ["ECU-02", "ECU-02-FIX1", "ECU-03", "ECU-04"],
+  "executablePath": "G:\\NOT_WINDOWS_V1.2.0_ECU\\qa\\packaged\\ecu04-uat01\\win-unpacked\\NOT-ECU-QA.exe",
+  "executableBytes": 249978368,
+  "executableSha256": "C5E75A6AF4680CE2B12D8BC5969397D457B95B7A844A52DFC98453309EB10228",
+  "isolatedUserData": "%APPDATA%\\NOT-ECU-QA",
+  "appId": "com.notmusic.desktop.ecu-qa",
+  "packagedSmokeVerified": true,
+  "generatedAt": "2026-12-16T22:07:37+07:00"
+}

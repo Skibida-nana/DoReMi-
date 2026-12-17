@@ -281,7 +281,7 @@ export function AnchoredPopover({
           left: `${coords.left}px`,
           visibility: coords.ready ? 'visible' : 'hidden',
         }}
-        className={`pointer-events-auto ${className}`}
+        className={`pointer-events-auto ${coords.ready ? 'not-overlay-enter' : ''} ${className}`}
       >
         {children}
       </div>

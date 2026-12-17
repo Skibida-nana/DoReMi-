@@ -49,9 +49,41 @@ export class StatisticsService {
    * Re-running checkpoints for the same session NEVER double-counts listening time
    * or qualified plays, and cross-midnight intervals are split accurately per local date/hour.
    */
+  private isPrivateListeningActive(): boolean {
+    const row = this.db
+      .prepare('SELECT value_json FROM app_preferences WHERE key = ?')
+      .get('ecu.private_listening.v1') as { value_json: string } | undefined;
+    if (row) {
+      try {
+        if ((JSON.parse(row.value_json) as { enabled?: boolean }).enabled === true) {
+          return true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const legacy = this.db
+      .prepare('SELECT value_json FROM app_preferences WHERE key = ?')
+      .get('personalization') as { value_json: string } | undefined;
+    if (legacy) {
+      try {
+        return (
+          (JSON.parse(legacy.value_json) as { historyPersonalizationEnabled?: boolean })
+            .historyPersonalizationEnabled === false
+        );
+      } catch {
+        // ignore
+      }
+    }
+    return false;
+  }
+
   recordListeningSession(input: ListeningSessionInput): { qualifiedPlay: boolean } {
     if (!input.sessionId || !input.trackId) {
       throw new Error('sessionId và trackId là bắt buộc để ghi lịch sử nghe.');
+    }
+    if (this.isPrivateListeningActive()) {
+      return { qualifiedPlay: false };
     }
 
     const safeListenedMs = Math.max(0, Math.round(input.listenedMs));
@@ -108,6 +140,55 @@ export class StatisticsService {
       for (const b of buckets) {
         insertBucket.run(input.sessionId, b.localDate, b.localHour, b.listenedMs);
       }
+
+      const hasV11 = Boolean(
+        this.db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'listening_events'")
+          .get(),
+      );
+      if (hasV11 && !input.sessionId.startsWith('le-')) {
+        const completionPct =
+          input.durationMs && input.durationMs > 0
+            ? Math.min(1, Math.max(0, safeListenedMs / input.durationMs))
+            : null;
+        this.db
+          .prepare(
+            `INSERT INTO listening_events (
+              id, schema_version, playback_session_id, device_id,
+              canonical_track_id, source_track_id, source_type,
+              track_title_snapshot, artist_snapshot, album_snapshot,
+              started_at_ms, ended_at_ms, actual_listened_ms, track_duration_ms,
+              qualified_play, completion_pct, tz_offset_min, active_intervals_json,
+              playback_engine, output_mode, dsp_active, bit_perfect_verified,
+              provenance, is_finalized, created_at, updated_at
+            ) VALUES (?, 1, ?, 'windows-desktop', ?, ?, 'local', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown', 'unknown', NULL, NULL, 'ecu-v11', 1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              ended_at_ms = MAX(listening_events.ended_at_ms, excluded.ended_at_ms),
+              actual_listened_ms = MAX(listening_events.actual_listened_ms, excluded.actual_listened_ms),
+              qualified_play = MAX(listening_events.qualified_play, excluded.qualified_play),
+              active_intervals_json = COALESCE(excluded.active_intervals_json, listening_events.active_intervals_json),
+              updated_at = excluded.updated_at`,
+          )
+          .run(
+            input.sessionId,
+            input.sessionId,
+            input.trackId,
+            input.trackId,
+            input.trackTitle || 'Bài hát chưa đặt tên',
+            input.artist,
+            input.album,
+            safeStartedAt,
+            safeEndedAt,
+            safeListenedMs,
+            input.durationMs,
+            qualified ? 1 : 0,
+            completionPct,
+            -new Date(safeStartedAt).getTimezoneOffset(),
+            input.activeIntervals ? JSON.stringify(input.activeIntervals) : null,
+            nowIso,
+            nowIso,
+          );
+      }
     });
 
     writeTx();
@@ -119,17 +200,37 @@ export class StatisticsService {
    * preserving deleted track history ("Bài đã xóa") and resolving live metadata & artwork.
    */
   getDashboard(query: StatisticsQuery): StatisticsDashboardData {
-    const rows = this.db
-      .prepare(
-        `SELECT id, track_id, track_title_snapshot, artist_snapshot, album_snapshot,
-                duration_ms, started_at_ms, ended_at_ms, listened_ms, qualified_play,
-                active_intervals_json, updated_at
-         FROM listening_sessions
-         ORDER BY started_at_ms ASC`,
-      )
-      .all() as SessionRow[];
+    const hasV11Table = Boolean(
+      this.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'listening_events'")
+        .get(),
+    );
+    const rows = hasV11Table
+      ? (this.db
+          .prepare(
+            `SELECT id, source_track_id AS track_id, track_title_snapshot, artist_snapshot, album_snapshot,
+                    track_duration_ms AS duration_ms, started_at_ms, ended_at_ms,
+                    actual_listened_ms AS listened_ms, qualified_play,
+                    active_intervals_json, updated_at, source_type
+             FROM listening_events
+             ORDER BY started_at_ms ASC`,
+          )
+          .all() as Array<SessionRow & { source_type?: string }>)
+      : (this.db
+          .prepare(
+            `SELECT id, track_id, track_title_snapshot, artist_snapshot, album_snapshot,
+                    duration_ms, started_at_ms, ended_at_ms, listened_ms, qualified_play,
+                    active_intervals_json, updated_at
+             FROM listening_sessions
+             ORDER BY started_at_ms ASC`,
+          )
+          .all() as Array<SessionRow & { source_type?: string }>);
 
+    const nonLocalTrackIds = new Set<string>();
     const sessions: StoredListeningSession[] = rows.map((row) => {
+      if (row.source_type && row.source_type !== 'local') {
+        nonLocalTrackIds.add(row.track_id);
+      }
       let activeIntervals: Array<{ startMs: number; endMs: number }> | undefined;
       if (row.active_intervals_json) {
         try {
@@ -176,13 +277,17 @@ export class StatisticsService {
       if (found) {
         return found;
       }
+      const matched = sessions.find((s) => s.trackId === trackId);
+      const isRemote =
+        nonLocalTrackIds.has(trackId) ||
+        trackId.startsWith('remote::') ||
+        trackId.startsWith('gdrive:');
       return {
-        title:
-          sessions.find((s) => s.trackId === trackId)?.trackTitle ?? 'Bài hát không còn tồn tại',
-        artist: sessions.find((s) => s.trackId === trackId)?.artist ?? null,
-        album: sessions.find((s) => s.trackId === trackId)?.album ?? null,
+        title: matched?.trackTitle ?? 'Bài hát không còn tồn tại',
+        artist: matched?.artist ?? null,
+        album: matched?.album ?? null,
         artworkUrl: null,
-        isDeleted: true,
+        isDeleted: !isRemote,
       };
     });
   }

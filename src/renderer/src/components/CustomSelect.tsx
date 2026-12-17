@@ -235,8 +235,8 @@ export function CustomSelect<T extends string = string>({
             id={listboxId}
             role="listbox"
             aria-label={ariaLabel}
-            className="lp-popover-surface pointer-events-auto fixed overflow-y-auto rounded-[12px] p-1.5"
-            style={coords}
+            className="lp-popover-surface not-overlay-enter pointer-events-auto fixed overflow-y-auto rounded-[12px] p-1.5"
+            style={{ ...coords, transformOrigin: 'top center' }}
             onMouseDown={(event) => {
               if ((event.target as HTMLElement).closest('[role="option"]')) event.preventDefault();
             }}

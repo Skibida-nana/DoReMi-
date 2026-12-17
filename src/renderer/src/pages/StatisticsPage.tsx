@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RecapExperience } from '../components/recap/RecapExperience';
 import {
   Archive,
   BarChart3,
@@ -78,6 +79,7 @@ export function StatisticsPage() {
   const accent = uiStore.getUserAccentPalette();
 
   const [range, setRange] = useState<StatisticsTimeRange>('week');
+  const [viewMode, setViewMode] = useState<'stats' | 'recap'>('stats');
   const [periodOffset, setPeriodOffset] = useState(0);
   const [customStartDate, setCustomStartDate] = useState(() => getDaysAgoIsoDate(6));
   const [customEndDate, setCustomEndDate] = useState(() => getTodayIsoDate());
@@ -166,12 +168,41 @@ export function StatisticsPage() {
           <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
             Lịch sử nghe cục bộ
           </p>
-          <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-            Thống kê nghe nhạc
-          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              {viewMode === 'recap' ? 'NỐT Recap' : 'Thống kê nghe nhạc'}
+            </h1>
+            <div className="inline-flex rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-1">
+              <button
+                type="button"
+                data-testid="stats-mode-stats-btn"
+                onClick={() => setViewMode('stats')}
+                className={`rounded-full px-3.5 py-1 text-[12px] font-semibold ${
+                  viewMode === 'stats'
+                    ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Thống kê
+              </button>
+              <button
+                type="button"
+                data-testid="stats-mode-recap-btn"
+                onClick={() => setViewMode('recap')}
+                className={`rounded-full px-3.5 py-1 text-[12px] font-semibold ${
+                  viewMode === 'recap'
+                    ? 'bg-[#F16B32] text-[#171717]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                NỐT Recap
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* 6 Time Range Tabs */}
+        {viewMode === 'stats' && (
         <div
           role="tablist"
           aria-label="Khoảng thời gian thống kê"
@@ -203,8 +234,13 @@ export function StatisticsPage() {
             );
           })}
         </div>
+        )}
       </div>
 
+      {viewMode === 'recap' ? (
+        <RecapExperience />
+      ) : (
+      <>
       {/* Period Navigation & Custom Range Controls */}
       <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3">
         <div className="flex items-center gap-2.5">
@@ -738,6 +774,8 @@ export function StatisticsPage() {
           )}
         </>
       ) : null}
+      </>
+      )}
     </div>
   );
 }

@@ -1,12 +1,16 @@
 import { useCallback, useLayoutEffect, useReducer, useRef, type RefObject } from 'react';
 import { unifiedLibrarySources, type LibrarySourceId } from '../../../shared/contracts/library-source';
+import { useCloudDriveSnapshot } from '../stores/cloud-store';
 import { useConnectClientSnapshot } from '../stores/connect-store';
 import type { LibraryBrowseView } from '../stores/library-browse-memory';
 import { uiStore } from '../stores/ui-store';
 
 export function useLibrarySource(preferred: LibrarySourceId) {
   const snapshot = useConnectClientSnapshot();
-  const sources = unifiedLibrarySources(snapshot);
+  const cloud = useCloudDriveSnapshot();
+  const gdriveAvailable =
+    cloud.tracks.length > 0 || cloud.accounts.some((a) => a.status === 'connected');
+  const sources = unifiedLibrarySources(snapshot, { gdriveAvailable });
   return { source: sources.find(({ id }) => id === preferred) ?? sources[0], sources, snapshot };
 }
 

@@ -119,13 +119,13 @@ export function PlaylistPickerModal({
 
   return (
     <OverlayPortal layer="modal">
-      <div className="pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div className="not-modal-backdrop-enter pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title ?? 'Thêm vào Playlist'}
         data-testid="playlist-picker-modal"
-        className="lp-glass-pill w-full max-w-[460px] rounded-[24px] p-5"
+        className="lp-glass-pill not-modal-enter w-full max-w-[460px] rounded-[24px] p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

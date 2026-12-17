@@ -1,3 +1,5 @@
+import { parseGdriveTrackId } from './cloud-drive';
+
 export const MEDIA_PROTOCOL_SCHEME = 'lossless-media';
 export const MEDIA_PROTOCOL_HOST = 'track';
 export const MEDIA_ARTWORK_HOST = 'artwork';
@@ -5,6 +7,7 @@ export const MEDIA_PROFILE_HOST = 'profile';
 export const MEDIA_PLAYLIST_HOST = 'playlist';
 export const MEDIA_REMOTE_TRACK_HOST = 'remote-track';
 export const MEDIA_REMOTE_ARTWORK_HOST = 'remote-artwork';
+export const MEDIA_GDRIVE_TRACK_HOST = 'gdrive-track';
 
 export type ArtworkSizeVariant = 'full' | 'thumb';
 export type ProfileMediaKind = 'avatar' | 'background' | 'font';
@@ -46,6 +49,10 @@ export function isValidTrackUuid(value: unknown): value is string {
 }
 
 export function buildTrackMediaUrl(trackId: string): string {
+  const gdrive = parseGdriveTrackId(trackId);
+  if (gdrive) {
+    return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_GDRIVE_TRACK_HOST}/${encodeURIComponent(gdrive.accountId)}/${encodeURIComponent(gdrive.fileId)}`;
+  }
   if (!isValidTrackUuid(trackId)) {
     throw new Error(`Invalid track UUID: ${String(trackId)}`);
   }

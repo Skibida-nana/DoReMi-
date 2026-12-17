@@ -1000,7 +1000,7 @@ export function HomePage() {
                       type="button"
                       data-testid={`recommended-album-${album.albumKey}`}
                       onClick={() => handleOpenAlbum(album)}
-                      className="lp-glass-panel group flex flex-col overflow-hidden rounded-[22px] p-3 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                      className="not-card-interactive lp-glass-panel group flex flex-col overflow-hidden rounded-[22px] p-3 text-left hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
                     >
                       <div className="aspect-square w-full overflow-hidden rounded-2xl bg-black/25">
                         <img
@@ -1061,7 +1061,7 @@ export function HomePage() {
                       type="button"
                       data-testid={`recommended-artist-${artist.artistKey}`}
                       onClick={() => handleOpenArtist(artist)}
-                      className="lp-glass-panel group flex flex-col items-center rounded-[22px] p-4 text-center transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
+                      className="not-card-interactive lp-glass-panel group flex flex-col items-center rounded-[22px] p-4 text-center hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
                     >
                       <div className="h-24 w-24 overflow-hidden rounded-full border border-[var(--border-glass)] bg-black/25 shadow-md">
                         <img

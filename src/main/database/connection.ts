@@ -1,7 +1,13 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { verifyDatabaseIntegrity, type DatabaseIntegrityReport } from './integrity';
+import {
+  createVerifiedSyncDatabaseBackup,
+  restoreDatabaseBackupSafely,
+  verifyDatabaseIntegrity,
+  type DatabaseIntegrityReport,
+} from './integrity';
 import { hasPendingMigrations, runMigrations } from './migrations';
 
 export interface DatabaseConnection {
@@ -23,16 +29,11 @@ function createSafeMigrationBackup(db: Database.Database, dbPath: string): strin
     return null;
   }
 
-  try {
-    db.pragma('wal_checkpoint(TRUNCATE)');
-  } catch {
-    // Non-fatal: proceed with direct file copy
-  }
-
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = `${dbPath}.backup-before-migration-${stamp}`;
-  fs.copyFileSync(dbPath, backupPath);
-  return backupPath;
+  const uniqueSuffix = crypto.randomUUID().slice(0, 6);
+  const backupPath = `${dbPath}.backup-before-migration-${stamp}-${uniqueSuffix}`;
+  const result = createVerifiedSyncDatabaseBackup(db, backupPath);
+  return result.backupPath;
 }
 
 /**
@@ -66,8 +67,24 @@ export function openLibraryDatabase(dbPath: string): DatabaseConnection {
     backupPath = createSafeMigrationBackup(db, dbPath);
   }
 
-  runMigrations(db);
-  const integrity = verifyDatabaseIntegrity(db);
+  let integrity: DatabaseIntegrityReport;
+  try {
+    runMigrations(db);
+    integrity = verifyDatabaseIntegrity(db);
+    if (!integrity.ok) {
+      throw new Error(
+        `Post-migration SQLite integrity check failed: ${integrity.error ?? integrity.integrityMessages.join('; ')}`,
+      );
+    }
+  } catch (migrationError) {
+    if (db.open) {
+      db.close();
+    }
+    if (backupPath && dbPath !== ':memory:') {
+      restoreDatabaseBackupSafely(backupPath, dbPath);
+    }
+    throw migrationError;
+  }
   let sqliteVersion = '3.x';
   try {
     const row = db.prepare('SELECT sqlite_version() AS version').get() as

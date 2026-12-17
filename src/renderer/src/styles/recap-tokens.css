@@ -1,0 +1,51 @@
+/* Scoped NỐT Recap Editorial Design System (ECU-10)
+ * Inspired by analog print / underground zine / modern music publication.
+ * Strictly scoped to `.not-recap-scope` so global NỐT tokens remain untouched.
+ */
+.not-recap-scope {
+  --recap-bg: #171717;
+  --recap-surface: #202020;
+  --recap-fg: #F1EDE5;
+  --recap-fg-muted: rgba(241, 237, 229, 0.72);
+  --recap-border: rgba(241, 237, 229, 0.22);
+
+  --recap-accent-burnt-orange: #F16B32;
+  --recap-accent-crimson: #D93829;
+  --recap-accent-gold: #E9B44C;
+  --recap-accent-slate-blue: #4A7C9B;
+  --recap-accent-lavender: #9B8EC4;
+  --recap-accent-sage: #5E8B7E;
+
+  --recap-font-display: 'Be Vietnam Pro', 'Barlow Condensed', 'Inter', system-ui, sans-serif;
+  --recap-font-body: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif;
+}
+
+.not-recap-card {
+  position: relative;
+  background-color: var(--recap-bg);
+  color: var(--recap-fg);
+  font-family: var(--recap-font-body);
+  border: 1px solid var(--recap-border);
+  overflow: hidden;
+}
+
+.not-recap-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: radial-gradient(#F1EDE5 0.9px, transparent 0);
+  background-size: 16px 16px;
+}
+
+.not-recap-display {
+  font-family: var(--recap-font-display);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+}
+
+.not-recap-ticket-strip {
+  border-left: 4px solid var(--recap-card-accent, #F16B32);
+  background: rgba(241, 237, 229, 0.06);
+}

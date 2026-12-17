@@ -6,7 +6,8 @@ import { createDatabaseSnapshotBackup, verifyDatabaseIntegrity } from './integri
 
 const DATABASE = 'library.db';
 const MANIFEST = 'manifest.json';
-const SCHEMA = 10;
+const SCHEMA = 11;
+const SUPPORTED_SCHEMAS = new Set([10, 11]);
 const MAX_FILES = 10_000;
 const MAX_BYTES = 2 * 1024 ** 3;
 const MAX_MANIFEST_BYTES = 4 * 1024 ** 2;
@@ -92,11 +93,14 @@ function describe(directory: string, file: string, maxBytes = MAX_BYTES): Backup
 }
 
 function schemaVersion(db: Database.Database): number {
-  const versions = db.prepare('SELECT version FROM schema_migrations ORDER BY version').pluck().all();
-  if (versions.length !== SCHEMA || !versions.every((version, index) => version === index + 1)) {
+  const versions = db.prepare('SELECT version FROM schema_migrations ORDER BY version').pluck().all() as number[];
+  if (
+    !SUPPORTED_SCHEMAS.has(versions.length) ||
+    !versions.every((version, index) => version === index + 1)
+  ) {
     throw new Error('Unsupported backup schema');
   }
-  return SCHEMA;
+  return versions.length;
 }
 
 function readPreference(db: Database.Database, key: string): unknown {

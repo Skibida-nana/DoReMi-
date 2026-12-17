@@ -16,7 +16,7 @@ import { useLibraryBrowseAnchor, useLibraryBrowseView } from '../utils/use-libra
 import { LibraryTrackMenu } from './LibraryTrackMenu';
 import { CustomSelect } from './CustomSelect';
 
-type Source = Extract<ReturnType<typeof librarySources>[number], { id: `connect:${string}` }>;
+type Source = ReturnType<typeof librarySources>[number];
 type Item = RemoteTrackDto | RemoteAlbumDto | RemoteArtistDto;
 type Page = RemoteLibraryPage<Item>;
 const PAGE_SIZE = 100;

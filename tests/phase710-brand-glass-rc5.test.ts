@@ -111,7 +111,8 @@ test('RC5 Brand Assets: SVG masters, raster PNGs (16..1024), multi-res ICOs, and
   const pkg = JSON.parse(read('package.json')) as { name: string; version: string };
   assert.equal(pkg.name, 'lossless-player');
   assert.equal(pkg.version, '1.0.0');
-  assert.match(read('src/main/index.ts'), /setAppUserModelId\('com\.notmusic\.desktop'\)/);
+  assert.match(read('src/main/index.ts'), /app\.setAppUserModelId\(/);
+  assert.match(read('src/main/index.ts'), /'com\.notmusic\.desktop'/);
 });
 
 test('Adaptive Editorial Identity: Windows accent parsing and dot tint preserve the approved mark', () => {

@@ -59,14 +59,14 @@ export function ToggleSwitch({
         }
       }}
       style={trackStyle}
-      className={`box-border inline-flex h-6 w-11 shrink-0 select-none items-center rounded-full p-[3px] text-left transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--user-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)] ${
+      className={`box-border inline-flex h-6 w-11 shrink-0 select-none items-center rounded-full p-[3px] text-left transition-colors duration-[var(--not-dur-control)] ease-[var(--not-ease-spring-snappy)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--user-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-elevated)] ${
         disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:brightness-105'
       } ${className}`}
     >
       <span
         aria-hidden="true"
         data-toggle-thumb="true"
-        className="pointer-events-none block h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.36)] transition-transform duration-200 ease-out"
+        className="pointer-events-none block h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.36)] transition-transform duration-[var(--not-dur-control)] ease-[var(--not-ease-spring-snappy)]"
         style={{
           transform: checked ? 'translateX(20px)' : 'translateX(0px)',
         }}

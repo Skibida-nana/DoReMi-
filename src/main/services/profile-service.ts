@@ -344,6 +344,7 @@ export const DEFAULT_PERSONALIZATION_PREFERENCES: PersonalizationPreferences = {
   reduceMotionStaticGif: true,
   backgroundEffects: true,
   uiQualityPreset: 'balanced',
+  motionMode: 'auto',
   transition: {
     enabled: false,
     durationSec: 1,
@@ -800,6 +801,11 @@ export class ProfileService {
         stored.uiQualityPreset && VALID_QUALITY_PRESETS.has(stored.uiQualityPreset)
           ? stored.uiQualityPreset
           : DEFAULT_PERSONALIZATION_PREFERENCES.uiQualityPreset,
+      motionMode:
+        stored.motionMode &&
+        ['auto', 'full', 'balanced', 'lite', 'reduced'].includes(stored.motionMode)
+          ? stored.motionMode
+          : 'auto',
       transition: {
         enabled: Boolean(stored.transition?.enabled),
         durationSec,
@@ -903,6 +909,12 @@ export class ProfileService {
     }
     if (!VALID_QUALITY_PRESETS.has(merged.uiQualityPreset)) {
       merged.uiQualityPreset = current.uiQualityPreset;
+    }
+    if (
+      !merged.motionMode ||
+      !['auto', 'full', 'balanced', 'lite', 'reduced'].includes(merged.motionMode)
+    ) {
+      merged.motionMode = current.motionMode ?? 'auto';
     }
     if (typeof merged.autoContinueEnabled !== 'boolean') {
       merged.autoContinueEnabled = current.autoContinueEnabled ?? true;

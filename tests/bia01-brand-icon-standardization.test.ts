@@ -84,7 +84,10 @@ test('BIA-01.5: Packaging configs preserve App ID and enable executable icon emb
 
   const mainIdx = fs.readFileSync(path.resolve('src/main/index.ts'), 'utf8');
   const mainWin = fs.readFileSync(path.resolve('src/main/windows/main-window.ts'), 'utf8');
-  assert.match(mainIdx, /setAppUserModelId\('com\.notmusic\.desktop'\)/);
+  assert.match(mainIdx, /app\.setAppUserModelId\(/);
+  assert.match(mainIdx, /'com\.notmusic\.desktop'/);
+  assert.match(mainIdx, /'com\.notmusic\.desktop\.ecu-qa'/);
+  assert.match(mainIdx, /'com\.notmusic\.desktop\.ecu-dev'/);
   assert.match(mainWin, /appId:\s*'com\.notmusic\.desktop'/);
   assert.doesNotMatch(mainIdx, /NOT_DIAG_/);
   assert.doesNotMatch(mainWin, /NOT_DIAG_/);

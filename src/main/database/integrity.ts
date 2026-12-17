@@ -24,6 +24,13 @@ export interface DatabaseRestoreResult {
   integrity: DatabaseIntegrityReport;
 }
 
+export interface VerifiedMigrationBackupResult extends DatabaseBackupResult {
+  schemaVersion: number;
+  tableCounts: Record<string, number>;
+  provenancePath: string;
+  method: 'sqlite-vacuum-into';
+}
+
 /**
  * Runs SQLite `PRAGMA integrity_check` and `PRAGMA foreign_key_check` cleanly
  * without modifying rows or blocking concurrent WAL readers.
@@ -179,4 +186,130 @@ export function restoreDatabaseBackupSafely(
     rollbackBackupPath,
     integrity: finalIntegrity,
   };
+}
+
+function collectRepresentativeTableCounts(db: Database.Database): Record<string, number> {
+  const existingTables = new Set(
+    (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all() as Array<{ name: string }>
+    ).map((r) => r.name),
+  );
+  const candidates = [
+    'tracks',
+    'playlists',
+    'favorites',
+    'listening_sessions',
+    'listening_daily_buckets',
+    'listening_events',
+  ];
+  const counts: Record<string, number> = {};
+  for (const table of candidates) {
+    if (!existingTables.has(table)) continue;
+    const row = db.prepare(`SELECT COUNT(*) AS cnt FROM "${table}"`).get() as { cnt: number };
+    counts[table] = Number(row?.cnt ?? 0);
+  }
+  return counts;
+}
+
+/**
+ * Synchronously produces a transactionally consistent, WAL-safe SQLite snapshot via `VACUUM INTO`,
+ * verifies integrity, foreign keys, schema version, and table counts on the snapshot before
+ * atomically renaming it to `destinationPath` and recording provenance metadata.
+ */
+export function createVerifiedSyncDatabaseBackup(
+  db: Database.Database,
+  destinationPath: string,
+): VerifiedMigrationBackupResult {
+  if (!destinationPath || typeof destinationPath !== 'string') {
+    throw new Error('Đường dẫn sao lưu cơ sở dữ liệu không hợp lệ.');
+  }
+
+  const resolvedDest = path.resolve(destinationPath);
+  if (fs.existsSync(resolvedDest)) {
+    throw new Error(`Không ghi đè bản sao lưu hiện có: ${resolvedDest}`);
+  }
+
+  const parentDir = path.dirname(resolvedDest);
+  fs.mkdirSync(parentDir, { recursive: true });
+
+  const sourceVersion = Number(db.pragma('user_version', { simple: true }) ?? 0);
+  const tempPath = `${resolvedDest}.tmp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  const escapedTemp = tempPath.replace(/'/g, "''");
+
+  try {
+    db.exec(`VACUUM INTO '${escapedTemp}'`);
+
+    const stat = fs.statSync(tempPath);
+    if (!stat.isFile() || stat.size === 0) {
+      throw new Error('Bản sao lưu SQLite sau VACUUM INTO bị rỗng.');
+    }
+
+    const verifyConn = new Database(tempPath, { readonly: true });
+    let integrity: DatabaseIntegrityReport;
+    let backupVersion = 0;
+    let schemaMigrationsMaxVersion: number | null = null;
+    let tableCounts: Record<string, number>;
+    try {
+      integrity = verifyDatabaseIntegrity(verifyConn);
+      backupVersion = Number(verifyConn.pragma('user_version', { simple: true }) ?? 0);
+      const hasMigTable = verifyConn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+        .get();
+      if (hasMigTable) {
+        const migRow = verifyConn
+          .prepare('SELECT MAX(version) AS max_ver FROM schema_migrations')
+          .get() as { max_ver?: number | null } | undefined;
+        schemaMigrationsMaxVersion = migRow?.max_ver ?? null;
+      }
+      tableCounts = collectRepresentativeTableCounts(verifyConn);
+    } finally {
+      verifyConn.close();
+    }
+
+    if (!integrity.ok) {
+      throw new Error(
+        `Bản sao lưu SQLite không đạt kiểm tra toàn vẹn: ${integrity.error ?? integrity.integrityMessages.join('; ')}`,
+      );
+    }
+    if (backupVersion !== sourceVersion) {
+      throw new Error(
+        `Sai lệch schema version trong bản sao lưu (expected=${sourceVersion}, actual=${backupVersion}).`,
+      );
+    }
+
+    fs.renameSync(tempPath, resolvedDest);
+    const provenancePath = `${resolvedDest}.meta.json`;
+    fs.writeFileSync(
+      provenancePath,
+      JSON.stringify(
+        {
+          createdAt: new Date().toISOString(),
+          method: 'sqlite-vacuum-into',
+          schemaVersion: backupVersion,
+          schemaMigrationsMaxVersion,
+          bytes: stat.size,
+          tableCounts,
+          integrity,
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+
+    return {
+      backupPath: resolvedDest,
+      bytes: stat.size,
+      integrity,
+      schemaVersion: backupVersion,
+      tableCounts,
+      provenancePath,
+      method: 'sqlite-vacuum-into',
+    };
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
+  }
 }

@@ -1,0 +1,38 @@
+{
+  "releaseId": "v1.2.0-ecu11-uat03",
+  "product": "NOT-ECU-QA",
+  "workstream": "ECU",
+  "phasesIncluded": [
+    "ECU-01",
+    "ECU-02",
+    "ECU-02-FIX1",
+    "ECU-03",
+    "ECU-04",
+    "ECU-05",
+    "ECU-06",
+    "ECU-07",
+    "ECU-08",
+    "ECU-09",
+    "ECU-10",
+    "ECU-11"
+  ],
+  "baselineCommit": "ab1f5fb9c36a0c0219b3ac19c0f908c7e306c6e4",
+  "branch": "feature/not-v1.2.0-ecu",
+  "executablePath": "G:\\NOT_WINDOWS_V1.2.0_ECU\\qa\\packaged\\ecu11-uat03\\win-unpacked\\NOT-ECU-QA.exe",
+  "sha256": "D997784D4A2A8FE3D2BC7396CCDEB7523AC6F092300B18649C0D8DB8F0E6D9CB",
+  "asarSha256": "15B23A0F073CB1A242C4294683E739535368EA3F7BDB5C322AB4C22E051DC39A",
+  "distributionSizeMb": 405.78,
+  "isolatedUserDataRoot": "%APPDATA%\\NOT-ECU-QA",
+  "preservedUat01Sha256": "C5E75A6AF4680CE2B12D8BC5969397D457B95B7A844A52DFC98453309EB10228",
+  "preservedUat02Sha256": "8110B76B7E6224B7F705AF7037A0E95B8A6D932DA2C2C2ED0B3D8F96BD666CF9",
+  "verification": {
+    "lint": "PASS",
+    "build": "PASS",
+    "nodeCumulativeTests": "50/50 PASS",
+    "nativeRustTests": "32/32 PASS (3 ignored)",
+    "devElectronSmoke": "PASS (packaged=false, electron=45.4.1, rootChildren=2, diagLogs=1)",
+    "isolatedPackagedSmoke": "PASS (packaged=true, electron=45.4.1, rootChildren=2, diagLogs=1)",
+    "independentReview": "ANTIGRAVITY_SELF_REVIEW_COMPLETED_CODEX_UNAVAILABLE",
+    "physicalUat03": "NOT_RUN"
+  }
+}

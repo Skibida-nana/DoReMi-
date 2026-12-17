@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { GoogleDriveSettingsSection } from '../components/cloud/GoogleDriveSettingsSection';
 import {
   Activity,
   AlertTriangle,
@@ -23,6 +24,7 @@ import {
   type MiniPlayerDisplayMode,
 } from '../../../shared/types/mini-player';
 import type { PlaybackDiagnosticScope } from '../../../shared/types/diagnostics';
+import type { ListeningHistoryDiagnosticsSnapshot } from '../../../shared/types/listening-history';
 import type { FadeDurationSec } from '../../../shared/types/stage5';
 import type { ReplayGainMode } from '../../../shared/types/stage6';
 import { getActiveSlotConfig, getAllPresets } from '../../../shared/utils/audio-dsp';
@@ -119,6 +121,19 @@ export function SettingsPage() {
   const [section, setSection] = useState<SettingsSection>(() => {
     return uiStore.getPendingSettingsSection().section ?? 'playback';
   });
+  const [historyDiag, setHistoryDiag] = useState<ListeningHistoryDiagnosticsSnapshot | null>(null);
+  const [historyDiagLoading, setHistoryDiagLoading] = useState(false);
+
+  const refreshHistoryDiagnostics = async () => {
+    if (!window.losslessApi?.getListeningHistoryDiagnostics) return;
+    setHistoryDiagLoading(true);
+    try {
+      const snap = await window.losslessApi.getListeningHistoryDiagnostics(15);
+      setHistoryDiag(snap);
+    } finally {
+      setHistoryDiagLoading(false);
+    }
+  };
 
   useEffect(() => {
     const { section: requested, seq } = uiStore.getPendingSettingsSection();
@@ -1209,6 +1224,7 @@ export function SettingsPage() {
 
           {section === 'library' && (
             <div className="space-y-5" data-testid="settings-section-library">
+              <GoogleDriveSettingsSection />
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-[20px] font-semibold text-[var(--text-primary)]">
@@ -1308,7 +1324,7 @@ export function SettingsPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5">
+              <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5 space-y-4">
                 <SettingToggleRow
                   variant="compact"
                   label="Cá nhân hóa gợi ý từ lịch sử nghe"
@@ -1318,14 +1334,89 @@ export function SettingsPage() {
                   accentHex={userAccent.activeHex}
                   testId="settings-history-personalization-toggle"
                 />
+                <SettingToggleRow
+                  variant="compact"
+                  label="Nghe riêng tư (Private Listening)"
+                  description="Khi bật, NỐT tạm dừng ghi nhận mọi phiên nghe mới (cả ở trình phát và SQLite Main Process) mà không xóa lịch sử đã lưu trước đó."
+                  checked={ui.preferences.historyPersonalizationEnabled === false}
+                  onChange={(next) => void uiStore.setHistoryPersonalizationEnabled(!next)}
+                  accentHex={userAccent.activeHex}
+                  testId="settings-private-listening-toggle"
+                />
               </div>
 
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
                 <p className="font-semibold text-[var(--text-primary)]">Sao lưu &amp; Khôi phục dữ liệu</p>
                 <p className="mt-1">
                   Dữ liệu cốt lõi được lưu tại{' '}
-                  <span className="font-mono-tabular text-[var(--text-primary)]">library.db</span> (SQLite v10) cùng bản khôi phục phiên phát cục bộ. Tính năng Sao lưu / Khôi phục đầy đủ cho người dùng cuối đang được hoàn thiện theo lộ trình Phase 09.
+                  <span className="font-mono-tabular text-[var(--text-primary)]">library.db</span> (SQLite v11) cùng bản sao lưu snapshot tự động trước nâng cấp.
                 </p>
+              </div>
+
+              <div
+                className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-5 space-y-3"
+                data-testid="settings-listening-history-diagnostics"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                      Chẩn đoán Lịch sử nghe (ECU-02 QA)
+                    </p>
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      Kiểm tra sự kiện v11, nguồn phát, engine, thời lượng thực và trạng thái Nghe riêng tư.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-history-diag-refresh-btn"
+                    onClick={() => void refreshHistoryDiagnostics()}
+                    disabled={historyDiagLoading}
+                    className="lp-btn-ghost inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold"
+                  >
+                    {historyDiagLoading ? 'Đang tải...' : 'Làm mới'}
+                  </button>
+                </div>
+                {historyDiag && (
+                  <div className="space-y-2 text-[12px]">
+                    <div className="flex flex-wrap gap-3 text-[var(--text-secondary)]">
+                      <span>Tổng sự kiện: <strong className="text-[var(--text-primary)]">{historyDiag.totalEventsCount}</strong></span>
+                      <span>ECU v11: <strong className="text-[var(--text-primary)]">{historyDiag.ecuV11EventsCount}</strong></span>
+                      <span>Legacy backfill: <strong className="text-[var(--text-primary)]">{historyDiag.legacyBackfillCount}</strong></span>
+                      <span>Private Listening: <strong className="text-[var(--text-primary)]">{historyDiag.privateListeningEnabled ? 'BẬT' : 'TẮT'}</strong></span>
+                    </div>
+                    {historyDiag.recentEvents.length > 0 ? (
+                      <div className="max-h-56 overflow-auto rounded-xl border border-[var(--border-subtle)] bg-black/20 p-2 space-y-1.5">
+                        {historyDiag.recentEvents.map((ev) => (
+                          <div
+                            key={ev.eventId}
+                            className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-1 last:border-b-0 last:pb-0"
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-[var(--text-primary)]">
+                                {ev.trackTitle} {ev.artist ? `— ${ev.artist}` : ''}
+                              </div>
+                              <div className="text-[11px] text-[var(--text-muted)]">
+                                {ev.sourceType} · {ev.playbackEngine} · {ev.outputMode} ·{' '}
+                                {ev.sourceCodec ?? '?'} {ev.sourceSampleRateHz ? `${ev.sourceSampleRateHz}Hz` : ''}{' '}
+                                {ev.sourceBitDepth ? `${ev.sourceBitDepth}bit` : ''} ·{' '}
+                                Bit-Perfect: {ev.bitPerfectVerified === true ? 'Verified' : 'Unverified'}
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-right font-mono-tabular text-[11px]">
+                              <span className="text-[var(--text-primary)]">
+                                {Math.round(ev.actualListenedMs / 1000)}s
+                              </span>{' '}
+                              · {ev.qualifiedPlay ? 'Qualified' : 'Partial'} ·{' '}
+                              {ev.isFinalized ? 'Final' : 'Open'}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[var(--text-muted)]">Chưa có sự kiện nào được ghi nhận.</p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}

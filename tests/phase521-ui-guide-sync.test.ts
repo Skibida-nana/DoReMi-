@@ -219,5 +219,8 @@ test('Phase 5.2.1D & E: Integrated 15-chapter Offline User Guide, Vietnamese sea
     path.resolve(process.cwd(), 'docs/USER_GUIDE.md'),
     'utf8',
   );
-  assert.equal(docGuide, renderUserGuideMarkdown(`v${pkg.version}`));
+  assert.equal(
+    docGuide.replace(/\r\n/g, '\n'),
+    renderUserGuideMarkdown(`v${pkg.version}`).replace(/\r\n/g, '\n'),
+  );
 });

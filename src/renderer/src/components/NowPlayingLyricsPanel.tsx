@@ -96,7 +96,7 @@ export const NowPlayingLyricsPanel = memo(function NowPlayingLyricsPanel({
                     data-active={isActive ? 'true' : 'false'}
                     onClick={() => onSeekToLine(group.timeSec)}
                     style={{ opacity: lineOpacity }}
-                    className="lp-lyrics-text block w-full text-left text-[var(--np-text-primary)] transition-opacity duration-200 hover:!opacity-95 focus-visible:outline-none focus-visible:underline"
+                    className="lp-lyrics-text block w-full text-left text-[var(--np-text-primary)] transition-[opacity,transform] duration-[var(--not-dur-overlay)] ease-[var(--not-ease-standard)] hover:!opacity-95 focus-visible:outline-none focus-visible:underline"
                   >
                     {group.lines.map((lineText, subIdx) => (
                       <span

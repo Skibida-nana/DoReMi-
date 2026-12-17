@@ -26,6 +26,9 @@ import { PlaylistService } from './services/playlist-service';
 import { ProfileService } from './services/profile-service';
 import { SystemAppearanceService } from './services/system-appearance-service';
 import { StatisticsService } from './services/statistics-service';
+import { ListeningHistoryService } from './services/listening-history-service';
+import { RecapService } from './services/recap-service';
+import { CloudDriveManager } from './services/cloud/cloud-drive-manager';
 import { ConnectClientService } from './services/connect/connect-client';
 import { ConnectWorkBarrier } from './services/connect/connect-work-barrier';
 import { ConnectRepository } from './services/connect/connect-repository';
@@ -37,7 +40,11 @@ import {
   isIgnorableAbortError,
   writeBoundedCrashDumpSync,
 } from './utils/runtime-resilience';
-import { resolveSafeUserDataPath } from './utils/user-data-path';
+import {
+  assertIsolatedFromStableUserData,
+  resolveEcuIsolatedUserDataPath,
+  resolveSafeUserDataPath,
+} from './utils/user-data-path';
 import { registerQuitCleanup } from './utils/quit-cleanup';
 import { DEFAULT_MINI_PLAYER_PREFERENCES } from '../shared/types/mini-player';
 import { IroResourceCoordinator } from './services/resource/iro-resource-coordinator';
@@ -85,11 +92,28 @@ const smokeUserDataOverride =
     ? path.resolve(process.env.DOREMI_SMOKE_USER_DATA)
     : null;
 
+const isEcuQaFlag =
+  process.argv.includes('--ecu-qa') ||
+  app.getName().toLowerCase().includes('ecu') ||
+  path.basename(process.execPath).toLowerCase().includes('ecu');
+const isEcuDevFlag = process.argv.includes('--ecu-dev');
+const ecuUserDataOverride = process.env.NOT_ECU_USER_DATA?.trim() || null;
+const isEcuIsolatedMode =
+  Boolean(ecuUserDataOverride) || isEcuQaFlag || isEcuDevFlag || !app.isPackaged;
+
 if (diagnosticUserDataDir) {
   app.setPath('userData', diagnosticUserDataDir);
   app.setPath('sessionData', diagnosticUserDataDir);
 } else if (smokeUserDataOverride) {
   app.setPath('userData', smokeUserDataOverride);
+} else if (isEcuIsolatedMode) {
+  const ecuIsolated = resolveEcuIsolatedUserDataPath({
+    mode: isEcuQaFlag ? 'qa' : 'dev',
+    appDataPath: app.getPath('appData'),
+    explicitOverridePath: ecuUserDataOverride,
+  });
+  app.setPath('userData', ecuIsolated.targetUserDataPath);
+  app.setPath('sessionData', ecuIsolated.targetUserDataPath);
 } else {
   const safeUserData = resolveSafeUserDataPath({
     isPackaged: app.isPackaged,
@@ -216,6 +240,12 @@ function initializeApplication(): void {
   // Store library.db exclusively inside Electron's userData directory (never inside ASAR or EXE dir)
   const userDataDir = app.getPath('userData');
   const databasePath = path.join(userDataDir, 'library.db');
+  if (isEcuIsolatedMode && !diagnosticUserDataDir && !smokeUserDataOverride) {
+    assertIsolatedFromStableUserData(userDataDir, app.getPath('appData'));
+    if (fs.lstatSync(databasePath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error('ECU isolated database path cannot be a symbolic link.');
+    }
+  }
   if (diagnosticUserDataDir) {
     const databaseDir = fs.realpathSync(path.dirname(databasePath));
     if (databaseDir !== fs.realpathSync(userDataDir) || databaseDir !== diagnosticUserDataDir ||
@@ -275,6 +305,18 @@ function initializeApplication(): void {
     db: dbConnection.db,
     trackRepo,
     artworkService,
+  });
+  const listeningHistoryService = new ListeningHistoryService({
+    db: dbConnection.db,
+  });
+  const recapService = new RecapService({
+    db: dbConnection.db,
+    playlistService,
+    artworkService,
+  });
+  const cloudDriveManager = new CloudDriveManager({
+    db: dbConnection.db,
+    userDataDir,
   });
 
   const libraryService = new LibraryService({
@@ -470,6 +512,7 @@ function initializeApplication(): void {
     playlistService,
     profileService,
     connectClientService,
+    cloudMediaService: cloudDriveManager.media,
     onDiagnostic: (entry) => {
       diagnosticsService?.record(entry);
     },
@@ -511,6 +554,9 @@ function initializeApplication(): void {
     profileService,
     systemAppearanceService,
     statisticsService,
+    listeningHistoryService,
+    recapService,
+    cloudDriveManager,
     diagnosticsService,
     connectHostService,
     connectClientService,
@@ -525,7 +571,12 @@ function initializeApplication(): void {
   });
 
   if (process.platform === 'win32') {
-    app.setAppUserModelId('com.notmusic.desktop');
+    const appUserModelId = isEcuQaFlag
+      ? 'com.notmusic.desktop.ecu-qa'
+      : isEcuIsolatedMode
+        ? 'com.notmusic.desktop.ecu-dev'
+        : 'com.notmusic.desktop';
+    app.setAppUserModelId(appUserModelId);
   }
 
   mainWindow = createMainWindow();

@@ -152,6 +152,68 @@ export interface LosslessDesktopApi {
   recordListeningSession(input: ListeningSessionInput): Promise<{ qualifiedPlay: boolean }>;
   getListeningStatistics(query: StatisticsQuery): Promise<StatisticsDashboardData>;
 
+  // ECU-02: Listening History Foundation
+  recordListeningEvent?(
+    input: import('./listening-history').ListeningEventInput,
+  ): Promise<import('./listening-history').ListeningEventRecordResult>;
+  getListeningPrivacy?(): Promise<import('./listening-history').ListeningPrivacyState>;
+  setListeningPrivacy?(
+    enabled: boolean,
+  ): Promise<import('./listening-history').ListeningPrivacyState>;
+  getListeningHistoryDiagnostics?(
+    limit?: number,
+  ): Promise<import('./listening-history').ListeningHistoryDiagnosticsSnapshot>;
+  clearListeningHistory?(
+    scope: 'all' | { startMs: number; endMs: number },
+  ): Promise<{ deletedEvents: number; invalidatedArchives: number }>;
+
+  // ECU-08..11: NỐT Recap Engine, Archive, Smart Playlists & Export
+  getRecapSnapshot?(
+    query: import('../contracts/recap').RecapPeriodQuery,
+  ): Promise<import('../contracts/recap').RecapSnapshot>;
+  listRecapArchives?(): Promise<import('../contracts/recap').RecapArchiveSummary[]>;
+  saveRecapArchive?(
+    snapshot: import('../contracts/recap').RecapSnapshot,
+  ): Promise<import('../contracts/recap').RecapArchiveSummary>;
+  getRecapArchive?(
+    id: string,
+  ): Promise<import('../contracts/recap').RecapSnapshot | null>;
+  deleteRecapArchive?(id: string): Promise<{ deleted: boolean }>;
+  createRecapSmartPlaylist?(input: {
+    snapshot: import('../contracts/recap').RecapSnapshot;
+    kind: import('../contracts/recap').RecapSmartPlaylistKind;
+    customName?: string;
+  }): Promise<{
+    playlist: import('./playlist').PlaylistRecord;
+    unavailableSkippedCount: number;
+  }>;
+  exportRecapImage?(input: {
+    snapshot: import('../contracts/recap').RecapSnapshot;
+    storyId: string;
+    format: import('../contracts/recap').RecapExportImageFormat;
+    targetPath?: string;
+  }): Promise<{ canceled: boolean; filePath?: string; width: number; height: number }>;
+  exportRecapData?(input: {
+    snapshot: import('../contracts/recap').RecapSnapshot;
+    format: import('../contracts/recap').RecapExportDataFormat;
+    targetPath?: string;
+  }): Promise<{ canceled: boolean; filePath?: string }>;
+
+  // ECU-13..17: Google Drive Cloud Music
+  getCloudDriveSnapshot?(): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  importCloudOAuthClientFromDialog?(): Promise<{ canceled: boolean; configured?: boolean; clientIdPreview?: string }>;
+  connectGoogleDrive?(): Promise<import('../contracts/cloud-drive').CloudAccountSummary>;
+  cancelGoogleDriveAuth?(): Promise<{ canceled: boolean }>;
+  disconnectGoogleDrive?(accountId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  addCloudFolder?(input: { accountId: string; folderId: string; folderName: string }): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  removeCloudFolder?(input: { accountId: string; folderId: string }): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  scanCloudFolders?(accountId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  syncCloudChanges?(accountId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  downloadCloudTrackOffline?(trackId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  removeCloudOfflineTrack?(trackId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  clearCloudTempCache?(accountId?: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  setCloudCacheLimitBytes?(bytes: number): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+
   // Stage 6: Watched Folders, Collections Sync, Backup/Restore, Relink, Explorer & Diagnostics
   removeLibraryRoot?(rootId: string): Promise<{ removed: boolean }>;
   getFolderWatcherStatus?(): Promise<import('./stage6').FolderWatcherStatus>;

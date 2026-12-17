@@ -369,7 +369,7 @@ export function Sidebar() {
                 }
               : undefined
           }
-          className="group relative mb-4 shrink-0 rounded-full transition-transform duration-200 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="not-icon-btn group relative mb-4 shrink-0 rounded-full hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <ProfileAvatar
             profile={ui.profile}
@@ -396,7 +396,7 @@ export function Sidebar() {
                 aria-current={active ? 'page' : undefined}
                 tabIndex={isVisible ? 0 : -1}
                 data-testid={`sidebar-nav-${item.id}`}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                className={`not-interactive group relative flex h-11 w-11 items-center justify-center rounded-2xl ${
                   active
                     ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)] shadow-sm'
                     : 'border border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
@@ -428,7 +428,7 @@ export function Sidebar() {
                 aria-current={active ? 'page' : undefined}
                 tabIndex={isVisible ? 0 : -1}
                 data-testid={`sidebar-nav-${item.id}`}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                className={`not-interactive group relative flex h-11 w-11 items-center justify-center rounded-2xl ${
                   active
                     ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)] shadow-sm'
                     : 'border border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'
@@ -493,7 +493,7 @@ export function Sidebar() {
                 aria-current={active ? 'page' : undefined}
                 tabIndex={isVisible ? 0 : -1}
                 data-testid={`sidebar-nav-${item.id}`}
-                className={`group relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-200 ${
+                className={`not-interactive group relative flex h-11 w-11 items-center justify-center rounded-2xl ${
                   active
                     ? 'border border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)]'
                     : 'border border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-glass-light)] hover:text-[var(--text-primary)]'

@@ -197,7 +197,7 @@ function LocalSearchPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId
           </div>
         </div>
       ) : totalCount === 0 ? (
-        <div className="lp-glass-panel flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
+        <div className="lp-glass-panel not-search-results-enter flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
           <Disc3 className="h-10 w-10 text-[var(--text-muted)]/55" />
           <p className="mt-4 text-[16px] font-medium text-[var(--text-primary)]">
             Không có kết quả cho &ldquo;{query}&rdquo;
@@ -207,7 +207,7 @@ function LocalSearchPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId
           </p>
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="not-search-results-enter space-y-8">
           {/* Strongest Match Hero (evidence-based top ranked song) */}
           {results.songs[0] && (
             <section className="space-y-2.5" data-testid="search-top-match">

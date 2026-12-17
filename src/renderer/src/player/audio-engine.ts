@@ -25,6 +25,13 @@ import type {
   PlaybackTransitionSettings,
 } from '../../../shared/types/stage5';
 import type {
+  ListeningEventInput,
+  ListeningOutputMode,
+  ListeningPlaybackEngine,
+  ListeningSkipReason,
+  ListeningSourceType,
+} from '../../../shared/types/listening-history';
+import type {
   ComputedReplayGain,
   DiagnosticRecordInput,
   ReplayGainSettings,
@@ -111,6 +118,7 @@ export interface ExternalTrackResolver {
   getTrack(trackId: string): TrackRecord | null;
   resolveMediaUrl(trackId: string): string;
   isTrackPlayable(trackId: string): boolean;
+  getSourceType?(trackId: string): ListeningSourceType;
   resolveAutoContinue?(request: AutoContinueRequest): Promise<AutoContinueResolution | null>;
   resolveRemoteDiagnosticHint?(trackId: string): Promise<RemoteTrackDiagnosticHint | null>;
 }
@@ -138,6 +146,8 @@ export interface AudioEngineDependencies {
   verifyTrack?: (trackId: string) => Promise<VerifyTrackResult>;
   onTrackMissing?: (trackId: string) => void;
   onSessionCheckpoint?: (session: ListeningSessionInput) => void;
+  onListeningEvent?: (event: ListeningEventInput) => void;
+  initialPrivateListening?: boolean;
   onDiagnostic?: (entry: DiagnosticRecordInput) => void;
   /** Optional shared queue controller (Single Source of Truth across app UI & engine) */
   queueController?: PlaybackQueueController;
@@ -219,13 +229,17 @@ function extractTrackReplayGainMeta(track: TrackRecord | null): TrackReplayGainM
 
 interface ActiveListeningSession {
   sessionId: string;
+  eventId: string;
   track: TrackRecord;
+  sourceType: ListeningSourceType;
   startedAtMs: number;
   lastEndedAtMs: number;
   accumulatedMs: number;
   activeSegmentStartMs: number | null;
   intervals: Array<{ startMs: number; endMs: number }>;
   lastFlushedMs: number;
+  seekCount: number;
+  repeatCount: number;
 }
 
 /**
@@ -246,6 +260,10 @@ export class AudioEngine implements AudioEngineController {
   private readonly verifyTrackFn?: (trackId: string) => Promise<VerifyTrackResult>;
   private readonly onTrackMissingFn?: (trackId: string) => void;
   private readonly onSessionCheckpointFn?: (session: ListeningSessionInput) => void;
+  private readonly onListeningEventFn?: (event: ListeningEventInput) => void;
+  private privateListeningEnabled = false;
+  private lastEndedTrackId: string | null = null;
+  private consecutiveRepeatCount = 0;
   private readonly onDiagnosticFn?: (entry: DiagnosticRecordInput) => void;
   private readonly onExternalEntryActivatedFn?: (
     entry: PlaybackQueueEntry,
@@ -359,6 +377,8 @@ export class AudioEngine implements AudioEngineController {
     this.verifyTrackFn = deps.verifyTrack;
     this.onTrackMissingFn = deps.onTrackMissing;
     this.onSessionCheckpointFn = deps.onSessionCheckpoint;
+    this.onListeningEventFn = deps.onListeningEvent;
+    this.privateListeningEnabled = Boolean(deps.initialPrivateListening);
     this.onDiagnosticFn = deps.onDiagnostic;
     this.onExternalEntryActivatedFn = deps.onExternalEntryActivated;
     this.externalTrackResolver = deps.externalTrackResolver;
@@ -947,21 +967,36 @@ export class AudioEngine implements AudioEngineController {
         break;
       case 'paused':
         this.stopNativeInterpolation();
+        this.pauseSessionSegment(true);
         this.status = 'paused';
         this.mediaRunning = false;
         this.currentTimeSeconds = event.data.positionSeconds;
         this.emitState();
         break;
       case 'buffering':
+        this.pauseSessionSegment(false);
         this.status = 'loading';
         this.mediaRunning = false;
         this.emitState();
         break;
       case 'position':
+        this.currentTimeSeconds = event.data.positionSeconds;
+        if (event.data.durationSeconds !== null && event.data.durationSeconds > 0) {
+          this.durationSeconds = event.data.durationSeconds;
+        }
+        if (this.status === 'playing' && this.activeSession) {
+          this.emitSessionCheckpoint(false);
+        }
+        this.emitState();
+        break;
       case 'seekCompleted':
         this.currentTimeSeconds = event.data.positionSeconds;
         if (event.data.durationSeconds !== null && event.data.durationSeconds > 0) {
           this.durationSeconds = event.data.durationSeconds;
+        }
+        if (this.status === 'playing' && this.mediaRunning) {
+          const current = this.getCurrentTrack();
+          if (current) this.startOrResumeSession(current);
         }
         this.emitState();
         break;
@@ -974,7 +1009,7 @@ export class AudioEngine implements AudioEngineController {
         const endedGeneration = this.playbackGeneration;
         const endedRequest = this.playRequestSeq;
         const traceAction = this.captureTraceAction('natural-end');
-        this.finalizeSession(true);
+        this.finalizeSession(true, 'completed');
         this.status = 'ended';
         this.playIntent = false;
         this.mediaRunning = false;
@@ -987,7 +1022,7 @@ export class AudioEngine implements AudioEngineController {
       }
       case 'error':
         this.stopNativeInterpolation();
-        this.finalizeSession(true);
+        this.finalizeSession(true, 'error');
         this.mediaRunning = false;
         this.playIntent = false;
         this.queueController.markCurrentPlaybackFailed();
@@ -1794,11 +1829,12 @@ export class AudioEngine implements AudioEngineController {
     // If user seeks while fading, immediately restore full fade gain (1.0)
     this.cancelActiveFade(true);
 
-    // Split active listening interval cleanly at current wall-clock time
-    if (this.status === 'playing' && this.activeSession) {
+    // Close active listening interval during seek; reopened upon seeked / seekCompleted
+    if (this.activeSession) {
       this.pauseSessionSegment(false);
-      const now = this.nowMs();
-      this.activeSession.activeSegmentStartMs = now;
+      if (this.activeTrackEngine === 'native') {
+        this.activeSession.seekCount += 1;
+      }
     }
 
     const target = clamp(seconds, 0, effectiveDuration);
@@ -2132,28 +2168,75 @@ export class AudioEngine implements AudioEngineController {
   }
 
   // ---------------------------------------------------------------------------
-  // Active Listening Session Tracking (Real SQLite Stats)
+  // Active Listening Session Tracking (Real SQLite Stats & v11 Events)
   // ---------------------------------------------------------------------------
 
-  private startOrResumeSession(track: TrackRecord): void {
-    // Remote tracks do not mutate local SQLite listening statistics in Phase 6.1
+  isPrivateListeningEnabled(): boolean {
+    return this.privateListeningEnabled;
+  }
+
+  setPrivateListeningEnabled(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (next === this.privateListeningEnabled) {
+      return;
+    }
+    if (next) {
+      this.finalizeSession(true, 'private-mode');
+      this.privateListeningEnabled = true;
+      return;
+    }
+    this.privateListeningEnabled = false;
+    if (this.status === 'playing' && this.mediaRunning) {
+      const current = this.getCurrentTrack();
+      if (current) {
+        this.startOrResumeSession(current);
+      }
+    }
+  }
+
+  private resolveTrackSourceType(track: TrackRecord): ListeningSourceType {
+    if (track.id.startsWith('gdrive:')) {
+      return 'gdrive';
+    }
     if (this.externalTrackResolver?.ownsTrackId(track.id)) {
+      return this.externalTrackResolver.getSourceType?.(track.id) ?? 'lan';
+    }
+    if (track.original_path && track.original_path.trim().length > 0) {
+      return 'local';
+    }
+    return 'unknown';
+  }
+
+  private startOrResumeSession(track: TrackRecord): void {
+    if (this.privateListeningEnabled) {
       return;
     }
     const now = this.nowMs();
     if (!this.activeSession || this.activeSession.track.id !== track.id) {
       if (this.activeSession) {
-        this.finalizeSession(true);
+        this.finalizeSession(true, 'user-select');
       }
+      if (this.lastEndedTrackId === track.id) {
+        this.consecutiveRepeatCount += 1;
+      } else {
+        this.consecutiveRepeatCount = 0;
+      }
+      const sourceType = this.resolveTrackSourceType(track);
+      const uniqueSuffix = Math.random().toString(36).slice(2, 8);
+      const eventId = `le-${sourceType}-${now}-${uniqueSuffix}`;
       this.activeSession = {
-        sessionId: `ls-local-${now}-${Math.random().toString(36).slice(2, 8)}`,
+        sessionId: eventId,
+        eventId,
         track,
+        sourceType,
         startedAtMs: now,
         lastEndedAtMs: now,
         accumulatedMs: 0,
         activeSegmentStartMs: now,
         intervals: [],
         lastFlushedMs: 0,
+        seekCount: 0,
+        repeatCount: this.consecutiveRepeatCount,
       };
       return;
     }
@@ -2163,7 +2246,11 @@ export class AudioEngine implements AudioEngineController {
     }
   }
 
-  private pauseSessionSegment(flushCheckpoint: boolean): void {
+  private pauseSessionSegment(
+    flushCheckpoint: boolean,
+    isFinalizing = false,
+    skipReason: ListeningSkipReason = null,
+  ): void {
     if (!this.activeSession) {
       return;
     }
@@ -2182,20 +2269,32 @@ export class AudioEngine implements AudioEngineController {
     }
 
     if (flushCheckpoint) {
-      this.emitSessionCheckpoint();
+      this.emitSessionCheckpoint(true, isFinalizing, skipReason);
     }
   }
 
-  private finalizeSession(flushCheckpoint: boolean): void {
+  private finalizeSession(
+    flushCheckpoint: boolean,
+    skipReason: ListeningSkipReason = null,
+  ): void {
     if (!this.activeSession) {
       return;
     }
-    this.pauseSessionSegment(flushCheckpoint);
+    this.lastEndedTrackId =
+      skipReason === 'completed' ? this.activeSession.track.id : null;
+    this.pauseSessionSegment(flushCheckpoint, true, skipReason);
     this.activeSession = null;
   }
 
-  private emitSessionCheckpoint(force = false): void {
-    if (!this.activeSession || !this.onSessionCheckpointFn) {
+  private emitSessionCheckpoint(
+    force = false,
+    isFinalized = false,
+    skipReason: ListeningSkipReason = null,
+  ): void {
+    if (this.privateListeningEnabled || !this.activeSession) {
+      return;
+    }
+    if (!this.onSessionCheckpointFn && !this.onListeningEventFn) {
       return;
     }
     const now = this.nowMs();
@@ -2212,30 +2311,109 @@ export class AudioEngine implements AudioEngineController {
       }
     }
 
-    if (totalMs < 1000) {
+    const roundedTotalMs = Math.round(totalMs);
+    if (roundedTotalMs <= 0) {
       return;
     }
-    if (!force && totalMs - this.activeSession.lastFlushedMs < 5000) {
-      return;
+    if (!force) {
+      if (roundedTotalMs < 1000) {
+        return;
+      }
+      if (roundedTotalMs - this.activeSession.lastFlushedMs < 15_000) {
+        return;
+      }
     }
 
-    this.activeSession.lastFlushedMs = totalMs;
+    this.activeSession.lastFlushedMs = roundedTotalMs;
     const durationMs =
       this.activeSession.track.duration_ms ??
       (this.durationSeconds > 0 ? Math.round(this.durationSeconds * 1000) : null);
 
-    this.onSessionCheckpointFn({
-      sessionId: this.activeSession.sessionId,
-      trackId: this.activeSession.track.id,
-      trackTitle: this.activeSession.track.title,
-      artist: this.activeSession.track.artist,
-      album: this.activeSession.track.album,
-      durationMs,
-      startedAtMs: this.activeSession.startedAtMs,
-      endedAtMs: Math.max(this.activeSession.startedAtMs, now),
-      listenedMs: Math.round(totalMs),
-      activeIntervals: intervals,
-    });
+    if (this.onSessionCheckpointFn && this.activeSession.sourceType === 'local') {
+      this.onSessionCheckpointFn({
+        sessionId: this.activeSession.sessionId,
+        trackId: this.activeSession.track.id,
+        trackTitle: this.activeSession.track.title,
+        artist: this.activeSession.track.artist,
+        album: this.activeSession.track.album,
+        durationMs,
+        startedAtMs: this.activeSession.startedAtMs,
+        endedAtMs: Math.max(this.activeSession.startedAtMs, now),
+        listenedMs: roundedTotalMs,
+        activeIntervals: intervals,
+      });
+    }
+
+    if (this.onListeningEventFn) {
+      const engine: ListeningPlaybackEngine =
+        this.activeTrackEngine === 'native' ? 'native' : 'webaudio';
+      const nativeSnap = engine === 'native' ? this.nativeAdapter.getSnapshot() : null;
+      const sig = nativeSnap?.signalPath ?? null;
+      const resolvedNativeMode = sig?.activeOutputMode ?? null;
+      const outputMode: ListeningOutputMode =
+        engine === 'native'
+          ? resolvedNativeMode === 'exclusive'
+            ? 'wasapi-exclusive'
+            : resolvedNativeMode === 'shared'
+              ? 'wasapi-shared'
+              : 'unknown'
+          : 'webaudio-shared';
+      const resolvedNativeDeviceName =
+        engine === 'native' && sig?.deviceId
+          ? (nativeSnap?.outputDevices.find((d) => d.id === sig.deviceId)?.name ?? sig.deviceId)
+          : null;
+      const nativeBitPerfect =
+        engine === 'native' && sig?.verification
+          ? sig.verification.includes('HARDWARE_OUTPUT_VERIFIED')
+            ? true
+            : sig.verification.includes('BIT_PERFECT_UNAVAILABLE')
+              ? false
+              : null
+          : null;
+      const controls = this.queueController.getControls();
+
+      this.onListeningEventFn({
+        eventId: this.activeSession.eventId,
+        playbackSessionId: this.activeSession.sessionId,
+        deviceId: 'windows-desktop',
+        canonicalTrackId: this.activeSession.track.id,
+        sourceTrackId: this.activeSession.track.id,
+        sourceType: this.activeSession.sourceType,
+        trackTitle: this.activeSession.track.title,
+        artist: this.activeSession.track.artist,
+        album: this.activeSession.track.album,
+        genre: null,
+        releaseYear: this.activeSession.track.year ?? null,
+        startedAtMs: this.activeSession.startedAtMs,
+        endedAtMs: Math.max(this.activeSession.startedAtMs, now),
+        actualListenedMs: roundedTotalMs,
+        trackDurationMs: durationMs,
+        skipReason,
+        seekCount: this.activeSession.seekCount,
+        repeatCount: this.activeSession.repeatCount,
+        shuffleActive: controls.shuffleEnabled,
+        tzOffsetMin: -new Date(this.activeSession.startedAtMs).getTimezoneOffset(),
+        activeIntervals: intervals,
+        sourceCodec: this.activeSession.track.codec ?? null,
+        sourceContainer: this.activeSession.track.container ?? null,
+        sourceSampleRateHz: this.activeSession.track.sample_rate_hz ?? null,
+        sourceBitDepth: this.activeSession.track.bit_depth ?? null,
+        sourceChannels: sig?.pcm?.channels ?? null,
+        playbackEngine: engine,
+        outputMode,
+        outputSampleRateHz:
+          engine === 'native' ? (sig?.outputFormat?.sampleRateHz ?? null) : null,
+        outputBitDepth:
+          engine === 'native' ? (sig?.outputFormat?.validBits ?? null) : null,
+        outputDeviceName: resolvedNativeDeviceName,
+        dspActive:
+          engine === 'native'
+            ? !(sig?.dspBypassed ?? nativeSnap?.pureAudioRequested ?? false)
+            : this.dsp.isActive(),
+        bitPerfectVerified: nativeBitPerfect,
+        isFinalized,
+      });
+    }
   }
 
   private setErrorState(details: PlaybackErrorDetails): void {
@@ -2312,11 +2490,21 @@ export class AudioEngine implements AudioEngineController {
 
     this.audio.addEventListener('seeking', () => {
       if (!this.activeAudioSrc || !this.audio.seeking) return;
+      this.pauseSessionSegment(false);
+      if (this.activeSession) {
+        this.activeSession.seekCount += 1;
+      }
       this.mediaRunning = false;
       this.emitState();
     });
     this.audio.addEventListener('seeked', () => {
-      if (this.activeAudioSrc) this.emitState();
+      if (this.activeAudioSrc) {
+        if (this.status === 'playing' && !this.audio.paused && this.canConfirmMediaPlaying()) {
+          const current = this.getCurrentTrack();
+          if (current) this.startOrResumeSession(current);
+        }
+        this.emitState();
+      }
     });
 
     this.audio.addEventListener('pause', () => {
@@ -2356,7 +2544,7 @@ export class AudioEngine implements AudioEngineController {
       const endedRequest = this.playRequestSeq;
       const traceAction = this.captureTraceAction('natural-end');
 
-      this.finalizeSession(true);
+      this.finalizeSession(true, 'completed');
       this.cancelActiveFade(true);
       this.status = 'ended';
       this.playIntent = false;

@@ -412,12 +412,12 @@ export function AudioSpectrumAnalyzerModal({ track, onClose }: AudioSpectrumAnal
         onClick={(e) => {
           if (e.target === e.currentTarget) handleClose();
         }}
-        className="pointer-events-auto fixed inset-0 z-[130] flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
+        className="not-modal-backdrop-enter pointer-events-auto fixed inset-0 z-[130] flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
         data-testid="audio-spectrum-analyzer-modal"
       >
         <div
           ref={modalCardRef}
-          className="lp-glass-panel flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-[var(--border-subtle)] shadow-2xl"
+          className="lp-glass-panel not-modal-enter flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-[var(--border-subtle)] shadow-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] px-6 py-4">

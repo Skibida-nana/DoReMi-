@@ -137,13 +137,13 @@ export function LibrarySourcesAndMissingModal({
 
   return (
     <OverlayPortal layer="modal">
-      <div className="pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div className="not-modal-backdrop-enter pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Quản lý nguồn thư viện & File thiếu"
         data-testid="library-sources-modal"
-        className="lp-glass-pill flex max-h-[90vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[26px]"
+        className="lp-glass-pill not-modal-enter flex max-h-[90vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[26px]"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">
           <div>

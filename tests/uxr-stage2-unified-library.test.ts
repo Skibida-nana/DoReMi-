@@ -179,7 +179,7 @@ test('UXR-09: PlaylistRepository persists mixed local + remote tracks and remote
   const conn = openLibraryDatabase(dbPath);
   try {
     const applied = runMigrations(conn.db);
-    assert.equal(applied[applied.length - 1].version, 10);
+    assert.ok(applied[applied.length - 1].version >= 10);
 
     const localTrackId = 'local-track-1';
     conn.db

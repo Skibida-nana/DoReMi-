@@ -1,4 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type {
+  AdpoPressureLevel,
+  EffectiveMotionMode,
+  MotionMode,
+} from '../../../shared/contracts/motion-tokens';
 import type { PersonalizationPreferences, UiQualityPreset } from '../../../shared/types/stage5';
 import {
   stepForegroundResumeLifecycle,
@@ -77,6 +82,53 @@ export function resolveNveMotionTokens(effectiveMotion: EffectiveMotionLevel): N
 
 export const STANDARD_ENTRY_IDLE_HIDE_MS = 3000;
 export const OVERLAY_LEAVE_HIDE_DELAY_MS = 950;
+export const AUTO_MOTION_UPGRADE_COOLDOWN_MS = 5000;
+
+export type MotionAdaptationReason =
+  | 'user-reduced'
+  | 'os-reduced'
+  | 'adpo-critical'
+  | 'power-saver'
+  | 'battery-or-elevated'
+  | 'explicit'
+  | 'auto-full';
+
+const MOTION_RANK: Record<EffectiveMotionMode, number> = {
+  reduced: 0,
+  lite: 1,
+  balanced: 2,
+  full: 3,
+};
+
+export interface AutoMotionHysteresisState {
+  stableMode: EffectiveMotionMode;
+  lastDowngradeAtMs: number;
+}
+
+/**
+ * ECU-07.2: Hysteresis & cooldown for Auto Motion mode.
+ * - Downgrades immediately (audio protection first).
+ * - Upgrades only after `cooldownMs` (default 5000ms) has elapsed since the last downgrade.
+ */
+export function stepAutoMotionHysteresis(
+  prev: AutoMotionHysteresisState,
+  candidateMode: EffectiveMotionMode,
+  nowMs: number,
+  cooldownMs = AUTO_MOTION_UPGRADE_COOLDOWN_MS,
+): AutoMotionHysteresisState {
+  if (candidateMode === prev.stableMode) {
+    return prev;
+  }
+  const prevRank = MOTION_RANK[prev.stableMode];
+  const nextRank = MOTION_RANK[candidateMode];
+  if (nextRank < prevRank) {
+    return { stableMode: candidateMode, lastDowngradeAtMs: nowMs };
+  }
+  if (nowMs - prev.lastDowngradeAtMs >= cooldownMs) {
+    return { stableMode: candidateMode, lastDowngradeAtMs: prev.lastDowngradeAtMs };
+  }
+  return prev;
+}
 
 /**
  * Resolves mode-specific Sidebar presentation policy (`Phase 4.2J`):
@@ -145,6 +197,10 @@ export function resolveNextNowPlayingModePatch(
 
 export interface UiAnimationPolicy {
   qualityPreset: UiQualityPreset;
+  motionMode: MotionMode;
+  effectiveMotionMode: EffectiveMotionMode;
+  adaptationReason: MotionAdaptationReason;
+  adpoPressure: AdpoPressureLevel;
   effectiveMotion: EffectiveMotionLevel;
   reducedMotionEffective: boolean;
   /** Shared element transition between Now Playing and Focus Vinyl (ms) */
@@ -176,36 +232,106 @@ export interface UiAnimationPolicy {
 export function resolveUiAnimationPolicy(
   preferences: Pick<
     PersonalizationPreferences,
-    'uiQualityPreset' | 'reducedMotion' | 'vinylAnimation' | 'backgroundEffects' | 'dynamicAlbumColors'
+    | 'uiQualityPreset'
+    | 'motionMode'
+    | 'reducedMotion'
+    | 'vinylAnimation'
+    | 'backgroundEffects'
+    | 'dynamicAlbumColors'
   >,
   options?: {
     osReducedMotion?: boolean;
     isWindowHidden?: boolean;
     allowNonessentialVisuals?: boolean;
+    adpoPressure?: AdpoPressureLevel;
+    onBattery?: boolean | null;
   },
 ): UiAnimationPolicy {
   const qualityPreset: UiQualityPreset = preferences.uiQualityPreset ?? 'balanced';
-  const reducedMotionEffective = Boolean(preferences.reducedMotion || options?.osReducedMotion);
+  const motionMode: MotionMode = preferences.motionMode ?? 'auto';
+  const adpoPressure: AdpoPressureLevel = options?.adpoPressure ?? 'normal';
+  const onBattery = options?.onBattery ?? null;
+  const reducedMotionEffective = Boolean(
+    preferences.reducedMotion || options?.osReducedMotion || motionMode === 'reduced',
+  );
   const isWindowHidden = Boolean(options?.isWindowHidden);
   const allowNonessentialVisuals = options?.allowNonessentialVisuals !== false;
 
-  const effectiveMotion: EffectiveMotionLevel = reducedMotionEffective
-    ? 'none'
-    : qualityPreset === 'power-saver' || !allowNonessentialVisuals
-      ? 'reduced'
-      : 'full';
+  let effectiveMotionMode: EffectiveMotionMode;
+  let adaptationReason: MotionAdaptationReason;
+  if (reducedMotionEffective) {
+    effectiveMotionMode = 'reduced';
+    adaptationReason = options?.osReducedMotion && !preferences.reducedMotion && motionMode !== 'reduced'
+      ? 'os-reduced'
+      : 'user-reduced';
+  } else if (adpoPressure === 'critical' || !allowNonessentialVisuals) {
+    // Critical audio resource protection overrides even explicit Full mode
+    effectiveMotionMode = 'lite';
+    adaptationReason = 'adpo-critical';
+  } else if (motionMode === 'lite' || (motionMode === 'auto' && qualityPreset === 'power-saver')) {
+    effectiveMotionMode = 'lite';
+    adaptationReason = motionMode === 'lite' ? 'explicit' : 'power-saver';
+  } else if (motionMode === 'balanced') {
+    effectiveMotionMode = 'balanced';
+    adaptationReason = 'explicit';
+  } else if (motionMode === 'full') {
+    effectiveMotionMode = 'full';
+    adaptationReason = 'explicit';
+  } else {
+    // Auto mode: adapt to battery / elevated pressure / qualityPreset
+    const constrained = onBattery === true || adpoPressure === 'elevated' || qualityPreset === 'balanced';
+    effectiveMotionMode = constrained ? 'balanced' : 'full';
+    adaptationReason = constrained ? 'battery-or-elevated' : 'auto-full';
+  }
+
+  const effectiveMotion: EffectiveMotionLevel =
+    effectiveMotionMode === 'reduced'
+      ? 'none'
+      : effectiveMotionMode === 'lite' || effectiveMotionMode === 'balanced'
+        ? effectiveMotionMode === 'lite'
+          ? 'reduced'
+          : 'full'
+        : 'full';
 
   const modeTransitionMs =
-    effectiveMotion === 'none' ? 0 : effectiveMotion === 'reduced' ? 240 : 900;
+    effectiveMotionMode === 'reduced'
+      ? 0
+      : effectiveMotionMode === 'lite'
+        ? 160
+        : effectiveMotionMode === 'balanced'
+          ? 240
+          : 900;
   const backgroundCrossfadeMs =
-    effectiveMotion === 'none' ? 0 : effectiveMotion === 'reduced' ? 240 : 820;
+    effectiveMotionMode === 'reduced'
+      ? 0
+      : effectiveMotionMode === 'lite'
+        ? 0
+        : effectiveMotionMode === 'balanced'
+          ? 280
+          : 820;
   const sidebarTransitionMs =
-    effectiveMotion === 'none' ? 0 : effectiveMotion === 'reduced' ? 140 : 220;
+    effectiveMotionMode === 'reduced'
+      ? 0
+      : effectiveMotionMode === 'lite'
+        ? 120
+        : effectiveMotionMode === 'balanced'
+          ? 160
+          : 220;
   const lyricsTransitionMs =
-    effectiveMotion === 'none' ? 0 : effectiveMotion === 'reduced' ? 180 : 400;
+    effectiveMotionMode === 'reduced'
+      ? 0
+      : effectiveMotionMode === 'lite'
+        ? 140
+        : effectiveMotionMode === 'balanced'
+          ? 220
+          : 400;
 
   return {
     qualityPreset,
+    motionMode,
+    effectiveMotionMode,
+    adaptationReason,
+    adpoPressure,
     effectiveMotion,
     reducedMotionEffective,
     modeTransitionMs,
@@ -214,9 +340,15 @@ export function resolveUiAnimationPolicy(
     lyricsTransitionMs,
     vinylSpinAllowed:
       Boolean(preferences.vinylAnimation) && !reducedMotionEffective && !isWindowHidden,
-    artworkBlurEnabled: qualityPreset !== 'power-saver' && allowNonessentialVisuals,
+    artworkBlurEnabled:
+      effectiveMotionMode !== 'lite' &&
+      effectiveMotionMode !== 'reduced' &&
+      qualityPreset !== 'power-saver' &&
+      allowNonessentialVisuals,
     diffuseBackdropEnabled:
       Boolean(preferences.backgroundEffects) &&
+      effectiveMotionMode !== 'lite' &&
+      effectiveMotionMode !== 'reduced' &&
       qualityPreset !== 'power-saver' &&
       allowNonessentialVisuals,
     dynamicAlbumColors: Boolean(preferences.dynamicAlbumColors),
@@ -237,6 +369,8 @@ let sharedResumeState: ForegroundResumeState = {
 
 const resumeListeners = new Set<() => void>();
 let adpoVisualsAllowed = true;
+let adpoPressureLevel: AdpoPressureLevel = 'normal';
+let adpoOnBattery: boolean | null = null;
 let visibilityAttached = false;
 let snapRafId1 = 0;
 let snapRafId2 = 0;
@@ -338,11 +472,19 @@ function ensureSingletonVisibilityListeners(): void {
   window.addEventListener('keydown', onUserActive, { passive: true });
   window.addEventListener('blur', onBlur);
   window.losslessApi?.onAppVisibilityChanged?.((vis) => {
-    const nextVisuals = vis.allowNonessentialVisuals !== false && vis.pressure !== 'critical';
-    const visualsChanged = nextVisuals !== adpoVisualsAllowed;
+    const nextPressure: AdpoPressureLevel =
+      vis.pressure === 'critical' || vis.pressure === 'elevated' ? vis.pressure : 'normal';
+    const nextBattery = typeof vis.onBattery === 'boolean' ? vis.onBattery : null;
+    const nextVisuals = vis.allowNonessentialVisuals !== false && nextPressure !== 'critical';
+    const changed =
+      nextVisuals !== adpoVisualsAllowed ||
+      nextPressure !== adpoPressureLevel ||
+      nextBattery !== adpoOnBattery;
     adpoVisualsAllowed = nextVisuals;
+    adpoPressureLevel = nextPressure;
+    adpoOnBattery = nextBattery;
     dispatchLifecycleEvent(vis.mainVisible && !vis.minimized ? 'show' : 'hide');
-    if (visualsChanged) {
+    if (changed) {
       for (const listener of resumeListeners) {
         listener();
       }
@@ -378,7 +520,12 @@ export function useForegroundResumeState(): ForegroundResumeState {
 export function useUiAnimationPolicy(
   preferences: Pick<
     PersonalizationPreferences,
-    'uiQualityPreset' | 'reducedMotion' | 'vinylAnimation' | 'backgroundEffects' | 'dynamicAlbumColors'
+    | 'uiQualityPreset'
+    | 'motionMode'
+    | 'reducedMotion'
+    | 'vinylAnimation'
+    | 'backgroundEffects'
+    | 'dynamicAlbumColors'
   >,
 ): UiAnimationPolicy {
   const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() => {
@@ -408,5 +555,7 @@ export function useUiAnimationPolicy(
     osReducedMotion,
     isWindowHidden: foregroundResume.isHidden,
     allowNonessentialVisuals: adpoVisualsAllowed,
+    adpoPressure: adpoPressureLevel,
+    onBattery: adpoOnBattery,
   });
 }

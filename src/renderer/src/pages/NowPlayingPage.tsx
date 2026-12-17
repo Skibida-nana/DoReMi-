@@ -53,6 +53,7 @@ import {
   groupTimedLyricLines,
 } from '../../../shared/utils/lyrics-parser';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
+import { CrossfadeArtwork } from '../components/CrossfadeArtwork';
 import { FocusMinimalLyrics } from '../components/FocusMinimalLyrics';
 import { NowPlayingLyricsPanel } from '../components/NowPlayingLyricsPanel';
 import { OrbitalMinimalLyrics } from '../components/OrbitalMinimalLyrics';
@@ -1990,17 +1991,13 @@ export function NowPlayingPage() {
             >
               <div className="flex items-start gap-4">
                 <div className="relative h-[96px] w-[96px] shrink-0 overflow-hidden rounded-xl border border-[var(--np-divider)] bg-black/10">
-                  <img
+                  <CrossfadeArtwork
                     src={activeCoverUrl}
+                    fallbackSrc={DEFAULT_DOREMI_ARTWORK_URL}
                     alt={activeTitle}
-                    data-testid="info-panel-artwork"
-                    onError={(e) => {
-                      const img = e.currentTarget;
-                      if (img.dataset.fallbackApplied !== '1') {
-                        img.dataset.fallbackApplied = '1';
-                        img.src = DEFAULT_DOREMI_ARTWORK_URL;
-                      }
-                    }}
+                    testId="info-panel-artwork"
+                    reducedMotion={policy.reducedMotionEffective}
+                    crossfadeMs={policy.effectiveMotionMode === 'lite' ? 180 : 480}
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -2058,9 +2055,10 @@ export function NowPlayingPage() {
                 <div className="flex items-baseline justify-between gap-4 py-2">
                   <dt className="shrink-0 text-[var(--np-text-muted)]">Bài hát</dt>
                   <dd
+                    key={`info-title-${activeTrackId}`}
                     data-testid="info-track-title"
                     title={activeTitle}
-                    className="truncate text-right font-medium text-[var(--np-text-primary)]"
+                    className="not-track-info-enter truncate text-right font-medium text-[var(--np-text-primary)]"
                   >
                     {activeTitle}
                   </dd>
@@ -2068,9 +2066,10 @@ export function NowPlayingPage() {
                 <div className="flex items-baseline justify-between gap-4 py-2">
                   <dt className="shrink-0 text-[var(--np-text-muted)]">Nghệ sĩ</dt>
                   <dd
+                    key={`info-artist-${activeTrackId}`}
                     data-testid="info-track-artist"
                     title={activeArtist}
-                    className="truncate text-right font-medium text-[var(--np-text-primary)]"
+                    className="not-track-info-enter truncate text-right font-medium text-[var(--np-text-primary)]"
                   >
                     {activeArtist}
                   </dd>

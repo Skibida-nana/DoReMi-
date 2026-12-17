@@ -6,6 +6,7 @@ import {
   type LibrarySourceId,
 } from '../../../shared/contracts/library-source';
 import { LibraryBrowseMemory } from './library-browse-memory';
+import { cloudStore } from './cloud-store';
 import type {
   AudioEqPreset,
   AudioLabSettings,
@@ -326,6 +327,7 @@ const DEFAULT_PREFERENCES: PersonalizationPreferences = {
   reduceMotionStaticGif: true,
   backgroundEffects: true,
   uiQualityPreset: 'balanced',
+  motionMode: 'auto',
   transition: {
     enabled: false,
     durationSec: 1,
@@ -415,6 +417,14 @@ function loadInitialPreferences(): PersonalizationPreferences {
       stored.uiQualityPreset === 'power-saver'
         ? stored.uiQualityPreset
         : 'balanced',
+    motionMode:
+      stored.motionMode === 'auto' ||
+      stored.motionMode === 'full' ||
+      stored.motionMode === 'balanced' ||
+      stored.motionMode === 'lite' ||
+      stored.motionMode === 'reduced'
+        ? stored.motionMode
+        : 'auto',
     transition: {
       enabled: Boolean(stored.transition?.enabled),
       durationSec: rawDur && validDurations.has(rawDur) ? rawDur : 1,
@@ -599,6 +609,7 @@ class UiStore {
   private readonly listeners = new Set<() => void>();
   private cachedTracksSourceRef: TrackRecord[] | null = null;
   private cachedRemoteTracksSourceRef: TrackRecord[] | null = null;
+  private cachedCloudTracksSourceRef: TrackRecord[] | null = null;
   private cachedUnifiedTracks: PrototypeTrack[] = [];
   private cachedUnifiedTrackMap: Map<string, PrototypeTrack> = new Map();
   private cachedDerivedAlbums: PrototypeAlbum[] = [];
@@ -769,6 +780,20 @@ class UiStore {
     setLocalSessionCheckpointListener((session) => {
       this.upsertLocalListeningSession(session, false);
     });
+    if (typeof window !== 'undefined' && window.losslessApi?.getListeningPrivacy) {
+      void window.losslessApi
+        .getListeningPrivacy()
+        .then((priv) => {
+          import('../player/audio-engine')
+            .then(({ getAudioEngine }) => {
+              getAudioEngine().setPrivateListeningEnabled(
+                priv.privateListeningEnabled || !this.isHistoryPersonalizationEnabled(),
+              );
+            })
+            .catch(() => {});
+        })
+        .catch(() => {});
+    }
   }
 
   getSnapshot = (): UiStoreState => this.state;
@@ -3151,6 +3176,15 @@ class UiStore {
       }
     }
     await this.updatePreferences({ historyPersonalizationEnabled: Boolean(enabled) });
+    try {
+      const { getAudioEngine } = await import('../player/audio-engine');
+      getAudioEngine().setPrivateListeningEnabled(!enabled);
+    } catch {
+      // Ignore in non-player contexts
+    }
+    if (typeof window !== 'undefined' && window.losslessApi?.setListeningPrivacy) {
+      await window.losslessApi.setListeningPrivacy(!enabled).catch(() => {});
+    }
   }
 
   private homeDiscoveryCache: {
@@ -3275,7 +3309,10 @@ class UiStore {
       if (this.homeDiscoveryCache?.key === cacheKey) {
         return this.homeDiscoveryCache.snapshot;
       }
-      candidates = this.remoteTracksToDiscoveryCandidates(effectiveSource, items);
+      candidates = this.remoteTracksToDiscoveryCandidates(
+        effectiveSource as `connect:${string}`,
+        items,
+      );
     }
 
     const signals = effectiveSource === 'local' ? this.getDiscoverySignals() : new Map();
@@ -3729,6 +3766,9 @@ class UiStore {
   // ---------------------------------------------------------------------------
 
   upsertLocalListeningSession(input: ListeningSessionInput, syncToElectron = true): void {
+    if (!this.isHistoryPersonalizationEnabled()) {
+      return;
+    }
     const qualified = isQualifiedPlay(input.listenedMs, input.durationMs);
     const stored: StoredListeningSession = {
       ...input,
@@ -3945,14 +3985,16 @@ class UiStore {
   private ensureDerivedLibraryCaches(): void {
     const lib = libraryStore.getSnapshot();
     const remoteTracks = connectStore.getSnapshot().unifiedRemoteTracks;
+    const cloudTracks = cloudStore.getTrackRecords();
     if (
       this.cachedTracksSourceRef === lib.tracks &&
-      this.cachedRemoteTracksSourceRef === remoteTracks
+      this.cachedRemoteTracksSourceRef === remoteTracks &&
+      this.cachedCloudTracksSourceRef === cloudTracks
     ) {
       return;
     }
 
-    const totalLen = lib.tracks.length + remoteTracks.length;
+    const totalLen = lib.tracks.length + remoteTracks.length + cloudTracks.length;
     const unifiedTracks: PrototypeTrack[] = [];
     const trackMap = new Map<string, PrototypeTrack>();
     const byAlbum = new Map<string, PrototypeAlbum>();
@@ -4049,10 +4091,14 @@ class UiStore {
     for (let index = 0; index < remoteTracks.length; index += 1) {
       appendTrack(remoteTracks[index], true, lib.tracks.length + index);
     }
+    for (let index = 0; index < cloudTracks.length; index += 1) {
+      appendTrack(cloudTracks[index], true, lib.tracks.length + remoteTracks.length + index);
+    }
     void totalLen;
 
     this.cachedTracksSourceRef = lib.tracks;
     this.cachedRemoteTracksSourceRef = remoteTracks;
+    this.cachedCloudTracksSourceRef = cloudTracks;
     this.cachedUnifiedTracks = unifiedTracks;
     this.cachedUnifiedTrackMap = trackMap;
     this.cachedDerivedAlbumMap = byAlbum;

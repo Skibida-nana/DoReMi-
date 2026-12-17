@@ -547,6 +547,213 @@ export const MIGRATIONS: readonly MigrationDefinition[] = [
       `);
     },
   },
+  {
+    version: 11,
+    name: '011_ecu_listening_history_foundation',
+    up(db: Database.Database): void {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS listening_events (
+          id TEXT PRIMARY KEY,
+          schema_version INTEGER NOT NULL DEFAULT 1,
+          playback_session_id TEXT NOT NULL,
+          device_id TEXT NOT NULL,
+          canonical_track_id TEXT NOT NULL,
+          source_track_id TEXT NOT NULL,
+          source_type TEXT NOT NULL DEFAULT 'unknown'
+            CHECK (source_type IN ('local', 'lan', 'remote-https', 'gdrive', 'unknown')),
+          track_title_snapshot TEXT NOT NULL,
+          artist_snapshot TEXT,
+          album_snapshot TEXT,
+          genre_snapshot TEXT,
+          release_year INTEGER,
+          started_at_ms INTEGER NOT NULL,
+          ended_at_ms INTEGER NOT NULL,
+          actual_listened_ms INTEGER NOT NULL,
+          track_duration_ms INTEGER,
+          qualified_play INTEGER NOT NULL DEFAULT 0,
+          completion_pct REAL,
+          skip_reason TEXT,
+          seek_count INTEGER NOT NULL DEFAULT 0,
+          repeat_count INTEGER NOT NULL DEFAULT 0,
+          shuffle_active INTEGER,
+          tz_offset_min INTEGER,
+          active_intervals_json TEXT,
+          source_codec TEXT,
+          source_container TEXT,
+          source_sample_rate_hz INTEGER,
+          source_bit_depth INTEGER,
+          source_channels INTEGER,
+          playback_engine TEXT DEFAULT 'unknown'
+            CHECK (playback_engine IN ('webaudio', 'native', 'unknown')),
+          output_mode TEXT DEFAULT 'unknown'
+            CHECK (output_mode IN ('webaudio-shared', 'wasapi-shared', 'wasapi-exclusive', 'unknown')),
+          output_sample_rate_hz INTEGER,
+          output_bit_depth INTEGER,
+          output_device_name TEXT,
+          dsp_active INTEGER,
+          bit_perfect_verified INTEGER,
+          provenance TEXT NOT NULL DEFAULT 'ecu-v11',
+          is_finalized INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_listening_events_started_at
+          ON listening_events(started_at_ms);
+        CREATE INDEX IF NOT EXISTS idx_listening_events_canonical_track
+          ON listening_events(canonical_track_id);
+        CREATE INDEX IF NOT EXISTS idx_listening_events_source_type
+          ON listening_events(source_type);
+        CREATE INDEX IF NOT EXISTS idx_listening_events_qualified_started
+          ON listening_events(qualified_play, started_at_ms);
+
+        CREATE TABLE IF NOT EXISTS listening_event_daily_buckets (
+          event_id TEXT NOT NULL REFERENCES listening_events(id) ON DELETE CASCADE,
+          local_date TEXT NOT NULL,
+          local_hour INTEGER NOT NULL CHECK (local_hour >= 0 AND local_hour <= 23),
+          listened_ms INTEGER NOT NULL,
+          PRIMARY KEY (event_id, local_date, local_hour)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_listening_event_buckets_date
+          ON listening_event_daily_buckets(local_date, local_hour);
+
+        CREATE TABLE IF NOT EXISTS recap_archives (
+          id TEXT PRIMARY KEY,
+          period_type TEXT NOT NULL,
+          period_key TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          generated_at TEXT NOT NULL
+        );
+      `);
+
+      // Non-destructively backfill legacy v3 listening_sessions with explicit unknown fields
+      // and provenance='legacy-v3-backfill' so legacy & v11 events never double-count.
+      const hasLegacySessions = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'listening_sessions'")
+        .get();
+      if (hasLegacySessions) {
+        db.exec(`
+          INSERT OR IGNORE INTO listening_events (
+            id, schema_version, playback_session_id, device_id,
+            canonical_track_id, source_track_id, source_type,
+            track_title_snapshot, artist_snapshot, album_snapshot,
+            started_at_ms, ended_at_ms, actual_listened_ms, track_duration_ms,
+            qualified_play, completion_pct, tz_offset_min, active_intervals_json,
+            playback_engine, output_mode, dsp_active, bit_perfect_verified,
+            provenance, is_finalized, created_at, updated_at
+          )
+          SELECT
+            ls.id, 1, ls.id, 'legacy-local-device',
+            ls.track_id, ls.track_id, 'local',
+            ls.track_title_snapshot, ls.artist_snapshot, ls.album_snapshot,
+            ls.started_at_ms, ls.ended_at_ms, ls.listened_ms, ls.duration_ms,
+            ls.qualified_play,
+            CASE WHEN ls.duration_ms > 0 THEN MIN(1.0, CAST(ls.listened_ms AS REAL) / ls.duration_ms) ELSE NULL END,
+            NULL, ls.active_intervals_json,
+            'unknown', 'unknown', NULL, NULL,
+            'legacy-v3-backfill', 1, ls.updated_at, ls.updated_at
+          FROM listening_sessions ls;
+        `);
+
+        const hasLegacyBuckets = db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'listening_daily_buckets'")
+          .get();
+        if (hasLegacyBuckets) {
+          db.exec(`
+            INSERT OR IGNORE INTO listening_event_daily_buckets (event_id, local_date, local_hour, listened_ms)
+            SELECT ldb.session_id, ldb.local_date, ldb.local_hour, ldb.listened_ms
+            FROM listening_daily_buckets ldb
+            INNER JOIN listening_events le ON le.id = ldb.session_id;
+          `);
+        }
+      }
+    },
+  },
+  {
+    version: 12,
+    name: '012_ecu_google_drive_cloud_library',
+    up(db: Database.Database): void {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS cloud_accounts (
+          account_id TEXT PRIMARY KEY,
+          provider TEXT NOT NULL DEFAULT 'gdrive',
+          email TEXT,
+          display_name TEXT,
+          status TEXT NOT NULL DEFAULT 'disconnected',
+          last_error TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS cloud_folders (
+          id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL REFERENCES cloud_accounts(account_id) ON DELETE CASCADE,
+          folder_id TEXT NOT NULL,
+          folder_name TEXT NOT NULL,
+          last_sync_token TEXT,
+          last_scanned_at TEXT,
+          status TEXT NOT NULL DEFAULT 'active',
+          UNIQUE(account_id, folder_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cloud_folders_account
+          ON cloud_folders(account_id);
+
+        CREATE TABLE IF NOT EXISTS cloud_tracks (
+          track_id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL REFERENCES cloud_accounts(account_id) ON DELETE CASCADE,
+          file_id TEXT NOT NULL,
+          folder_id TEXT NOT NULL,
+          revision_id TEXT,
+          title TEXT NOT NULL,
+          artist TEXT,
+          album TEXT,
+          album_artist TEXT,
+          track_number INTEGER,
+          disc_number INTEGER,
+          genre TEXT,
+          release_year INTEGER,
+          duration_ms INTEGER,
+          codec TEXT,
+          container TEXT,
+          sample_rate_hz INTEGER,
+          bit_depth INTEGER,
+          channels INTEGER,
+          file_size_bytes INTEGER,
+          md5_checksum TEXT,
+          mime_type TEXT,
+          status TEXT NOT NULL DEFAULT 'available'
+            CHECK (status IN ('available', 'unavailable', 'trashed')),
+          updated_at TEXT NOT NULL,
+          UNIQUE(account_id, file_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cloud_tracks_account_status
+          ON cloud_tracks(account_id, status);
+        CREATE INDEX IF NOT EXISTS idx_cloud_tracks_folder
+          ON cloud_tracks(account_id, folder_id);
+
+        CREATE TABLE IF NOT EXISTS cloud_cache_entries (
+          cache_key TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          file_id TEXT NOT NULL,
+          revision_id TEXT,
+          local_path TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          expected_size_bytes INTEGER,
+          md5_checksum TEXT,
+          is_pinned_offline INTEGER NOT NULL DEFAULT 0,
+          is_complete INTEGER NOT NULL DEFAULT 0,
+          last_accessed_at TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cloud_cache_account_lru
+          ON cloud_cache_entries(account_id, is_pinned_offline, last_accessed_at);
+      `);
+    },
+  },
 ];
 
 export interface AppliedMigrationRecord {

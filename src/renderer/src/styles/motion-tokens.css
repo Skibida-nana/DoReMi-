@@ -1,0 +1,298 @@
+/* NỐT Motion System — Centralized Duration, Easing & Micro-interaction Tokens (ECU-03 / ECU-04) */
+:root {
+  --not-dur-instant: 0ms;
+  --not-dur-micro: 100ms;
+  --not-dur-fast: 140ms;
+  --not-dur-control: 180ms;
+  --not-dur-overlay: 210ms;
+  --not-dur-page: 260ms;
+  --not-dur-modal: 300ms;
+  --not-dur-ambient: 480ms;
+  --not-dur-story: 600ms;
+
+  --not-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --not-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --not-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --not-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --not-ease-spring-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --not-ease-linear: linear;
+}
+
+:root[data-motion-mode='balanced'] {
+  --not-dur-ambient: 320ms;
+  --not-dur-story: 420ms;
+}
+
+:root[data-motion-mode='lite'] {
+  --not-dur-micro: 80ms;
+  --not-dur-fast: 100ms;
+  --not-dur-control: 120ms;
+  --not-dur-overlay: 120ms;
+  --not-dur-page: 140ms;
+  --not-dur-modal: 150ms;
+  --not-dur-ambient: 0ms;
+  --not-dur-story: 200ms;
+}
+
+:root[data-motion-mode='reduced'] {
+  --not-dur-micro: 0ms;
+  --not-dur-fast: 0ms;
+  --not-dur-control: 0ms;
+  --not-dur-overlay: 0ms;
+  --not-dur-page: 0ms;
+  --not-dur-modal: 0ms;
+  --not-dur-ambient: 0ms;
+  --not-dur-story: 0ms;
+}
+
+/* Shared restrained micro-interaction primitives (GPU-composited transform & opacity only) */
+.not-interactive {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: var(--not-dur-control);
+  transition-timing-function: var(--not-ease-standard);
+}
+
+.not-btn-press {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: var(--not-dur-fast);
+  transition-timing-function: var(--not-ease-spring-snappy);
+}
+
+.not-btn-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.not-icon-btn {
+  transition-property: transform, opacity, background-color, color;
+  transition-duration: var(--not-dur-micro);
+  transition-timing-function: var(--not-ease-spring-snappy);
+}
+
+.not-icon-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.not-card-interactive {
+  transition-property: transform, border-color, background-color, box-shadow;
+  transition-duration: var(--not-dur-control);
+  transition-timing-function: var(--not-ease-standard);
+}
+
+.not-card-interactive:active {
+  transform: scale(0.99);
+}
+
+.not-row-interactive {
+  transition-property: background-color, border-color, opacity;
+  transition-duration: var(--not-dur-fast);
+  transition-timing-function: var(--not-ease-standard);
+}
+
+:root[data-motion-mode='reduced'] .not-btn-press:active:not(:disabled),
+:root[data-motion-mode='reduced'] .not-icon-btn:active:not(:disabled),
+:root[data-motion-mode='reduced'] .not-card-interactive:active {
+  transform: none;
+}
+
+/* ECU-05: Navigation, Overlays, Modals, Drawers, Toasts & Background Transitions */
+@keyframes notPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notOverlayEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translate3d(0, -3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notModalBackdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes notModalBackdropExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes notModalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notDrawerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notDrawerExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+}
+
+@keyframes notToastEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notFadeOnlyEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.not-page-enter {
+  animation: notPageEnter var(--not-dur-page) var(--not-ease-enter) both;
+}
+
+.not-overlay-enter {
+  animation: notOverlayEnter var(--not-dur-overlay) var(--not-ease-enter) both;
+}
+
+.not-modal-backdrop-enter {
+  animation: notModalBackdropEnter var(--not-dur-modal) var(--not-ease-standard) both;
+}
+
+.not-modal-backdrop-exit {
+  animation: notModalBackdropExit var(--not-dur-overlay) var(--not-ease-exit) both;
+}
+
+.not-modal-enter {
+  animation: notModalEnter var(--not-dur-modal) var(--not-ease-enter) both;
+}
+
+.not-drawer-enter {
+  animation: notDrawerEnter var(--not-dur-modal) var(--not-ease-enter) both;
+}
+
+.not-drawer-exit {
+  animation: notDrawerExit var(--not-dur-overlay) var(--not-ease-exit) both;
+}
+
+.not-toast-enter {
+  animation: notToastEnter var(--not-dur-overlay) var(--not-ease-enter) both;
+}
+
+.not-search-results-enter {
+  animation: notFadeOnlyEnter var(--not-dur-overlay) var(--not-ease-standard) both;
+}
+
+.not-bg-crossfade {
+  transition: opacity var(--not-dur-ambient) var(--not-ease-standard);
+}
+
+:root[data-motion-mode='lite'] .not-page-enter,
+:root[data-motion-mode='lite'] .not-overlay-enter,
+:root[data-motion-mode='lite'] .not-modal-enter,
+:root[data-motion-mode='lite'] .not-toast-enter {
+  animation-name: notFadeOnlyEnter;
+}
+
+:root[data-motion-mode='reduced'] .not-page-enter,
+:root[data-motion-mode='reduced'] .not-overlay-enter,
+:root[data-motion-mode='reduced'] .not-modal-backdrop-enter,
+:root[data-motion-mode='reduced'] .not-modal-backdrop-exit,
+:root[data-motion-mode='reduced'] .not-modal-enter,
+:root[data-motion-mode='reduced'] .not-drawer-enter,
+:root[data-motion-mode='reduced'] .not-drawer-exit,
+:root[data-motion-mode='reduced'] .not-toast-enter,
+:root[data-motion-mode='reduced'] .not-search-results-enter {
+  animation: none !important;
+}
+
+:root[data-motion-mode='reduced'] .not-bg-crossfade {
+  transition-duration: 0ms !important;
+}
+
+/* ECU-06: Player Experience (Artwork crossfade, Track info, Mini Player) */
+@keyframes notTrackInfoEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes notMiniPlayerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.not-artwork-enter {
+  animation: notFadeOnlyEnter var(--not-dur-ambient) var(--not-ease-standard) both;
+}
+
+.not-track-info-enter {
+  animation: notTrackInfoEnter var(--not-dur-fast) var(--not-ease-enter) both;
+}
+
+.not-mini-player-enter {
+  animation: notMiniPlayerEnter var(--not-dur-modal) var(--not-ease-enter) both;
+}
+
+:root[data-motion-mode='lite'] .not-track-info-enter,
+:root[data-motion-mode='lite'] .not-mini-player-enter {
+  animation-name: notFadeOnlyEnter;
+}
+
+:root[data-motion-mode='reduced'] .not-artwork-enter,
+:root[data-motion-mode='reduced'] .not-track-info-enter,
+:root[data-motion-mode='reduced'] .not-mini-player-enter {
+  animation: none !important;
+}

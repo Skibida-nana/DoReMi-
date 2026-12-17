@@ -20,8 +20,10 @@ import {
   usePlaybackTimeSeconds,
 } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
+import { useUiAnimationPolicy } from '../utils/animation-policy';
 import { formatDurationSeconds } from '../utils/formatters';
 import { getVolumeSliderVisualState } from '../utils/volume-slider';
+import { CrossfadeArtwork } from './CrossfadeArtwork';
 import { PlaybackErrorBanner } from './PlaybackErrorBanner';
 import { ShuffleButton } from './PlaybackModeControls';
 import { PlaybackOptionsPopover } from './PlaybackOptionsPopover';
@@ -82,6 +84,7 @@ const MiniPlayerProgressBar = memo(function MiniPlayerProgressBar({
 
 export function MiniPlayer() {
   const ui = useUiState();
+  const policy = useUiAnimationPolicy(ui.preferences);
   const playback = usePlaybackCoreState();
   const library = useLibraryState();
   const [isVolumeHovered, setIsVolumeHovered] = useState(false);
@@ -140,7 +143,7 @@ export function MiniPlayer() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center justify-end gap-2 pt-8 pb-5 pl-[76px] pr-6"
+      className="not-mini-player-enter pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center justify-end gap-2 pt-8 pb-5 pl-[76px] pr-6"
       style={{
         background: isLight
           ? 'linear-gradient(0deg, rgba(236,238,245,0.92) 0%, rgba(236,238,245,0.32) 60%, rgba(236,238,245,0) 100%)'
@@ -179,7 +182,7 @@ export function MiniPlayer() {
             title="Bài trước"
             aria-label="Bài trước"
             data-testid="mini-player-prev-btn"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 sm:h-9 sm:w-9"
+            className="not-icon-btn flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 sm:h-9 sm:w-9"
           >
             <SkipBack className="h-[17px] w-[17px]" />
           </button>
@@ -199,7 +202,7 @@ export function MiniPlayer() {
                   }
                 : undefined
             }
-            className={`flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-105 active:scale-95 sm:h-11 sm:w-11 ${
+            className={`not-btn-press flex h-10 w-10 items-center justify-center rounded-full hover:scale-[1.04] sm:h-11 sm:w-11 ${
               isLight
                 ? ''
                 : 'bg-[#F5F6F8] text-[#090A0D] shadow-[0_6px_22px_rgba(255,255,255,0.22)]'
@@ -219,7 +222,7 @@ export function MiniPlayer() {
             title="Bài tiếp theo"
             aria-label="Bài tiếp theo"
             data-testid="mini-player-next-btn"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 sm:h-9 sm:w-9"
+            className="not-icon-btn flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40 sm:h-9 sm:w-9"
           >
             <SkipForward className="h-[17px] w-[17px]" />
           </button>
@@ -247,18 +250,14 @@ export function MiniPlayer() {
             className="group relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] shadow-md"
           >
             {hasTrack ? (
-              <img
+              <CrossfadeArtwork
                 src={coverUrl}
+                fallbackSrc={DEFAULT_DOREMI_ARTWORK_URL}
                 alt={title}
-                data-testid="mini-player-artwork"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (img.dataset.fallbackApplied !== '1') {
-                    img.dataset.fallbackApplied = '1';
-                    img.src = DEFAULT_DOREMI_ARTWORK_URL;
-                  }
-                }}
-                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                testId="mini-player-artwork"
+                reducedMotion={policy.reducedMotionEffective}
+                crossfadeMs={policy.effectiveMotionMode === 'lite' ? 180 : 480}
+                className="h-full w-full object-cover transition-transform duration-[var(--not-dur-control)] ease-[var(--not-ease-standard)] group-hover:scale-105"
               />
             ) : (
               <Disc3 className="h-5 w-5 text-[var(--text-muted)]" />
@@ -268,11 +267,12 @@ export function MiniPlayer() {
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-3">
               <button
+                key={`title-${activeTrackId}`}
                 type="button"
                 onClick={() => (hasTrack ? uiStore.openNowPlaying() : uiStore.openLibraryTab('songs'))}
                 data-testid="mini-player-title"
                 title={title}
-                className="truncate py-[1px] text-left text-[13.5px] font-semibold leading-[1.35] text-[var(--text-primary)] hover:underline"
+                className="not-track-info-enter truncate py-[1px] text-left text-[13.5px] font-semibold leading-[1.35] text-[var(--text-primary)] hover:underline"
               >
                 {title}
               </button>

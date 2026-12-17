@@ -1,0 +1,50 @@
+{
+  "releaseId": "v1.2.0-ecu19-final-uat",
+  "product": "NOT-ECU-QA",
+  "workstream": "ECU",
+  "phasesIncluded": [
+    "ECU-01",
+    "ECU-02",
+    "ECU-02-FIX1",
+    "ECU-03",
+    "ECU-04",
+    "ECU-05",
+    "ECU-06",
+    "ECU-07",
+    "ECU-08",
+    "ECU-09",
+    "ECU-10",
+    "ECU-11",
+    "ECU-12",
+    "ECU-13",
+    "ECU-14",
+    "ECU-15",
+    "ECU-16",
+    "ECU-17",
+    "ECU-18",
+    "ECU-19"
+  ],
+  "baselineCommit": "ab1f5fb9c36a0c0219b3ac19c0f908c7e306c6e4",
+  "branch": "feature/not-v1.2.0-ecu",
+  "databaseSchemaVersion": 12,
+  "executablePath": "G:\\NOT_WINDOWS_V1.2.0_ECU\\qa\\packaged\\ecu19-final-uat\\win-unpacked\\NOT-ECU-QA.exe",
+  "sha256": "19801923F675520DA08F1B3909D24DEA532F1738AF528EB7D1A3C1CFFED76313",
+  "asarSha256": "6398325DE0B587327D5DFC1E9D38AC77892B875ADD7D99253E9B30EF8D9AC715",
+  "distributionSizeMb": 405.87,
+  "isolatedUserDataRoot": "%APPDATA%\\NOT-ECU-QA",
+  "liveGoogleStatus": [
+    "MOCK_PROVIDER_VERIFIED",
+    "LIVE_GOOGLE_AUTH_NOT_RUN",
+    "LIVE_GOOGLE_DRIVE_INTEGRATION_PENDING_OWNER_AUTHORIZATION"
+  ],
+  "verification": {
+    "lint": "PASS",
+    "build": "PASS",
+    "nodeCumulativeTests": "53/53 PASS",
+    "nativeRustTests": "32/32 PASS (3 ignored)",
+    "devElectronSmoke": "PASS (packaged=false, electron=45.4.1, rootChildren=2, diagLogs=1)",
+    "isolatedPackagedSmoke": "PASS (packaged=true, electron=45.4.1, rootChildren=2, diagLogs=1)",
+    "independentReview": "ANTIGRAVITY_SELF_REVIEW_COMPLETED_CODEX_UNAVAILABLE",
+    "physicalUatFinal": "NOT_RUN"
+  }
+}

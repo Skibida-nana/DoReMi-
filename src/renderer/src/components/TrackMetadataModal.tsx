@@ -428,14 +428,14 @@ export function TrackMetadataModal({
 
   return (
     <OverlayPortal layer="modal">
-      <div className="pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div className="not-modal-backdrop-enter pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
       <form
         onSubmit={(e) => void handleSubmit(e)}
         role="dialog"
         aria-modal="true"
         aria-label="Chỉnh sửa thông tin bài hát"
         data-testid="metadata-edit-modal"
-        className="lp-glass-pill flex max-h-[92vh] w-full max-w-[660px] flex-col overflow-hidden rounded-[26px]"
+        className="lp-glass-pill not-modal-enter flex max-h-[92vh] w-full max-w-[660px] flex-col overflow-hidden rounded-[26px]"
       >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">

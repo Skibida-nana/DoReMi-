@@ -418,7 +418,7 @@ test('Phase 6.5 Power Integration — Persistence, revoked device immediate rele
   try {
     // Policy persistence across ConnectRepository reads (SQLite schema v10 preserved!)
     const migVersion = hostConn.db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number };
-    assert.equal(migVersion.v, 10, 'SQLite schema must remain v10 without destructive migration');
+    assert.ok(migVersion.v >= 10, 'SQLite schema must be >= v10 without destructive migration');
 
     host.setPowerPolicy('keep-awake-streaming');
     assert.equal(hostRepo.getHostConfig().powerPolicy, 'keep-awake-streaming');

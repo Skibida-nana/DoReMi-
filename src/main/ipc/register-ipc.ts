@@ -61,6 +61,17 @@ import type { ProfileService } from '../services/profile-service';
 import type { SystemAppearanceService } from '../services/system-appearance-service';
 import { SessionRestoreService } from '../services/session-restore-service';
 import type { StatisticsService } from '../services/statistics-service';
+import type { ListeningHistoryService } from '../services/listening-history-service';
+import type { RecapService } from '../services/recap-service';
+import type { CloudDriveManager } from '../services/cloud/cloud-drive-manager';
+import type {
+  RecapExportDataFormat,
+  RecapExportImageFormat,
+  RecapPeriodQuery,
+  RecapSmartPlaylistKind,
+  RecapSnapshot,
+} from '../../shared/contracts/recap';
+import type { ListeningEventInput } from '../../shared/types/listening-history';
 import {
   INITIAL_MINI_PLAYER_SNAPSHOT,
   validateMiniPlayerAction,
@@ -81,6 +92,9 @@ export interface RegisterIpcOptions {
   profileService: ProfileService;
   systemAppearanceService?: SystemAppearanceService;
   statisticsService: StatisticsService;
+  listeningHistoryService?: ListeningHistoryService;
+  recapService?: RecapService;
+  cloudDriveManager?: CloudDriveManager;
   diagnosticsService?: DiagnosticsService;
   connectHostService?: ConnectHostService;
   connectClientService?: ConnectClientService;
@@ -202,6 +216,9 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     playlistService,
     profileService,
     statisticsService,
+    listeningHistoryService,
+    recapService,
+    cloudDriveManager,
     diagnosticsService,
     connectHostService,
     connectClientService,
@@ -811,6 +828,282 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
         ? (rawQuery as StatisticsQuery)
         : { range: 'week', periodOffset: 0 };
     return statisticsService.getDashboard(query);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LISTENING_RECORD_EVENT, (_event, rawInput: unknown) => {
+    if (!listeningHistoryService) {
+      return {
+        recorded: false,
+        qualifiedPlay: false,
+        suppressedByPrivacy: false,
+        ignoredStale: false,
+      };
+    }
+    if (!rawInput || typeof rawInput !== 'object') {
+      throw new Error('Dữ liệu sự kiện nghe không hợp lệ.');
+    }
+    const candidate = rawInput as ListeningEventInput;
+    const validIntervals =
+      candidate.activeIntervals === undefined ||
+      (Array.isArray(candidate.activeIntervals) &&
+        candidate.activeIntervals.length <= 500 &&
+        candidate.activeIntervals.every(
+          (seg) =>
+            seg &&
+            typeof seg.startMs === 'number' &&
+            typeof seg.endMs === 'number' &&
+            Number.isFinite(seg.startMs) &&
+            Number.isFinite(seg.endMs) &&
+            seg.endMs >= seg.startMs &&
+            seg.startMs >= candidate.startedAtMs &&
+            seg.endMs <= candidate.endedAtMs &&
+            seg.endMs - seg.startMs <= 86_400_000,
+        ));
+    if (
+      typeof candidate.eventId !== 'string' ||
+      candidate.eventId.length === 0 ||
+      candidate.eventId.length > 128 ||
+      typeof candidate.trackTitle !== 'string' ||
+      candidate.trackTitle.length > 512 ||
+      typeof candidate.startedAtMs !== 'number' ||
+      typeof candidate.endedAtMs !== 'number' ||
+      !Number.isFinite(candidate.startedAtMs) ||
+      !Number.isFinite(candidate.endedAtMs) ||
+      candidate.endedAtMs < candidate.startedAtMs ||
+      candidate.endedAtMs - candidate.startedAtMs > 7 * 86_400_000 ||
+      typeof candidate.actualListenedMs !== 'number' ||
+      !Number.isFinite(candidate.actualListenedMs) ||
+      candidate.actualListenedMs < 0 ||
+      candidate.actualListenedMs > 86_400_000 ||
+      !validIntervals
+    ) {
+      throw new Error('Dữ liệu sự kiện nghe vượt quá giới hạn cho phép.');
+    }
+    const res = listeningHistoryService.recordEvent(candidate);
+    recapService?.invalidateCache();
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LISTENING_GET_PRIVACY, () => {
+    return listeningHistoryService
+      ? listeningHistoryService.getPrivacyState()
+      : { privateListeningEnabled: false, updatedAt: null };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LISTENING_SET_PRIVACY, (_event, enabled: unknown) => {
+    if (!listeningHistoryService) {
+      return { privateListeningEnabled: Boolean(enabled), updatedAt: null };
+    }
+    const res = listeningHistoryService.setPrivateListeningEnabled(Boolean(enabled));
+    recapService?.invalidateCache();
+    return res;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LISTENING_GET_DIAGNOSTICS, (_event, limit: unknown) => {
+    if (!listeningHistoryService) {
+      return {
+        privateListeningEnabled: false,
+        totalEventsCount: 0,
+        ecuV11EventsCount: 0,
+        legacyBackfillCount: 0,
+        earliestEventAtMs: null,
+        latestEventAtMs: null,
+        recentEvents: [],
+      };
+    }
+    const safeLimit = typeof limit === 'number' && Number.isFinite(limit) ? limit : 25;
+    return listeningHistoryService.getDiagnosticsSnapshot(safeLimit);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LISTENING_CLEAR_HISTORY, (_event, rawScope: unknown) => {
+    if (!listeningHistoryService) {
+      return { deletedEvents: 0, invalidatedArchives: 0 };
+    }
+    if (rawScope === 'all') {
+      const res = listeningHistoryService.clearHistory('all');
+      recapService?.invalidateCache();
+      return res;
+    }
+    if (
+      rawScope &&
+      typeof rawScope === 'object' &&
+      typeof (rawScope as { startMs?: unknown }).startMs === 'number' &&
+      typeof (rawScope as { endMs?: unknown }).endMs === 'number'
+    ) {
+      const res = listeningHistoryService.clearHistory(
+        rawScope as { startMs: number; endMs: number },
+      );
+      recapService?.invalidateCache();
+      return res;
+    }
+    throw new Error('Phạm vi xóa lịch sử không hợp lệ.');
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_GET_SNAPSHOT, (_event, rawQuery: unknown) => {
+    if (!recapService) throw new Error('RecapService chưa được khởi tạo.');
+    const query = (rawQuery && typeof rawQuery === 'object' ? rawQuery : { type: 'yearly' }) as RecapPeriodQuery;
+    return recapService.getRecapSnapshot(query);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_LIST_ARCHIVES, () => {
+    return recapService ? recapService.listArchives() : [];
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_SAVE_ARCHIVE, (_event, rawSnapshot: unknown) => {
+    if (!recapService || !rawSnapshot || typeof rawSnapshot !== 'object') {
+      throw new Error('Snapshot Recap không hợp lệ.');
+    }
+    return recapService.saveArchive(rawSnapshot as RecapSnapshot);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_GET_ARCHIVE, (_event, rawId: unknown) => {
+    if (!recapService || typeof rawId !== 'string' || !rawId.trim()) return null;
+    return recapService.getArchive(rawId.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_DELETE_ARCHIVE, (_event, rawId: unknown) => {
+    if (!recapService || typeof rawId !== 'string' || !rawId.trim()) return { deleted: false };
+    return { deleted: recapService.deleteArchive(rawId.trim()) };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_CREATE_PLAYLIST, (_event, rawInput: unknown) => {
+    if (!recapService || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Tham số tạo playlist Recap không hợp lệ.');
+    }
+    const obj = rawInput as { snapshot: RecapSnapshot; kind: RecapSmartPlaylistKind; customName?: string };
+    return recapService.createSmartPlaylist(obj);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_EXPORT_IMAGE, (event, rawInput: unknown) => {
+    if (!recapService || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Tham số xuất ảnh Recap không hợp lệ.');
+    }
+    const obj = rawInput as {
+      snapshot: RecapSnapshot;
+      storyId: string;
+      format: RecapExportImageFormat;
+      targetPath?: string;
+    };
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    return recapService.exportImage({ ...obj, parentWindow });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RECAP_EXPORT_DATA, (event, rawInput: unknown) => {
+    if (!recapService || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Tham số xuất dữ liệu Recap không hợp lệ.');
+    }
+    const obj = rawInput as {
+      snapshot: RecapSnapshot;
+      format: RecapExportDataFormat;
+      targetPath?: string;
+    };
+    const parentWindow = BrowserWindow.fromWebContents(event.sender);
+    return recapService.exportData({ ...obj, parentWindow });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_GET_SNAPSHOT, async () => {
+    if (!cloudDriveManager) {
+      throw new Error('CloudDriveManager chưa được khởi tạo.');
+    }
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_IMPORT_OAUTH_CLIENT, async (event) => {
+    if (!cloudDriveManager) throw new Error('CloudDriveManager chưa được khởi tạo.');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Chọn tệp OAuth Client JSON từ Google Cloud',
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    };
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || res.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const raw = await fs.promises.readFile(res.filePaths[0], 'utf8');
+    const imported = await cloudDriveManager.auth.importClientConfig(raw);
+    return { canceled: false, ...imported };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_CONNECT, async () => {
+    if (!cloudDriveManager) throw new Error('CloudDriveManager chưa được khởi tạo.');
+    return cloudDriveManager.auth.startLoopbackAuthorization();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_CANCEL_AUTH, () => {
+    cloudDriveManager?.auth.cancelOngoingAuthorization();
+    return { canceled: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_DISCONNECT, async (_event, accountId: unknown) => {
+    if (!cloudDriveManager || typeof accountId !== 'string' || !accountId.trim()) {
+      throw new Error('Account ID không hợp lệ.');
+    }
+    return cloudDriveManager.disconnectAccount(accountId.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_ADD_FOLDER, async (_event, rawInput: unknown) => {
+    if (!cloudDriveManager || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Tham số thư mục Google Drive không hợp lệ.');
+    }
+    const { accountId, folderId, folderName } = rawInput as {
+      accountId: string;
+      folderId: string;
+      folderName: string;
+    };
+    cloudDriveManager.library.addFolder(accountId, folderId, folderName);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_REMOVE_FOLDER, async (_event, rawInput: unknown) => {
+    if (!cloudDriveManager || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Tham số gỡ thư mục Google Drive không hợp lệ.');
+    }
+    const { accountId, folderId } = rawInput as { accountId: string; folderId: string };
+    cloudDriveManager.library.removeFolder(accountId, folderId);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_SCAN_FOLDERS, async (_event, accountId: unknown) => {
+    if (!cloudDriveManager || typeof accountId !== 'string' || !accountId.trim()) {
+      throw new Error('Account ID không hợp lệ.');
+    }
+    return cloudDriveManager.scanFolders(accountId.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_SYNC_CHANGES, async (_event, accountId: unknown) => {
+    if (!cloudDriveManager || typeof accountId !== 'string' || !accountId.trim()) {
+      throw new Error('Account ID không hợp lệ.');
+    }
+    return cloudDriveManager.syncChanges(accountId.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_DOWNLOAD_OFFLINE, async (_event, trackId: unknown) => {
+    if (!cloudDriveManager || typeof trackId !== 'string') {
+      throw new Error('Track ID không hợp lệ.');
+    }
+    return cloudDriveManager.downloadTrackOffline(trackId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_REMOVE_OFFLINE, async (_event, trackId: unknown) => {
+    if (!cloudDriveManager || typeof trackId !== 'string') {
+      throw new Error('Track ID không hợp lệ.');
+    }
+    return cloudDriveManager.removeOfflineTrack(trackId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_CLEAR_TEMP_CACHE, async (_event, accountId: unknown) => {
+    if (!cloudDriveManager) throw new Error('CloudDriveManager chưa được khởi tạo.');
+    cloudDriveManager.cache.clearTempCache(typeof accountId === 'string' ? accountId : undefined);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_SET_CACHE_LIMIT, async (_event, bytes: unknown) => {
+    if (!cloudDriveManager || typeof bytes !== 'number' || !Number.isFinite(bytes)) {
+      throw new Error('Giới hạn dung lượng cache không hợp lệ.');
+    }
+    cloudDriveManager.cache.setMaxTempCacheBytes(bytes);
+    return cloudDriveManager.getSnapshot();
   });
 
   // ---------------------------------------------------------------------------

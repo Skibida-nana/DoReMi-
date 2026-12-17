@@ -122,6 +122,7 @@ export interface PersonalizationPreferences {
   reduceMotionStaticGif: boolean;
   backgroundEffects: boolean;
   uiQualityPreset: UiQualityPreset;
+  motionMode?: import('../contracts/motion-tokens').MotionMode;
   transition: PlaybackTransitionSettings;
   replayGain?: ReplayGainSettings;
   audioLab?: AudioLabSettings;

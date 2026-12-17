@@ -7,6 +7,7 @@ import { Sidebar } from '../components/Sidebar';
 import { TopHeader } from '../components/TopHeader';
 import { HomePage } from '../pages/HomePage';
 import { ConnectPlaybackLifecycle, connectStore } from '../stores/connect-store';
+import { cloudStore } from '../stores/cloud-store';
 import { libraryStore } from '../stores/library-store';
 import { playerActions, usePlaybackCoreState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
@@ -91,6 +92,41 @@ export function App() {
   } = ui.preferences;
   const isPowerSaver = uiQualityPreset === 'power-saver';
   const [customBgErrorUrl, setCustomBgErrorUrl] = useState<string | null>(null);
+  const [activeCustomBgUrl, setActiveCustomBgUrl] = useState<string | null>(
+    customBackgroundUrl ?? null,
+  );
+  const [bgTransitionArmed, setBgTransitionArmed] = useState(false);
+
+  useEffect(() => {
+    const frameId = window.requestAnimationFrame(() => setBgTransitionArmed(true));
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
+
+  useEffect(() => {
+    if (!customBackgroundUrl) {
+      setActiveCustomBgUrl(null);
+      return;
+    }
+    if (customBackgroundUrl === activeCustomBgUrl) {
+      return;
+    }
+    let cancelled = false;
+    const preloader = new Image();
+    preloader.decoding = 'async';
+    preloader.onload = () => {
+      if (cancelled) return;
+      setCustomBgErrorUrl(null);
+      setActiveCustomBgUrl(customBackgroundUrl);
+    };
+    preloader.onerror = () => {
+      if (cancelled) return;
+      setCustomBgErrorUrl(customBackgroundUrl);
+    };
+    preloader.src = customBackgroundUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [customBackgroundUrl, activeCustomBgUrl]);
   const effectiveSurfaceOpacity = isPowerSaver
     ? Math.max(0.88, clampSurfaceOpacity(surfaceOpacity, DEFAULT_SURFACE_OPACITY))
     : clampSurfaceOpacity(surfaceOpacity, DEFAULT_SURFACE_OPACITY);
@@ -106,6 +142,7 @@ export function App() {
     void libraryStore.initialize();
     void uiStore.hydrateFromDesktop();
     void connectStore.initialize();
+    void cloudStore.initialize();
     void playerActions.initializeNativeAudio();
     const unmountMiniBridge = mountMiniPlayerBridge();
     return () => {
@@ -173,6 +210,7 @@ export function App() {
     const root = document.documentElement;
     root.dataset.theme = effectiveThemeMode;
     root.dataset.quality = uiQualityPreset ?? 'balanced';
+    root.dataset.motionMode = policy.effectiveMotionMode;
     root.classList.toggle('dark', effectiveThemeMode === 'dark');
     root.style.setProperty('--glass-opacity', String(effectiveSurfaceOpacity));
     root.style.setProperty('--accent-primary', palette.dominant);
@@ -186,6 +224,7 @@ export function App() {
   }, [
     effectiveThemeMode,
     uiQualityPreset,
+    policy.effectiveMotionMode,
     effectiveSurfaceOpacity,
     palette.dominant,
     palette.glowRgb,
@@ -215,11 +254,12 @@ export function App() {
   const isEditorialSurface = isHome || isPlaylists;
   const isProtectedBackdropRoute = isNowPlaying || isPlaylists;
   const isLight = effectiveThemeMode === 'light';
+  const effectiveCustomBgUrl = activeCustomBgUrl ?? customBackgroundUrl;
   const showCustomOrdinaryBg =
     !isProtectedBackdropRoute &&
     homeBackgroundMode === 'custom' &&
-    Boolean(customBackgroundUrl) &&
-    customBgErrorUrl !== customBackgroundUrl;
+    Boolean(effectiveCustomBgUrl) &&
+    customBgErrorUrl !== effectiveCustomBgUrl;
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const scrollKey = (() => {
     switch (ui.route) {
@@ -382,6 +422,10 @@ export function App() {
           className="lp-ambient-layer pointer-events-none fixed inset-0 z-0"
           style={{
             background: ambientBackground,
+            transition:
+              bgTransitionArmed && !policy.reducedMotionEffective
+                ? 'background var(--not-dur-ambient) var(--not-ease-standard)'
+                : undefined,
             filter:
               !isProtectedBackdropRoute && !showCustomOrdinaryBg && effectiveBgBlurPx > 0
                 ? `blur(${Math.min(24, Math.round(effectiveBgBlurPx * 0.6))}px)`
@@ -390,22 +434,23 @@ export function App() {
         />
 
         {/* Shared Ordinary-Screen Custom Background with Single Blur & Adjustable Overlay */}
-        {showCustomOrdinaryBg && customBackgroundUrl && (
+        {showCustomOrdinaryBg && effectiveCustomBgUrl && (
           <div
             aria-hidden="true"
             data-testid="app-custom-background-layer"
             className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
           >
             <img
-              src={customBackgroundUrl}
+              key={effectiveCustomBgUrl}
+              src={effectiveCustomBgUrl}
               alt=""
               decoding="async"
-              onError={() => setCustomBgErrorUrl(customBackgroundUrl)}
+              onError={() => setCustomBgErrorUrl(effectiveCustomBgUrl)}
               style={{
                 filter: effectiveBgBlurPx > 0 ? `blur(${effectiveBgBlurPx}px)` : undefined,
                 transform: effectiveBgBlurPx > 0 ? 'scale(1.04)' : undefined,
               }}
-              className={`h-full w-full transition-[filter,transform] duration-200 ${bgFitClass}`}
+              className={`not-bg-crossfade h-full w-full ${bgFitClass}`}
             />
             <div
               data-testid="app-background-overlay"
@@ -449,7 +494,15 @@ export function App() {
               resetKey={`${ui.route}:${ui.selectedPlaylistId ?? ''}:${ui.selectedAlbumId ?? ''}:${ui.selectedArtistName ?? ''}:${ui.selectedMixId ?? ''}`}
               onGoHome={() => uiStore.navigate('home')}
             >
-              <Suspense fallback={null}>{renderActivePage()}</Suspense>
+              <Suspense fallback={null}>
+                <div
+                  key={ui.route}
+                  data-testid="app-page-transition"
+                  className={isNowPlaying ? 'not-page-enter h-full w-full' : 'not-page-enter'}
+                >
+                  {renderActivePage()}
+                </div>
+              </Suspense>
             </AppErrorBoundary>
           </main>
         </div>
@@ -470,7 +523,7 @@ export function App() {
             role="status"
             data-testid="app-toast"
             style={{ zIndex: OVERLAY_Z_INDEX.toast }}
-            className={`lp-glass-pill fixed flex max-w-[440px] items-center gap-3 rounded-2xl px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] ${
+            className={`lp-glass-pill not-toast-enter fixed flex max-w-[440px] items-center gap-3 rounded-2xl px-4 py-3 text-[13px] font-medium text-[var(--text-primary)] ${
               isNowPlaying ? 'bottom-[96px] left-1/2 -translate-x-1/2' : 'top-20 right-8'
             }`}
           >

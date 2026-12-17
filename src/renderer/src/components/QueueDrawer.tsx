@@ -1,14 +1,39 @@
+import { useEffect, useState } from 'react';
 import { ListMusic, X } from 'lucide-react';
 import { usePlaybackQueueState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
+import { useUiAnimationPolicy } from '../utils/animation-policy';
 import { PlaybackQueuePanel } from './PlaybackQueuePanel';
 
 export function QueueDrawer() {
   const ui = useUiState();
+  const policy = useUiAnimationPolicy(ui.preferences);
   const queueState = usePlaybackQueueState();
   const userAccent = uiStore.getUserAccentPalette();
+  const [rendered, setRendered] = useState(ui.isQueueOpen);
+  const [closing, setClosing] = useState(false);
 
-  if (!ui.isQueueOpen) {
+  useEffect(() => {
+    if (ui.isQueueOpen) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    if (policy.reducedMotionEffective) {
+      setRendered(false);
+      setClosing(false);
+      return;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [ui.isQueueOpen, rendered, policy.reducedMotionEffective]);
+
+  if (!rendered) {
     return null;
   }
 
@@ -17,7 +42,9 @@ export function QueueDrawer() {
   return (
     <div
       data-testid="queue-drawer-backdrop"
-      className="fixed inset-0 z-[45] flex justify-end bg-black/45 backdrop-blur-[2px]"
+      className={`fixed inset-0 z-[45] flex justify-end bg-black/45 backdrop-blur-[2px] ${
+        closing ? 'not-modal-backdrop-exit pointer-events-none' : 'not-modal-backdrop-enter'
+      }`}
     >
       <div
         className="flex-1"
@@ -27,7 +54,9 @@ export function QueueDrawer() {
       <aside
         data-testid="queue-drawer"
         aria-label="Hàng đợi phát"
-        className="lp-glass-pill flex h-full w-full max-w-[410px] flex-col border-l border-[var(--border-glass)]"
+        className={`lp-glass-pill flex h-full w-full max-w-[410px] flex-col border-l border-[var(--border-glass)] ${
+          closing ? 'not-drawer-exit' : 'not-drawer-enter'
+        }`}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-center gap-2.5">

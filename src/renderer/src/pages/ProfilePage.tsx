@@ -15,6 +15,11 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react';
+import {
+  MOTION_MODE_LABELS,
+  type MotionMode,
+} from '../../../shared/contracts/motion-tokens';
+import { useUiAnimationPolicy } from '../utils/animation-policy';
 import type {
   BackgroundFitMode,
   BrandColorMode,
@@ -114,6 +119,7 @@ function fileToDataUrl(file: File): Promise<string> {
 export function ProfilePage() {
   const ui = useUiState();
   const { profile, preferences } = ui;
+  const policy = useUiAnimationPolicy(preferences);
   const userAccent = uiStore.getUserAccentPalette();
   const isElectron = typeof window !== 'undefined' && Boolean(window.losslessApi);
 
@@ -1407,6 +1413,73 @@ export function ProfilePage() {
                   </div>
                   <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                     {preset.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2.5" data-testid="motion-mode-section">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+              Chuyển động (NỐT Motion)
+            </span>
+            <span
+              data-testid="motion-mode-effective-badge"
+              className="rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass-light)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              Đang áp dụng: {MOTION_MODE_LABELS[policy.effectiveMotionMode].label}
+              {policy.adaptationReason === 'adpo-critical'
+                ? ' (Bảo vệ âm thanh ADPO)'
+                : policy.adaptationReason === 'os-reduced'
+                  ? ' (Theo cài đặt OS)'
+                  : (preferences.motionMode ?? 'auto') === 'auto'
+                    ? ' (Tự động)'
+                    : ''}
+            </span>
+          </div>
+          <div
+            className="grid gap-2.5 sm:grid-cols-5"
+            role="radiogroup"
+            aria-label="Chế độ chuyển động"
+          >
+            {(['auto', 'full', 'balanced', 'lite', 'reduced'] as const).map((modeId: MotionMode) => {
+              const active = (preferences.motionMode ?? 'auto') === modeId;
+              const info = MOTION_MODE_LABELS[modeId];
+              return (
+                <button
+                  key={modeId}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`motion-mode-${modeId}`}
+                  onClick={() => uiStore.updatePreferences({ motionMode: modeId })}
+                  style={
+                    active
+                      ? {
+                          borderColor: userAccent.activeHex,
+                          backgroundColor: `rgba(${userAccent.glowRgb}, 0.13)`,
+                        }
+                      : undefined
+                  }
+                  className="not-btn-press flex flex-col items-start rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-light)] p-3 text-left hover:bg-[var(--surface-hover)]"
+                >
+                  <div className="flex w-full items-center justify-between gap-1">
+                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                      {info.label}
+                    </span>
+                    {active && (
+                      <span
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: userAccent.activeHex }}
+                      >
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
+                    {info.description}
                   </p>
                 </button>
               );

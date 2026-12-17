@@ -68,6 +68,11 @@ const engine = getAudioEngine({
     }
     externalSessionListener?.(session);
   },
+  onListeningEvent: (event) => {
+    if (window.losslessApi?.recordListeningEvent) {
+      void window.losslessApi.recordListeningEvent(event).catch(() => {});
+    }
+  },
   onDiagnostic: (entry) => {
     void window.losslessApi?.recordDiagnosticLog?.(entry).catch(() => {});
   },
