@@ -1,0 +1,6 @@
+# UNIFIED_R9_STARTUP_ROOT_CAUSE.md
+
+- **Fatal Exception in R9:** `Error: Cannot find module 'dijkstrajs'` (required by `qrcode/lib/core/segments.js` <- `qrcode/lib/core/qrcode.js` <- `server.js`).
+- **Confirmed Root Cause:** `G:\NOT_WINDOWS_V1.2.0_UNIFIED\node_modules` was a Windows NTFS Junction pointing to `G:\Source code DoReMi\node_modules`. `npm ls` reported `dijkstrajs@1.0.3 extraneous -> .\..\Source code DoReMi\node_modules\dijkstrajs`, and `electron-builder` failed to traverse 25 transitive dependencies across the junction (`cannot find path for dependency dependencies=["node-addon-api@undefined",...,"dijkstrajs@undefined",...]`), omitting `dijkstrajs` (and `pngjs`, `@borewit/*`, `file-type`, `strtok3`, etc.) from `resources/app.asar`.
+- **Smoke Timeout Cause:** With `dijkstrajs` missing at Main Process startup, Electron displayed the fatal uncaught-exception dialog and blocked before `whenReady()` / `DOREMI_SMOKE_TEST=1` could run, causing the 25s `SMOKE_TIMEOUT`.
+- **Resolution:** Removed the junction safely (`rmdir`), ran independent `npm ci` + `npm run rebuild:electron` + `ensure-electron` in `G:\NOT_WINDOWS_V1.2.0_UNIFIED`, added `scripts/unified/verify-packaged-deps.mjs`, and built `UAT-R10`.
