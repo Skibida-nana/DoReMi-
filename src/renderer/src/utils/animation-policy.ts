@@ -8,6 +8,73 @@ import {
 export type EffectiveMotionLevel = 'full' | 'reduced' | 'none';
 export type SidebarAutoHideMode = 'none' | 'standard-idle' | 'focus-immediate';
 
+export const NVE_MOTION_TARGETS_MS = {
+  instantFeedback: 80,
+  microInteraction: 120,
+  glassPopover: 220,
+  floatingPanel: 280,
+  typographyReveal: 350,
+  miniPlayerExpansion: 420,
+  listeningModeTransition: 550,
+  atmosphereTransition: 850,
+  physicalDiscSwap: 1100,
+  radialLyricsTransition: 320,
+} as const;
+
+export const NVE_MOTION_EASINGS = {
+  linear: 'linear',
+  standard: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  entrance: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  exit: 'cubic-bezier(0.4, 0, 1, 1)',
+  physical: 'cubic-bezier(0.25, 0.9, 0.3, 1)',
+} as const;
+
+export interface NveMotionTokenSet {
+  instantFeedbackMs: number;
+  microInteractionMs: number;
+  glassPopoverMs: number;
+  floatingPanelMs: number;
+  typographyRevealMs: number;
+  miniPlayerExpansionMs: number;
+  listeningModeTransitionMs: number;
+  atmosphereTransitionMs: number;
+  physicalDiscSwapMs: number;
+  radialLyricsTransitionMs: number;
+  easings: typeof NVE_MOTION_EASINGS;
+}
+
+export function resolveNveMotionTokens(effectiveMotion: EffectiveMotionLevel): NveMotionTokenSet {
+  if (effectiveMotion === 'none') {
+    return {
+      instantFeedbackMs: 0,
+      microInteractionMs: 0,
+      glassPopoverMs: 0,
+      floatingPanelMs: 0,
+      typographyRevealMs: 0,
+      miniPlayerExpansionMs: 0,
+      listeningModeTransitionMs: 0,
+      atmosphereTransitionMs: 0,
+      physicalDiscSwapMs: 0,
+      radialLyricsTransitionMs: 0,
+      easings: NVE_MOTION_EASINGS,
+    };
+  }
+  const scale = effectiveMotion === 'reduced' ? 0.45 : 1;
+  return {
+    instantFeedbackMs: Math.round(NVE_MOTION_TARGETS_MS.instantFeedback * scale),
+    microInteractionMs: Math.round(NVE_MOTION_TARGETS_MS.microInteraction * scale),
+    glassPopoverMs: Math.round(NVE_MOTION_TARGETS_MS.glassPopover * scale),
+    floatingPanelMs: Math.round(NVE_MOTION_TARGETS_MS.floatingPanel * scale),
+    typographyRevealMs: Math.round(NVE_MOTION_TARGETS_MS.typographyReveal * scale),
+    miniPlayerExpansionMs: Math.round(NVE_MOTION_TARGETS_MS.miniPlayerExpansion * scale),
+    listeningModeTransitionMs: Math.round(NVE_MOTION_TARGETS_MS.listeningModeTransition * scale),
+    atmosphereTransitionMs: Math.round(NVE_MOTION_TARGETS_MS.atmosphereTransition * scale),
+    physicalDiscSwapMs: Math.round(NVE_MOTION_TARGETS_MS.physicalDiscSwap * scale),
+    radialLyricsTransitionMs: Math.round(NVE_MOTION_TARGETS_MS.radialLyricsTransition * scale),
+    easings: NVE_MOTION_EASINGS,
+  };
+}
+
 export const STANDARD_ENTRY_IDLE_HIDE_MS = 3000;
 export const OVERLAY_LEAVE_HIDE_DELAY_MS = 950;
 
@@ -26,7 +93,9 @@ export function resolveSidebarAutoHideMode(
   if (route !== 'now-playing') {
     return 'none';
   }
-  return nowPlayingMode === 'focus' ? 'focus-immediate' : 'standard-idle';
+  return nowPlayingMode === 'focus' || nowPlayingMode === 'orbital'
+    ? 'focus-immediate'
+    : 'standard-idle';
 }
 
 export interface SidebarTransitionResolution {
@@ -61,9 +130,9 @@ export function resolveSidebarRevealedOnTransition(
 
 export function resolveNextNowPlayingModePatch(
   route: string,
-  currentMode: 'standard' | 'focus',
-  nextMode: 'standard' | 'focus',
-): { nowPlayingMode: 'standard' | 'focus'; nowPlayingSidebarRevealed: boolean } | null {
+  currentMode: 'standard' | 'focus' | 'orbital',
+  nextMode: 'standard' | 'focus' | 'orbital',
+): { nowPlayingMode: 'standard' | 'focus' | 'orbital'; nowPlayingSidebarRevealed: boolean } | null {
   if (nextMode === currentMode) {
     return null;
   }
@@ -94,6 +163,8 @@ export interface UiAnimationPolicy {
   diffuseBackdropEnabled: boolean;
   /** User preference for dynamic palette extraction */
   dynamicAlbumColors: boolean;
+  /** Resolved NVE motion durations & easings */
+  motionTokens: NveMotionTokenSet;
 }
 
 /**
@@ -149,6 +220,7 @@ export function resolveUiAnimationPolicy(
       qualityPreset !== 'power-saver' &&
       allowNonessentialVisuals,
     dynamicAlbumColors: Boolean(preferences.dynamicAlbumColors),
+    motionTokens: resolveNveMotionTokens(effectiveMotion),
   };
 }
 

@@ -66,6 +66,42 @@
     --np-text-secondary: #A2A4AA;
     --np-text-muted: #72757E;
 
+    /* NVE Semantic Listening Tokens (Dark — Theme-Aware, Precedence-Safe) */
+    --nve-surface-primary: var(--surface-glass);
+    --nve-surface-secondary: var(--surface-glass-subtle);
+    --nve-surface-elevated: var(--surface-popover);
+    --nve-ambient-rgb: var(--accent-glow-rgb);
+    --nve-control-active: var(--user-accent);
+    --nve-control-inactive: var(--np-text-muted);
+    --nve-control-disabled: rgba(255, 255, 255, 0.24);
+    --nve-lyric-active: var(--np-text-primary);
+    --nve-lyric-inactive: rgba(243, 243, 241, 0.58);
+    --nve-spectrum-primary: var(--user-accent);
+    --nve-spectrum-glow-rgb: var(--nve-ambient-rgb);
+    --nve-scrim-contrast: rgba(10, 12, 16, 0.56);
+    --nve-shadow-ambient: 0 24px 64px rgba(0, 0, 0, 0.46);
+    --nve-shadow-artwork: 0 28px 72px rgba(0, 0, 0, 0.58);
+    --nve-shadow-vinyl: 0 32px 84px rgba(0, 0, 0, 0.68);
+    --nve-shadow-tonearm: 0 12px 28px rgba(0, 0, 0, 0.52);
+    --nve-text-shadow-subtle: 0 1px 10px rgba(0, 0, 0, 0.36);
+
+    /* NVE Shared Motion Targets & Easings */
+    --nve-motion-instant: 80ms;
+    --nve-motion-micro: 120ms;
+    --nve-motion-popover: 220ms;
+    --nve-motion-panel: 280ms;
+    --nve-motion-typography: 350ms;
+    --nve-motion-expansion: 420ms;
+    --nve-motion-mode: 550ms;
+    --nve-motion-atmosphere: 850ms;
+    --nve-motion-disc-swap: 1100ms;
+    --nve-motion-lyrics: 320ms;
+    --nve-ease-linear: linear;
+    --nve-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+    --nve-ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
+    --nve-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --nve-ease-physical: cubic-bezier(0.25, 0.9, 0.3, 1);
+
     /* Offline Windows Full-Unicode Vietnamese + CJK + Latin Font Stack (zero mixed mid-word fallback) */
     --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft JhengHei UI', 'Yu Gothic UI', 'Meiryo', 'Malgun Gothic', system-ui, sans-serif;
     --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft JhengHei UI', 'Yu Gothic UI', 'Meiryo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
@@ -108,14 +144,33 @@
     --scrollbar-thumb-hover: rgba(18, 22, 34, 0.34);
     --editorial-watermark: rgba(22, 24, 30, 0.16);
 
-    /* Hi-Fi Editorial Now Playing surface tokens (Light — warm matte gallery) */
+    /* Hi-Fi Editorial Now Playing surface tokens (Light — warm matte gallery, WCAG AA >= 4.5:1) */
     --np-bg: #F5F5F3;
-    --np-surface-bar: rgba(238, 238, 235, 0.94);
-    --np-divider: rgba(37, 37, 37, 0.1);
-    --np-ring-track: rgba(37, 37, 37, 0.11);
-    --np-text-primary: #222326;
-    --np-text-secondary: #686A70;
-    --np-text-muted: #8C8E94;
+    --np-surface-bar: rgba(244, 245, 248, 0.94);
+    --np-divider: rgba(18, 21, 32, 0.11);
+    --np-ring-track: rgba(18, 21, 32, 0.14);
+    --np-text-primary: #121520;
+    --np-text-secondary: #2B3140;
+    --np-text-muted: #4A5162;
+
+    /* NVE Semantic Listening Tokens (Light — Theme-Aware, Precedence-Safe) */
+    --nve-surface-primary: var(--surface-glass);
+    --nve-surface-secondary: var(--surface-glass-subtle);
+    --nve-surface-elevated: var(--surface-popover);
+    --nve-ambient-rgb: var(--accent-glow-rgb);
+    --nve-control-active: var(--user-accent);
+    --nve-control-inactive: var(--np-text-muted);
+    --nve-control-disabled: rgba(18, 22, 34, 0.34);
+    --nve-lyric-active: var(--np-text-primary);
+    --nve-lyric-inactive: rgba(18, 21, 32, 0.64);
+    --nve-spectrum-primary: var(--user-accent);
+    --nve-spectrum-glow-rgb: var(--nve-ambient-rgb);
+    --nve-scrim-contrast: rgba(246, 247, 251, 0.72);
+    --nve-shadow-ambient: 0 20px 48px rgba(18, 22, 34, 0.10);
+    --nve-shadow-artwork: 0 24px 56px rgba(18, 22, 34, 0.16);
+    --nve-shadow-vinyl: 0 28px 68px rgba(18, 22, 34, 0.24);
+    --nve-shadow-tonearm: 0 10px 24px rgba(18, 22, 34, 0.18);
+    --nve-text-shadow-subtle: 0 1px 6px rgba(255, 255, 255, 0.42);
   }
 
   html,

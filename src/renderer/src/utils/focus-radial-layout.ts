@@ -173,7 +173,12 @@ export function computeUnifiedVinylPlacement(input: {
   viewportWidth: number;
   viewportHeight: number;
   isFocusMode: boolean;
+  mode?: 'standard' | 'focus' | 'orbital';
+  isOrbitalLyricsOpen?: boolean;
 }): UnifiedVinylPlacement {
+  const effectiveMode = input.mode ?? (input.isFocusMode ? 'focus' : 'standard');
+  const isFocus = effectiveMode === 'focus';
+  const isOrbital = effectiveMode === 'orbital';
   const vw = Math.max(480, input.viewportWidth || 1366);
   const vh = Math.max(420, input.viewportHeight || 768);
 
@@ -240,9 +245,16 @@ export function computeUnifiedVinylPlacement(input: {
   const focusCenterX = Math.round(focusLabelRadiusPx * 0.25);
   const focusCenterY = Math.round(vh * 0.505);
 
-  const targetSize = input.isFocusMode ? focusSizePx : stdSizePx;
-  const targetCenterX = input.isFocusMode ? focusCenterX : stdCenterX;
-  const targetCenterY = input.isFocusMode ? focusCenterY : stdCenterY;
+  const orbitalLyricsShifted = Boolean(isOrbital && input.isOrbitalLyricsOpen && vw >= 960);
+  const orbitalSizePx = orbitalLyricsShifted
+    ? Math.max(260, Math.min(Math.round(vw * 0.44), Math.round(vh * 0.62)))
+    : Math.max(280, Math.min(Math.round(vw * 0.56), Math.round(vh * 0.66)));
+  const orbitalCenterX = orbitalLyricsShifted ? Math.round(vw * 0.30) : Math.round(vw * 0.5);
+  const orbitalCenterY = orbitalLyricsShifted ? Math.round(vh * 0.44) : Math.round(vh * 0.43);
+
+  const targetSize = isFocus ? focusSizePx : isOrbital ? orbitalSizePx : stdSizePx;
+  const targetCenterX = isFocus ? focusCenterX : isOrbital ? orbitalCenterX : stdCenterX;
+  const targetCenterY = isFocus ? focusCenterY : isOrbital ? orbitalCenterY : stdCenterY;
   const scale = targetSize / baseSizePx;
 
   const translateX = Math.round(targetCenterX - 0.5 * targetSize);
@@ -348,6 +360,7 @@ export function computeFocusRadialLayout(input: {
   hasLyrics: boolean;
   measuredTitleHeightPx?: number;
   hasMultilineLyrics?: boolean;
+  reserveSpectrumClearance?: boolean;
 }): FocusRadialLayout {
   const vw = Math.max(480, input.viewportWidth || 1366);
   const vh = Math.max(420, input.viewportHeight || 768);
@@ -355,9 +368,16 @@ export function computeFocusRadialLayout(input: {
 
   const isCompactFallback = vw < 980;
   const minGapPx = vw >= 1440 ? 70 : vw >= 1120 ? 56 : 34;
+  // When Focus external soundwave is active, reserve clearance for its outer envelope (discRadius + 54 + 56)
+  const spectrumEnvelopeRadius = input.reserveSpectrumClearance
+    ? input.placement.discRadiusPx + 110
+    : focusArcRadiusPx;
+  const effectiveSafeArcRadius = Math.max(focusArcRadiusPx, spectrumEnvelopeRadius);
   const vinylRightEdgePx = Math.round(centerX + focusArcRadiusPx);
   const contentRightLimitPx = Math.round(vw * 0.948);
-  const guideRadius = focusArcRadiusPx + minGapPx;
+  const guideRadius = input.reserveSpectrumClearance
+    ? Math.max(focusArcRadiusPx + minGapPx, spectrumEnvelopeRadius + 20)
+    : focusArcRadiusPx + minGapPx;
 
   // Responsive Track Identity metrics (`clamp(52px, 4.4vw, 84px)` & `clamp(21px, 1.55vw, 28px)`)
   const titleFontPx = Math.round(Math.max(52, Math.min(84, vw * 0.044)));
@@ -507,7 +527,14 @@ export function computeFocusRadialLayout(input: {
   // Continuous local safety boundary along ACTUAL arc at height `y`:
   // Never clamp all groups against equatorial max X when curvature naturally bends inward!
   const localArcSafeX = (yCoord: number): number =>
-    Math.round(computeVinylRadialChordX(yCoord, centerX, centerY, focusArcRadiusPx) + minGapPx);
+    input.reserveSpectrumClearance
+      ? Math.round(
+          Math.max(
+            computeVinylRadialChordX(yCoord, centerX, centerY, focusArcRadiusPx) + minGapPx,
+            computeVinylRadialChordX(yCoord, centerX, centerY, effectiveSafeArcRadius) + 18,
+          ),
+        )
+      : Math.round(computeVinylRadialChordX(yCoord, centerX, centerY, focusArcRadiusPx) + minGapPx);
   const guideXAtY = (yCoord: number): number =>
     computeVinylRadialChordX(yCoord, centerX, centerY, guideRadius);
 

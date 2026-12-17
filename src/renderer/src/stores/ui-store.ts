@@ -143,6 +143,9 @@ import type { RemoteTrackDto } from '../../../shared/types/connect';
 import type { AutoContinueRequest, AutoContinueResolution } from '../player/audio-engine';
 import { resolveNextNowPlayingModePatch } from '../utils/animation-policy';
 import {
+  DEFAULT_NVE_PREFERENCES,
+  normalizeNowPlayingDisplayMode,
+  normalizeNvePreferences,
   readSessionPresentation,
   writeSessionPresentation,
 } from '../utils/presentation-lifecycle';
@@ -299,6 +302,8 @@ const DEFAULT_PROFILE: LocalUserProfile = {
   updatedAt: new Date(0).toISOString(),
 };
 
+export { DEFAULT_NVE_PREFERENCES, normalizeNvePreferences };
+
 const DEFAULT_PREFERENCES: PersonalizationPreferences = {
   themeMode: 'dark',
   themeFollowSystem: false,
@@ -331,6 +336,7 @@ const DEFAULT_PREFERENCES: PersonalizationPreferences = {
   historyPersonalizationEnabled: true,
   editorialTypography: { ...DEFAULT_EDITORIAL_TYPOGRAPHY },
   editorialFonts: [],
+  nvePreferences: { ...DEFAULT_NVE_PREFERENCES },
 };
 
 function loadInitialProfile(): LocalUserProfile {
@@ -426,6 +432,7 @@ function loadInitialPreferences(): PersonalizationPreferences {
       validFontIds,
     ),
     editorialFonts,
+    nvePreferences: normalizeNvePreferences(stored.nvePreferences),
   };
 }
 
@@ -500,7 +507,7 @@ export type { RepeatMode };
 
 export type NowPlayingRightTab = 'lyrics' | 'queue' | 'info';
 
-export type NowPlayingDisplayMode = 'standard' | 'focus';
+export type NowPlayingDisplayMode = 'standard' | 'focus' | 'orbital';
 
 export type VinylSwapPhase =
   | 'idle'
@@ -613,7 +620,11 @@ class UiStore {
       DEFAULT_PLAYBACK_CONTROLS,
     );
     const sessionPresentation = readSessionPresentation();
-    const initialMode: NowPlayingDisplayMode = sessionPresentation?.nowPlayingMode ?? 'standard';
+    const allowOrbital = Boolean(initialPrefs.nvePreferences?.orbitalEnabled);
+    const initialMode: NowPlayingDisplayMode = normalizeNowPlayingDisplayMode(
+      sessionPresentation?.nowPlayingMode ?? initialPrefs.nvePreferences?.lastListeningMode,
+      { allowOrbital },
+    );
     const initialRightTab: NowPlayingRightTab = sessionPresentation?.nowPlayingRightTab ?? 'lyrics';
 
     this.state = {
@@ -849,6 +860,7 @@ class UiStore {
           typeof preferences.historyPersonalizationEnabled === 'boolean'
             ? preferences.historyPersonalizationEnabled
             : true,
+        nvePreferences: normalizeNvePreferences(preferences.nvePreferences),
       };
       playerActions.setTransitionConfig(normalizedPreferences.transition);
       playerActions.setAudioLabSettings(normalizedPreferences.audioLab!);
@@ -1235,15 +1247,23 @@ class UiStore {
   }
 
   setNowPlayingMode(mode: NowPlayingDisplayMode): void {
+    const safeMode = normalizeNowPlayingDisplayMode(mode, { allowOrbital: true });
     const patch = resolveNextNowPlayingModePatch(
       this.state.route,
       this.state.nowPlayingMode,
-      mode,
+      safeMode,
     );
     if (!patch) {
       return;
     }
     this.setState(patch);
+    if (this.state.preferences.nvePreferences?.lastListeningMode !== safeMode) {
+      const nextNve = normalizeNvePreferences({
+        ...this.state.preferences.nvePreferences,
+        lastListeningMode: safeMode,
+      });
+      this.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+    }
   }
 
   setFocusLyricsBrowseState(next: { trackId: string; viewedIndex: number } | null): void {

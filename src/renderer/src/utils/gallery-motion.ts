@@ -58,8 +58,12 @@ export function computeGalleryDirection(
  * and transitions strictly via `transform: translate3d(...) scale(...) rotate(...)` + `opacity`
  * so ZERO layout reflows occur during animation on low-end CPUs/iGPUs.
  */
-export function getEditorialCardGeometry(offset: number, compact: boolean): EditorialCardGeometry {
-  const s = compact ? 0.8 : 1;
+export function getEditorialCardGeometry(
+  offset: number,
+  compact: boolean,
+  scaleMultiplier?: number,
+): EditorialCardGeometry {
+  const s = scaleMultiplier ?? (compact ? 0.8 : 1);
   const baseWidth = Math.round(308 * s);
   const baseHeight = Math.round(424 * s);
 

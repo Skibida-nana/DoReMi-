@@ -83,6 +83,22 @@ export interface EditorialTypographySettings {
   opacity: number;
 }
 
+export type NveListeningMode = 'standard' | 'focus' | 'orbital';
+
+export type NveSpectrumStyle = 'bars' | 'fluid' | 'hybrid';
+
+export interface NveListeningPreferences {
+  lastListeningMode: NveListeningMode;
+  /** Feature gate for Orbital Vinyl until NVE-IMP-04 production layout is ready */
+  orbitalEnabled: boolean;
+  lyricsVisible: boolean;
+  spectrumVisible: boolean;
+  /** Normalized 0.1..1.0 intensity multiplier for NVE visualizers */
+  spectrumIntensity: number;
+  /** Visual rendering style for audio-reactive spectrum */
+  spectrumStyle?: NveSpectrumStyle;
+}
+
 export interface PersonalizationPreferences {
   themeMode: ThemeMode;
   themeFollowSystem?: boolean;
@@ -115,6 +131,7 @@ export interface PersonalizationPreferences {
   miniPlayer?: import('./mini-player').MiniPlayerPreferences;
   editorialTypography: EditorialTypographySettings;
   editorialFonts: CustomEditorialFontRecord[];
+  nvePreferences?: NveListeningPreferences;
 }
 
 export interface PlaylistRecord {

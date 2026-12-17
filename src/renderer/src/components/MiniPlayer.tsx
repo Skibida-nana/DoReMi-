@@ -153,14 +153,14 @@ export function MiniPlayer() {
           playbackError={playback.playbackError}
           onRetry={() => void playerActions.resume()}
           compact
-          className="pointer-events-auto w-full max-w-[920px]"
+          className="pointer-events-auto w-full max-w-[clamp(720px,62vw,1220px)]"
         />
       )}
 
       <div
         role="region"
         aria-label="Trình phát thu gọn"
-        className="lp-floating-player pointer-events-auto relative flex h-[74px] w-full max-w-[900px] items-center justify-between gap-4 rounded-full px-5"
+        className="lp-floating-player pointer-events-auto relative flex h-[74px] w-full max-w-[clamp(720px,62vw,1220px)] items-center justify-between gap-4 rounded-full px-5"
       >
         {/* Left: Layout Sample 2 — strictly 5 transport controls: Shuffle | Previous | Play/Pause | Next | Playback Options */}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" data-testid="mini-player-transport-bar">

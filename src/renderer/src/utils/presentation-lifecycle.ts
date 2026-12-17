@@ -1,6 +1,68 @@
+import type { NveListeningPreferences } from '../../../shared/types/stage5';
 import type { AppRoute, NowPlayingDisplayMode, NowPlayingRightTab } from '../stores/ui-store';
 
 export const SESSION_PRESENTATION_STORAGE_KEY = 'doremi_session_presentation_v1';
+
+export const DEFAULT_NVE_PREFERENCES: NveListeningPreferences = {
+  lastListeningMode: 'standard',
+  orbitalEnabled: true,
+  lyricsVisible: true,
+  spectrumVisible: true,
+  spectrumIntensity: 0.75,
+  spectrumStyle: 'bars',
+};
+
+export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_NVE_PREFERENCES };
+  }
+  const candidate = raw as Partial<NveListeningPreferences>;
+  // Orbital Vinyl is now enabled in production; migrate any legacy orbitalEnabled: false safely
+  const orbitalEnabled = true;
+  const lastListeningMode = normalizeNowPlayingDisplayMode(candidate.lastListeningMode, {
+    allowOrbital: true,
+  });
+  const rawIntensity =
+    typeof candidate.spectrumIntensity === 'number' && Number.isFinite(candidate.spectrumIntensity)
+      ? candidate.spectrumIntensity
+      : DEFAULT_NVE_PREFERENCES.spectrumIntensity;
+  return {
+    lastListeningMode,
+    orbitalEnabled,
+    lyricsVisible:
+      typeof candidate.lyricsVisible === 'boolean'
+        ? candidate.lyricsVisible
+        : DEFAULT_NVE_PREFERENCES.lyricsVisible,
+    spectrumVisible:
+      typeof candidate.spectrumVisible === 'boolean'
+        ? candidate.spectrumVisible
+        : DEFAULT_NVE_PREFERENCES.spectrumVisible,
+    spectrumIntensity: Math.max(0.1, Math.min(1, rawIntensity)),
+    spectrumStyle:
+      candidate.spectrumStyle === 'fluid' ||
+      candidate.spectrumStyle === 'hybrid' ||
+      candidate.spectrumStyle === 'bars'
+        ? candidate.spectrumStyle
+        : DEFAULT_NVE_PREFERENCES.spectrumStyle,
+  };
+}
+
+/**
+ * Safely validates and migrates stored listening modes.
+ * Invalid, legacy, or gated modes fall back to `'standard'` without losing unrelated state.
+ */
+export function normalizeNowPlayingDisplayMode(
+  rawMode: unknown,
+  options?: { allowOrbital?: boolean },
+): NowPlayingDisplayMode {
+  if (rawMode === 'focus') {
+    return 'focus';
+  }
+  if (rawMode === 'orbital') {
+    return options?.allowOrbital ? 'orbital' : 'standard';
+  }
+  return 'standard';
+}
 
 export interface SessionPresentationSnapshot {
   route: AppRoute;
@@ -266,8 +328,10 @@ export function readSessionPresentation(
     if (typeof parsed.previousRoute === 'string') {
       result.previousRoute = parsed.previousRoute as AppRoute;
     }
-    if (parsed.nowPlayingMode === 'focus' || parsed.nowPlayingMode === 'standard') {
-      result.nowPlayingMode = parsed.nowPlayingMode;
+    if (parsed.nowPlayingMode !== undefined) {
+      result.nowPlayingMode = normalizeNowPlayingDisplayMode(parsed.nowPlayingMode, {
+        allowOrbital: true,
+      });
     }
     if (
       parsed.nowPlayingRightTab === 'lyrics' ||
