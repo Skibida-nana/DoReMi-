@@ -429,6 +429,11 @@ export class AudioEngine implements AudioEngineController {
 
   setAutoContinueEnabled(enabled: boolean): void {
     this.autoContinueEnabled = Boolean(enabled);
+    if (!this.autoContinueEnabled) {
+      this.queueController.clearPreparedRecommendations();
+    } else {
+      this.schedulePredictiveAutoContinue();
+    }
   }
 
   isAutoContinueEnabled(): boolean {
@@ -1338,6 +1343,7 @@ export class AudioEngine implements AudioEngineController {
     this.recomputeTrackReplayGain(track, true);
     this.emitState();
     this.emitDspState();
+    this.schedulePredictiveAutoContinue();
 
     // Verify local source file on disk via Electron Main before streaming (skipped for remote tracks)
     if (!isExternalTrack && this.verifyTrackFn) {
@@ -1867,7 +1873,63 @@ export class AudioEngine implements AudioEngineController {
     const advanced = this.queueController.advanceManualNext();
     if (advanced.status === 'ok') {
       await this.playQueueEntry(advanced.entry, { traceAction, startPaused });
+      this.schedulePredictiveAutoContinue();
     }
+  }
+
+  private schedulePredictiveAutoContinue(): void {
+    if (!this.autoContinueEnabled || !this.currentTrackId || this.explicitStopped) {
+      return;
+    }
+    const qState = this.queueController.getState();
+    const controls = qState.controls;
+    if (
+      !controls.autoNextEnabled ||
+      controls.repeatMode === 'one' ||
+      controls.repeatMode === 'all' ||
+      this.queueController.isClearUpcomingSuppressed() ||
+      qState.context?.autoContinueSuppressed ||
+      qState.context?.libraryScope?.closed ||
+      this.shouldBlockAutoContinueFn?.()
+    ) {
+      return;
+    }
+    if (qState.upcoming.length >= 5) {
+      return;
+    }
+    const anchorTrackId = this.currentTrackId;
+    const reqSeq = this.playRequestSeq;
+    const gen = this.playbackGeneration;
+    const recentIds = qState.history.slice(-15).map((e) => e.trackId);
+    const request: AutoContinueRequest = {
+      lastTrackId: anchorTrackId,
+      lastContext: qState.context,
+      shuffleEnabled: controls.shuffleEnabled,
+      recentTrackIds: recentIds.includes(anchorTrackId) ? recentIds : [...recentIds, anchorTrackId],
+    };
+    const isExternal = Boolean(this.externalTrackResolver?.ownsTrackId(anchorTrackId));
+    const planPromise = isExternal
+      ? Promise.resolve(this.externalTrackResolver?.resolveAutoContinue?.(request))
+      : Promise.resolve(this.autoContinueResolver?.(request));
+
+    void planPromise
+      .then((plan) => {
+        if (
+          reqSeq !== this.playRequestSeq ||
+          gen !== this.playbackGeneration ||
+          !this.autoContinueEnabled ||
+          this.explicitStopped ||
+          !plan ||
+          plan.context.trackIds.length === 0
+        ) {
+          return;
+        }
+        const ordered = plan.startTrackId
+          ? [plan.startTrackId, ...plan.context.trackIds.filter((id) => id !== plan.startTrackId)]
+          : plan.context.trackIds;
+        this.queueController.appendPreparedRecommendations(ordered, plan.context.contextId, 8);
+      })
+      .catch(() => {});
   }
 
   async previous(): Promise<void> {
@@ -1950,6 +2012,7 @@ export class AudioEngine implements AudioEngineController {
     }
     this.emitState();
     this.emitDspState();
+    this.schedulePredictiveAutoContinue();
   }
 
   setVolume(value: number): void {

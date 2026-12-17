@@ -3732,15 +3732,23 @@ class UiStore {
         this.state.preferences.themeMode,
       );
     }
+    const qState = playbackQueueController.getState();
+    const currentId = qState.currentEntry?.trackId;
+    if (currentId) {
+      const synced = this.state.synchronizedTrackAccent;
+      if (synced && synced.trackId === currentId) {
+        return accentToAlbumPalette(
+          this.getUserAccentPalette(),
+          this.getEffectiveThemeMode(),
+        );
+      }
+      return this.getPaletteForTrack(currentId);
+    }
     if (this.state.route === 'home') {
       const playlist = this.state.playlists[this.state.selectedGalleryIndex];
       if (playlist) {
         return this.getPaletteForPlaylist(playlist);
       }
-      return accentToAlbumPalette(
-        this.getUserAccentPalette(),
-        this.state.preferences.themeMode,
-      );
     }
     if (this.state.route === 'playlist-detail') {
       const playlist = this.state.playlists.find((p) => p.id === this.state.selectedPlaylistId);
@@ -3749,11 +3757,6 @@ class UiStore {
     if (this.state.route === 'album-detail') {
       const album = this.getAlbumById(this.state.selectedAlbumId);
       return album?.palette ?? computePaletteFromSeed(this.state.selectedAlbumId);
-    }
-    const qState = playbackQueueController.getState();
-    const currentId = qState.currentEntry?.trackId;
-    if (currentId) {
-      return this.getPaletteForTrack(currentId);
     }
     return accentToAlbumPalette(
       this.getUserAccentPalette(),

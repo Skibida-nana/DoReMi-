@@ -433,7 +433,8 @@ export function PlaybackQueuePanel({
       <div
         ref={scrollContainerRef}
         onScroll={handleContainerScroll}
-        className={`flex-1 overflow-y-auto ${variant === 'tab' ? 'pr-1.5 pt-3' : 'px-4 py-3.5'}`}
+        onWheel={(e) => e.stopPropagation()}
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${variant === 'tab' ? 'pr-1.5 pt-3' : 'px-4 py-3.5'}`}
       >
         {!currentEntry && history.length === 0 && upcoming.length === 0 ? (
           <div

@@ -39,6 +39,8 @@ export interface PlaybackQueueEntry {
   contextOrderIndex?: number;
   insertionOrder: number;
   historyStatus?: QueueHistoryStatus;
+  /** True when proactively buffered by Predictive Auto Continue */
+  isAutoContinue?: boolean;
 }
 
 export type PlaybackContextKind =

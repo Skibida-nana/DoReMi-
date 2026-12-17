@@ -41,7 +41,7 @@ export interface AudioTelemetrySampleResult {
   reason: TelemetryUnavailableReason | null;
 }
 
-export type NveSpectrumRingVariant = 'horizontal' | 'arc' | 'orbital';
+export type NveSpectrumRingVariant = 'horizontal' | 'arc' | 'orbital' | 'orbital-horizontal';
 
 export interface AdaptiveWaveformColorResult {
   strokeHex: string;
@@ -131,10 +131,10 @@ export function computeSpectrumRingGeometry(
       endAngle: Math.PI * 0.55,
     };
   }
-  // Orbital: dedicated outer lane for enlarged record + expressive Fluid Wave
+  // Orbital: dedicated outer lane for enlarged record + expressive Fluid Wave (15-26% radius deformation)
   return {
     baseRadiusPx: Math.round(discRadiusPx * 1.14 + 14),
-    maxExtendPx: 54,
+    maxExtendPx: Math.max(54, Math.round(discRadiusPx * 0.24)),
     startAngle: -Math.PI / 2,
     endAngle: Math.PI * 1.5,
   };

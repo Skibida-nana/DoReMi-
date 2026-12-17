@@ -18,6 +18,7 @@ import {
   computeVinylRadialChordX,
 } from '../src/renderer/src/utils/focus-radial-layout';
 import { resolveSynchronizedAccentPalette } from '../src/renderer/src/utils/theme-presets';
+import { PlaybackQueueController } from '../src/renderer/src/player/playback-queue';
 import {
   applyExplicitModeSelection,
   createAuthoritativePresentationState,
@@ -432,4 +433,56 @@ test('FIX7 Orbital Focus-style lyrics bounds, visibility control recovery & pers
     'utf8',
   );
   assert.ok(appSrc.includes("root.style.setProperty('--user-accent', userAccent.activeHex)"));
+});
+
+test('FIX8 Predictive Auto Continue, Queue scrollability, Light Theme artwork recovery, and Orbital dual visualizer', () => {
+  // 1. Predictive Auto Continue prepares recommendations before queue ends and enables Next immediately
+  const qc = new PlaybackQueueController({
+    initialControls: { shuffleEnabled: false, repeatMode: 'off', autoNextEnabled: true },
+    isTrackPlayable: () => true,
+  });
+  qc.startContext({
+    context: { contextId: 'single:t1', kind: 'single', label: 'Single', trackIds: ['t1'] },
+    startTrackId: 't1',
+  });
+  assert.equal(qc.canGoNext(), false);
+  const added = qc.appendPreparedRecommendations(['t2', 't3', 't4'], 'auto:t1', 8);
+  assert.equal(added, 3);
+  assert.equal(qc.canGoNext(), true);
+
+  // Manual addToQueue sits ahead of speculative Auto Continue entries
+  qc.addToQueue('manual-1');
+  const upcoming = qc.getState().upcoming;
+  assert.equal(upcoming[0]?.trackId, 'manual-1');
+  assert.equal(upcoming[0]?.isAutoContinue, undefined);
+  assert.equal(upcoming[1]?.isAutoContinue, true);
+
+  // Immediate Next plays manual-1, then t2
+  const next1 = qc.advanceManualNext();
+  assert.equal(next1.status, 'ok');
+  if (next1.status === 'ok') assert.equal(next1.entry.trackId, 'manual-1');
+
+  // Disabling Auto Continue clears only prepared recommendations
+  qc.clearPreparedRecommendations();
+  assert.equal(qc.getState().upcoming.length, 0);
+  assert.equal(qc.canGoNext(), false);
+
+  // 2. Queue scrolling flex constraints & overscroll isolation
+  const queueSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'components', 'PlaybackQueuePanel.tsx'),
+    'utf8',
+  );
+  assert.ok(queueSrc.includes('min-h-0 flex-1 overflow-y-auto overscroll-contain'));
+  const npSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'pages', 'NowPlayingPage.tsx'),
+    'utf8',
+  );
+  assert.ok(npSrc.includes('flex min-h-0 flex-1 flex-col overflow-hidden'));
+
+  // 3. Light Theme artwork recovery & Orbital Dual Audio-Reactive Visualizer
+  assert.ok(npSrc.includes("isLight ? 'opacity-[0.88]' : 'opacity-[0.84]'"));
+  assert.ok(npSrc.includes('testId="orbital-horizontal-soundwave"'));
+  assert.ok(npSrc.includes('testId="orbital-360-spectrum"'));
+  const orbitalRing = computeSpectrumRingGeometry('orbital', 240);
+  assert.ok(orbitalRing.maxExtendPx >= 54);
 });

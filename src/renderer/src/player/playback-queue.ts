@@ -758,7 +758,16 @@ export class PlaybackQueueController {
    */
   addToQueue(trackId: string): PlaybackQueueEntry {
     const entry = this.createEntry(trackId, 'manual', this.context?.contextId);
-    this.upcoming = [...this.upcoming, entry];
+    const firstRecIdx = this.upcoming.findIndex((e) => e.isAutoContinue);
+    if (firstRecIdx >= 0) {
+      this.upcoming = [
+        ...this.upcoming.slice(0, firstRecIdx),
+        entry,
+        ...this.upcoming.slice(firstRecIdx),
+      ];
+    } else {
+      this.upcoming = [...this.upcoming, entry];
+    }
     this.emit();
     return entry;
   }
@@ -768,10 +777,64 @@ export class PlaybackQueueController {
       .filter(this.isTrackPlayableFn)
       .map((trackId) => this.createEntry(trackId, origin, this.context?.contextId));
     if (entries.length > 0) {
-      this.upcoming = origin === 'play-next' ? [...entries, ...this.upcoming] : [...this.upcoming, ...entries];
+      if (origin === 'play-next') {
+        this.upcoming = [...entries, ...this.upcoming];
+      } else {
+        const firstRecIdx = this.upcoming.findIndex((e) => e.isAutoContinue);
+        if (firstRecIdx >= 0) {
+          this.upcoming = [
+            ...this.upcoming.slice(0, firstRecIdx),
+            ...entries,
+            ...this.upcoming.slice(firstRecIdx),
+          ];
+        } else {
+          this.upcoming = [...this.upcoming, ...entries];
+        }
+      }
       this.emit();
     }
     return { added: entries.length, skipped: trackIds.length - entries.length };
+  }
+
+  /**
+   * Proactively appends bounded Auto Continue recommendations at the tail of Upcoming
+   * so Next Track is immediately available and visible in Queue without waiting for track end.
+   */
+  appendPreparedRecommendations(
+    trackIds: readonly string[],
+    contextId: string,
+    maxTotalUpcoming = 8,
+  ): number {
+    const existingIds = new Set<string>();
+    if (this.currentEntry) existingIds.add(this.currentEntry.trackId);
+    for (const e of this.upcoming) existingIds.add(e.trackId);
+    for (const e of this.history.slice(-10)) existingIds.add(e.trackId);
+
+    const remainingSlots = Math.max(0, maxTotalUpcoming - this.upcoming.length);
+    if (remainingSlots === 0) return 0;
+
+    const added: PlaybackQueueEntry[] = [];
+    for (const id of trackIds) {
+      if (added.length >= remainingSlots) break;
+      if (existingIds.has(id) || !this.isTrackPlayableFn(id)) continue;
+      existingIds.add(id);
+      const entry = this.createEntry(id, 'context', contextId);
+      entry.isAutoContinue = true;
+      added.push(entry);
+    }
+    if (added.length > 0) {
+      this.upcoming = [...this.upcoming, ...added];
+      this.emit();
+    }
+    return added.length;
+  }
+
+  clearPreparedRecommendations(): void {
+    const next = this.upcoming.filter((e) => !e.isAutoContinue);
+    if (next.length !== this.upcoming.length) {
+      this.upcoming = next;
+      this.emit();
+    }
   }
 
   /**

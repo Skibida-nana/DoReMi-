@@ -1176,8 +1176,8 @@ export function NowPlayingPage() {
               src={activeCoverUrl}
               alt=""
               data-testid={isOutgoingLayer ? undefined : 'now-playing-editorial-artwork-wash'}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[14px] saturate-[1.06] ${
-                isLight ? 'opacity-[0.16]' : 'opacity-[0.22]'
+              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[10px] saturate-[1.15] ${
+                isLight ? 'opacity-[0.34]' : 'opacity-[0.22]'
               }`}
               style={{ transform: 'scale(1.06)' }}
             />
@@ -1208,8 +1208,8 @@ export function NowPlayingPage() {
               src={activeCoverUrl}
               alt=""
               data-testid={isOutgoingLayer ? undefined : 'focus-artwork-ambient-wash'}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[14px] saturate-[1.08] ${
-                isLight ? 'opacity-[0.78]' : 'opacity-[0.84]'
+              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[10px] saturate-[1.16] ${
+                isLight ? 'opacity-[0.88]' : 'opacity-[0.84]'
               }`}
               style={{
                 objectPosition: '58% 50%',
@@ -1231,7 +1231,7 @@ export function NowPlayingPage() {
             className="pointer-events-none absolute inset-0"
             style={{
               background: isLight
-                ? 'linear-gradient(90deg, rgba(246,247,251,0.34) 0%, rgba(246,247,251,0.56) 48%, rgba(246,247,251,0.70) 100%)'
+                ? 'linear-gradient(90deg, rgba(246,247,251,0.16) 0%, rgba(246,247,251,0.32) 52%, rgba(246,247,251,0.44) 100%)'
                 : 'linear-gradient(90deg, rgba(14,16,22,0.14) 0%, rgba(14,16,22,0.38) 48%, rgba(14,16,22,0.54) 100%)',
             }}
           />
@@ -1565,7 +1565,7 @@ export function NowPlayingPage() {
             role="dialog"
             ariaLabel="Hàng đợi phát nhạc"
             testId="now-playing-queue-popover"
-            className="lp-glass-pill flex h-[min(68vh,520px)] w-[min(92vw,360px)] flex-col rounded-2xl p-4"
+            className="lp-glass-pill flex h-[min(68vh,520px)] w-[min(92vw,360px)] flex-col rounded-2xl bg-[var(--surface-glass-strong)] p-4 backdrop-blur-xl"
           >
             <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
               <div className="flex items-center gap-2">
@@ -1583,7 +1583,7 @@ export function NowPlayingPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <PlaybackQueuePanel
                 accentColor={activeSurfaceAccentHex}
                 isVisible={isQueuePopoverOpen}
@@ -2476,6 +2476,26 @@ export function NowPlayingPage() {
           />
         )}
       </section>
+
+      {isOrbitalMode && (
+        <NveSpectrumCanvas
+          variant="orbital-horizontal"
+          styleMode="hybrid"
+          visible={spectrumVisible}
+          isPlaying={isActuallyPlaying}
+          spectrumEnabled={spectrumEnabled}
+          pureAudioRequested={pureAudioRequested}
+          isHidden={foregroundResume.isHidden}
+          reducedMotion={policy.reducedMotionEffective}
+          qualityPreset={ui.preferences.uiQualityPreset}
+          intensity={spectrumIntensity}
+          accentColor={adaptiveWaveform.strokeHex}
+          glowRgb={adaptiveWaveform.glowRgb}
+          centerY={placement.centerY}
+          className="fixed inset-0 z-[18] h-full w-full"
+          testId="orbital-horizontal-soundwave"
+        />
+      )}
 
       {/* =================================================================== */}
       {/* MODE C: ORBITAL VINYL — GEOMETRIC MINIMALISM                        */}

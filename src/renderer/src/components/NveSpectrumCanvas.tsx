@@ -81,13 +81,17 @@ export function NveSpectrumCanvas({
       ? qualityPreset === 'power-saver'
         ? 72
         : 160
-      : variant === 'arc'
+      : variant === 'orbital-horizontal'
         ? qualityPreset === 'power-saver'
-          ? 84
-          : 160
-        : qualityPreset === 'power-saver'
-          ? 84
-          : 140;
+          ? 160
+          : 288
+        : variant === 'arc'
+          ? qualityPreset === 'power-saver'
+            ? 84
+            : 160
+          : qualityPreset === 'power-saver'
+            ? 160
+            : 360;
 
   const latestRef = useRef({
     styleMode,
@@ -200,7 +204,14 @@ export function NveSpectrumCanvas({
         }
 
         const prev = smoothed[i] ?? 0;
-        const coeff = targetVal > prev ? 0.56 : 0.18;
+        const coeff =
+          variant === 'orbital' || variant === 'orbital-horizontal'
+            ? targetVal > prev
+              ? 0.68
+              : 0.24
+            : targetVal > prev
+              ? 0.56
+              : 0.18;
         const next = prev + (targetVal - prev) * coeff;
         smoothed[i] = next < 0.004 ? 0 : next;
         if (smoothed[i] > 0) hasResidual = true;
@@ -256,7 +267,42 @@ export function NveSpectrumCanvas({
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      if (variant === 'horizontal') {
+      if (variant === 'orbital-horizontal') {
+        const axisY = props.centerY > 0 ? props.centerY : height * 0.43;
+        const maxExtend = Math.min(Math.round(height * 0.17), 136) * clampedIntensity;
+        const gap = 1.25;
+        const barWidth = Math.max(1.8, (width - gap * (props.barCount - 1)) / props.barCount);
+
+        // Symmetric vertical energy bars around the vinyl centerline
+        for (let i = 0; i < props.barCount; i += 1) {
+          const mag = smoothed[i] ?? 0;
+          const halfH = Math.max(1.5, mag * maxExtend);
+          const x = i * (barWidth + gap);
+          ctx.globalAlpha = 0.24 + mag * 0.56;
+          ctx.fillRect(x, axisY - halfH, barWidth, halfH * 2);
+        }
+
+        // Smooth mirrored upper & lower contour lines for musical continuity
+        for (const sign of [-1, 1] as const) {
+          ctx.beginPath();
+          for (let i = 0; i < props.barCount; i += 1) {
+            const mag = smoothed[i] ?? 0;
+            const x = i * (barWidth + gap) + barWidth * 0.5;
+            const y = axisY + sign * Math.max(2, mag * maxExtend);
+            if (i === 0) {
+              ctx.moveTo(x, y);
+            } else {
+              const prevMag = smoothed[i - 1] ?? 0;
+              const prevX = (i - 1) * (barWidth + gap) + barWidth * 0.5;
+              const prevY = axisY + sign * Math.max(2, prevMag * maxExtend);
+              ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
+            }
+          }
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+      } else if (variant === 'horizontal') {
         const gap = 1.5;
         const barWidth = Math.max(2, (width - gap * (props.barCount - 1)) / props.barCount);
         const maxBarH = Math.max(12, height - 4);
