@@ -93,6 +93,8 @@ export interface NveListeningPreferences {
   orbitalEnabled: boolean;
   lyricsVisible: boolean;
   spectrumVisible: boolean;
+  /** Explicit user-selected visibility for playback controls (separate from inactivity auto-hide) */
+  controlsVisible?: boolean;
   /** Normalized 0.1..1.0 intensity multiplier for NVE visualizers */
   spectrumIntensity: number;
   /** Visual rendering style for audio-reactive spectrum */

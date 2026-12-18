@@ -1159,3 +1159,103 @@ export function computeAdaptiveMultilineLyricLayout(input: {
     avgSlotStepY,
   };
 }
+
+export interface OrbitalLyricsRegionLayout {
+  leftPx: number;
+  topPx: number;
+  maxWidthPx: number;
+  maxHeightPx: number;
+  bottomPx: number;
+  visibleSlotCount: 5 | 7 | 9;
+  centerFontPx: number;
+  adjFontPx: number;
+  outerFontPx: number;
+  adj3FontPx: number;
+  farFontPx: number;
+  slotFontSizes: number[];
+  slotOpacities: number[];
+}
+
+/**
+ * Computes the protected safe lyrics region for Orbital Vinyl Mode (when lyrics are open),
+ * clearing the top header, the left-shifted vinyl + Fluid Wave envelope, and the centered bottom footer.
+ * Reuses Focus Vinyl's 5/7/9-line adaptive window & typography/opacity hierarchy without Focus disc curvature.
+ */
+export function computeOrbitalLyricsRegionLayout(input: {
+  viewportWidth: number;
+  viewportHeight: number;
+  placement: UnifiedVinylPlacement;
+  hasMultilineLyrics?: boolean;
+}): OrbitalLyricsRegionLayout {
+  const vw = Math.max(480, input.viewportWidth || 1366);
+  const vh = Math.max(420, input.viewportHeight || 768);
+  const topPx = Math.max(76, Math.round(vh * 0.11));
+  const footerSafeBottomPx = 192;
+  const bottomPx = Math.max(topPx + 160, vh - footerSafeBottomPx);
+  const maxHeightPx = Math.max(160, bottomPx - topPx);
+
+  const waveOuterMargin = Math.round(input.placement.discRadiusPx * 1.14 + 78);
+  const leftPx =
+    vw >= 960
+      ? Math.max(Math.round(vw * 0.54), Math.round(input.placement.centerX + waveOuterMargin))
+      : 24;
+  const rightMarginPx = Math.max(24, Math.round(vw * 0.04));
+  const maxWidthPx = Math.max(260, vw - leftPx - rightMarginPx);
+
+  const centerFontPx = Math.round(Math.max(24, Math.min(30, vw * 0.0165)));
+  const adjFontPx = Math.round(Math.max(18, Math.min(22, vw * 0.012)));
+  const outerFontPx = Math.round(Math.max(16, Math.min(18, vw * 0.01)));
+  const adj3FontPx = Math.round(Math.max(14, Math.min(16, vw * 0.009)));
+  const farFontPx = Math.round(Math.max(13, Math.min(15, vw * 0.008)));
+
+  const lyricScale = vh >= 980 ? 1.02 : vh >= 800 ? 0.96 : 0.9;
+  const extraLineGapPx = input.hasMultilineLyrics ? 10 : 0;
+  const geom9 = buildRadialLyricSlotOffsets(9, lyricScale, extraLineGapPx);
+  const geom7 = buildRadialLyricSlotOffsets(7, lyricScale, extraLineGapPx);
+
+  let visibleSlotCount: 5 | 7 | 9 = 5;
+  if (vw >= 1280 && maxHeightPx >= geom9.windowHeightPx + 48) {
+    visibleSlotCount = 9;
+  } else if (maxHeightPx >= geom7.windowHeightPx + 24) {
+    visibleSlotCount = 7;
+  }
+
+  const halfSlots = Math.floor(visibleSlotCount / 2);
+  const slotOpacities: number[] = [];
+  const slotFontSizes: number[] = [];
+  for (let i = 0; i < visibleSlotCount; i += 1) {
+    const dist = Math.abs(i - halfSlots);
+    if (dist === 0) {
+      slotOpacities.push(1.0);
+      slotFontSizes.push(centerFontPx);
+    } else if (dist === 1) {
+      slotOpacities.push(0.66);
+      slotFontSizes.push(adjFontPx);
+    } else if (dist === 2) {
+      slotOpacities.push(0.44);
+      slotFontSizes.push(outerFontPx);
+    } else if (dist === 3) {
+      slotOpacities.push(0.29);
+      slotFontSizes.push(adj3FontPx);
+    } else {
+      slotOpacities.push(0.2);
+      slotFontSizes.push(farFontPx);
+    }
+  }
+
+  return {
+    leftPx,
+    topPx,
+    maxWidthPx,
+    maxHeightPx,
+    bottomPx,
+    visibleSlotCount,
+    centerFontPx,
+    adjFontPx,
+    outerFontPx,
+    adj3FontPx,
+    farFontPx,
+    slotFontSizes,
+    slotOpacities,
+  };
+}

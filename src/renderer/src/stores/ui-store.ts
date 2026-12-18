@@ -89,6 +89,7 @@ import {
   THEME_ACCENT_PRESETS,
   accentToAlbumPalette,
   normalizeHexColor,
+  resolveSynchronizedAccentPalette,
   resolveUserAccentPalette,
   type ResolvedAccentPalette,
 } from '../utils/theme-presets';
@@ -567,6 +568,7 @@ export interface UiStoreState {
   focusLyricsBrowse: { trackId: string; viewedIndex: number } | null;
   vinylSwapPhase: VinylSwapPhase;
   vinylDisplayTrackId: string;
+  synchronizedTrackAccent: { trackId: string; hex: string } | null;
 
   // Offline web-preview fallback overrides (Electron local tracks persist directly in SQLite + userData)
   customLyricsByTrackId: Record<string, StoredCustomLyricsEntry>;
@@ -669,6 +671,7 @@ class UiStore {
       focusLyricsBrowse: sessionPresentation?.focusLyricsBrowse ?? null,
       vinylSwapPhase: 'idle',
       vinylDisplayTrackId: '',
+      synchronizedTrackAccent: null,
       customLyricsByTrackId: loadStoredCustomLyrics(),
       customCoversByTrackId: safeReadJson<Record<string, string>>(CUSTOM_COVERS_KEY, {}),
       metadataOverridesByTrackId: safeReadJson<Record<string, TrackMetadataOverrideInput>>(
@@ -1519,6 +1522,11 @@ class UiStore {
         validFontIds,
       ),
       editorialFonts: nextFonts,
+      nvePreferences: normalizeNvePreferences(
+        partial.nvePreferences !== undefined
+          ? { ...(current.nvePreferences ?? {}), ...partial.nvePreferences }
+          : current.nvePreferences,
+      ),
     };
     if (partial.customAccentHex !== undefined) {
       merged.customAccentHex = normalizeHexColor(partial.customAccentHex);
@@ -1560,6 +1568,9 @@ class UiStore {
               audioLab: normalizeAudioLabSettings(persisted.audioLab),
               // Keep latest synchronous queue controls so rapid clicks never revert from stale IPC
               playbackControls: this.state.preferences.playbackControls,
+              nvePreferences: normalizeNvePreferences(
+                persisted.nvePreferences ?? this.state.preferences.nvePreferences,
+              ),
             };
             playerActions.setTransitionConfig(normalizedPersisted.transition);
             playerActions.setAudioLabSettings(normalizedPersisted.audioLab!);
@@ -2172,8 +2183,44 @@ class UiStore {
     this.showToast('Đã gỡ ảnh nền tùy chỉnh');
   }
 
+  setSynchronizedTrackAccent(trackId: string, hex: string): void {
+    const normalized = normalizeHexColor(hex);
+    if (!trackId || !normalized) {
+      return;
+    }
+    const activeTrackId = playbackQueueController.getState().currentEntry?.trackId;
+    if (activeTrackId && activeTrackId !== trackId) {
+      return;
+    }
+    const prev = this.state.synchronizedTrackAccent;
+    if (prev && prev.trackId === trackId && prev.hex === normalized) {
+      return;
+    }
+    this.setState({ synchronizedTrackAccent: { trackId, hex: normalized } });
+  }
+
   getUserAccentPalette(): ResolvedAccentPalette {
-    return resolveUserAccentPalette(this.state.preferences);
+    const prefs = this.state.preferences;
+    const effectiveTheme = this.getEffectiveThemeMode();
+    if (!prefs.dynamicAlbumColors) {
+      return resolveSynchronizedAccentPalette(prefs, null, effectiveTheme);
+    }
+    const currentId = playbackQueueController.getState().currentEntry?.trackId;
+    let dynamicHex: string | null = null;
+    if (currentId) {
+      const synced = this.state.synchronizedTrackAccent;
+      if (synced && synced.trackId === currentId) {
+        dynamicHex = synced.hex;
+      } else {
+        dynamicHex = this.getPaletteForTrack(currentId).dominant;
+      }
+    } else if (this.state.route === 'home') {
+      const playlist = this.state.playlists[this.state.selectedGalleryIndex];
+      if (playlist) {
+        dynamicHex = this.getPaletteForPlaylist(playlist).dominant;
+      }
+    }
+    return resolveSynchronizedAccentPalette(prefs, dynamicHex, effectiveTheme);
   }
 
   // ---------------------------------------------------------------------------

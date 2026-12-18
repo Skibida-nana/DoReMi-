@@ -159,6 +159,46 @@ export function resolveUserAccentPalette(
   };
 }
 
+export function resolveSynchronizedAccentPalette(
+  prefs: Pick<
+    PersonalizationPreferences,
+    'accentPresetId' | 'customAccentHex' | 'themeMode' | 'dynamicAlbumColors'
+  >,
+  dynamicHex: string | null | undefined,
+  effectiveThemeMode?: ThemeMode,
+): ResolvedAccentPalette {
+  const mode = effectiveThemeMode ?? prefs.themeMode;
+  const normalizedDynamic = normalizeHexColor(dynamicHex);
+  if (prefs.dynamicAlbumColors && normalizedDynamic) {
+    const { r, g, b } = hexToRgb(normalizedDynamic);
+    const lum = relativeLuminance(normalizedDynamic);
+    const lightSafeHex = lum > 0.3 ? darkenHex(normalizedDynamic, 0.38) : normalizedDynamic;
+    const darkSafeHex = lum < 0.14 ? rgbToHex(r + (255 - r) * 0.28, g + (255 - g) * 0.28, b + (255 - b) * 0.28) : normalizedDynamic;
+    const secondaryHex = darkenHex(normalizedDynamic, 0.28);
+    const secRgb = hexToRgb(secondaryHex);
+    const activeHex = mode === 'light' ? lightSafeHex : darkSafeHex;
+    const activeRgb = hexToRgb(activeHex);
+    const activeLum = relativeLuminance(activeHex);
+
+    return {
+      id: 'synchronized-album',
+      name: 'Đồng bộ ảnh bìa',
+      hex: normalizedDynamic,
+      lightSafeHex,
+      activeHex,
+      glowRgb: `${activeRgb.r}, ${activeRgb.g}, ${activeRgb.b}`,
+      secondaryHex,
+      secondaryGlowRgb: `${secRgb.r}, ${secRgb.g}, ${secRgb.b}`,
+      onAccentText: activeLum > 0.42 ? '#0F1117' : '#FFFFFF',
+    };
+  }
+  return resolveUserAccentPalette({
+    accentPresetId: prefs.accentPresetId,
+    customAccentHex: prefs.customAccentHex,
+    themeMode: mode,
+  });
+}
+
 export function accentToAlbumPalette(
   accent: ResolvedAccentPalette,
   themeMode: ThemeMode,
