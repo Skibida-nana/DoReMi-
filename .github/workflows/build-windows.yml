@@ -128,42 +128,7 @@ jobs:
           }
 
       - name: Verify or rebuild better-sqlite3 for Electron ABI
-        run: |
-          $electronExe = "node_modules\electron\dist\electron.exe"
-          $probeScript = "const Database = require('better-sqlite3'); const db = new Database(':memory:'); const row = db.prepare('SELECT 1 + 1 AS ok').get(); db.close(); if (row.ok !== 2) process.exit(1); console.log('SQLITE_ELECTRON_ABI_OK');"
-
-          $abiOk = $false
-          $env:ELECTRON_RUN_AS_NODE = "1"
-          try {
-            $output = & $electronExe -e $probeScript 2>&1
-            Write-Host ($output -join "`n")
-            if ($LASTEXITCODE -eq 0 -and ($output -join "`n") -match 'SQLITE_ELECTRON_ABI_OK') {
-              $abiOk = $true
-            }
-          } finally {
-            Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-          }
-
-          if ($abiOk) {
-            Write-Host "better-sqlite3 native binding is already ABI-compatible with packaged Electron runtime."
-          } else {
-            Write-Host "Rebuilding better-sqlite3 for target Electron ABI using npm run rebuild:electron..."
-            npm run rebuild:electron
-            if ($LASTEXITCODE -ne 0) {
-              throw "npm run rebuild:electron failed with exit code $LASTEXITCODE."
-            }
-
-            $env:ELECTRON_RUN_AS_NODE = "1"
-            try {
-              $recheck = & $electronExe -e $probeScript 2>&1
-              Write-Host ($recheck -join "`n")
-              if ($LASTEXITCODE -ne 0 -or ($recheck -join "`n") -notmatch 'SQLITE_ELECTRON_ABI_OK') {
-                throw "better-sqlite3 still failed to load in Electron after rebuild."
-              }
-            } finally {
-              Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-            }
-          }
+        run: npm run verify:sqlite
 
       - name: Build Electron production bundles (main, preload, renderer)
         run: |
