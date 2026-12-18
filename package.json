@@ -17,6 +17,7 @@
     "preview": "node scripts/ensure-electron.mjs && electron-vite preview",
     "ensure:electron": "node scripts/ensure-electron.mjs",
     "verify:build": "node scripts/verify-build.mjs",
+    "verify:sqlite": "node scripts/verify-electron-sqlite.mjs",
     "codecs:verify": "node scripts/verify-codecs.mjs",
     "smoke:electron": "node scripts/smoke-electron.mjs",
     "doctor": "node scripts/doctor.mjs",

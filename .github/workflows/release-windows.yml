@@ -91,9 +91,10 @@ jobs:
       - name: Run Rust Native Core tests
         run: cargo test --manifest-path native/Cargo.toml --locked
 
-      - name: Ensure Electron runtime & doctor
+      - name: Ensure Electron runtime, SQLite ABI & doctor
         run: |
           npm run ensure:electron
+          npm run verify:sqlite
           npm run doctor
 
       - name: TypeScript type check
