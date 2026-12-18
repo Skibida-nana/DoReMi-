@@ -29,6 +29,7 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Trash2,
   Upload,
   User,
@@ -54,6 +55,7 @@ import {
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { FocusMinimalLyrics } from '../components/FocusMinimalLyrics';
 import { NowPlayingLyricsPanel } from '../components/NowPlayingLyricsPanel';
+import { OrbitalMinimalLyrics } from '../components/OrbitalMinimalLyrics';
 import { NveSharedControls } from '../components/NveSharedControls';
 import { NveSpectrumCanvas } from '../components/NveSpectrumCanvas';
 import { AnchoredPopover, OverlayPortal } from '../components/OverlayLayer';
@@ -91,8 +93,10 @@ import {
 import { FALLBACK_DOREMI_PALETTE } from '../utils/dynamic-color';
 import {
   computeFocusRadialLayout,
+  computeOrbitalLyricsRegionLayout,
   computeUnifiedVinylPlacement,
 } from '../utils/focus-radial-layout';
+import { DEFAULT_NVE_PREFERENCES } from '../utils/presentation-lifecycle';
 import {
   formatDurationSeconds,
   formatFileSize,
@@ -292,6 +296,7 @@ export function NowPlayingPage() {
   const isLight = ui.preferences.themeMode === 'light';
   const nvePrefs = ui.preferences.nvePreferences;
   const spectrumVisible = nvePrefs?.spectrumVisible !== false;
+  const controlsVisible = nvePrefs?.controlsVisible !== false;
   const spectrumIntensity = nvePrefs?.spectrumIntensity ?? 0.75;
   const activeSpectrumStyle = nvePrefs?.spectrumStyle ?? (isOrbitalMode ? 'fluid' : 'bars');
   const audioLabSettings = uiStore.getAudioLabSettings();
@@ -837,6 +842,20 @@ export function NowPlayingPage() {
     };
   }, [isFocusMode, isActuallyPlaying, isMoreOpen, isQueuePopoverOpen, isLyricsModalOpen, isMetadataModalOpen]);
 
+  useEffect(() => {
+    if (!policy.dynamicAlbumColors || !activeTrackId) {
+      return;
+    }
+    const syncedHex = isLight ? adaptiveTheme.lightZoneAccentHex : adaptiveTheme.focusAccentHex;
+    uiStore.setSynchronizedTrackAccent(activeTrackId, syncedHex);
+  }, [
+    policy.dynamicAlbumColors,
+    activeTrackId,
+    isLight,
+    adaptiveTheme.lightZoneAccentHex,
+    adaptiveTheme.focusAccentHex,
+  ]);
+
   const placement = useMemo(
     () =>
       computeUnifiedVinylPlacement({
@@ -859,6 +878,17 @@ export function NowPlayingPage() {
   const hasMultilineLyrics = useMemo(
     () => lyricGroups.some((grp) => grp.lines.length > 1),
     [lyricGroups],
+  );
+
+  const orbitalLyricsRegion = useMemo(
+    () =>
+      computeOrbitalLyricsRegionLayout({
+        viewportWidth: viewport.width,
+        viewportHeight: viewport.height,
+        placement,
+        hasMultilineLyrics,
+      }),
+    [viewport.width, viewport.height, placement, hasMultilineLyrics],
   );
 
   const focusRadial = useMemo(
@@ -1577,9 +1607,10 @@ export function NowPlayingPage() {
               data-testid="menu-toggle-spectrum"
               onClick={() => {
                 const nextNve = {
+                  ...DEFAULT_NVE_PREFERENCES,
+                  ...nvePrefs,
                   lastListeningMode: ui.nowPlayingMode,
                   orbitalEnabled: true,
-                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
                   spectrumVisible: !spectrumVisible,
                   spectrumIntensity,
                 };
@@ -1604,9 +1635,10 @@ export function NowPlayingPage() {
                 const order = ['bars', 'fluid', 'hybrid'] as const;
                 const nextStyle = order[(order.indexOf(activeSpectrumStyle) + 1) % order.length];
                 const nextNve = {
+                  ...DEFAULT_NVE_PREFERENCES,
+                  ...nvePrefs,
                   lastListeningMode: ui.nowPlayingMode,
                   orbitalEnabled: true,
-                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
                   spectrumVisible,
                   spectrumIntensity,
                   spectrumStyle: nextStyle,
@@ -1626,6 +1658,33 @@ export function NowPlayingPage() {
                   : activeSpectrumStyle === 'hybrid'
                     ? 'Kết hợp'
                     : 'Thanh'}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="menu-toggle-controls"
+              onClick={() => {
+                const nextNve = {
+                  ...DEFAULT_NVE_PREFERENCES,
+                  ...nvePrefs,
+                  lastListeningMode: ui.nowPlayingMode,
+                  orbitalEnabled: true,
+                  controlsVisible: !controlsVisible,
+                  spectrumVisible,
+                  spectrumIntensity,
+                };
+                uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                setIsMoreOpen(false);
+              }}
+              className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+            >
+              <span className="flex items-center gap-2.5">
+                <SlidersHorizontal className="h-4 w-4 text-[var(--text-secondary)]" />
+                <span>Điều khiển phát nhạc</span>
+              </span>
+              <span className="text-[11px] font-semibold text-[var(--user-accent)]">
+                {controlsVisible ? 'Hiện' : 'Ẩn'}
               </span>
             </button>
             <button
@@ -2204,17 +2263,19 @@ export function NowPlayingPage() {
         {/* GROUP B: Playback Interaction (5 compact Sample 2 icons + 360–540px progress slider) */}
         <div
           data-testid="focus-group-playback-interaction"
+          aria-hidden={!isFocusMode || !controlsVisible}
           className="flex flex-col"
           style={{
             position: 'fixed',
             left: `${focusRadial.groupBPlaybackInteraction.leftPx}px`,
             top: `${focusRadial.groupBPlaybackInteraction.topPx}px`,
             width: `${focusRadial.groupBPlaybackInteraction.progressWidthPx}px`,
-            pointerEvents: isFocusMode ? 'auto' : 'none',
+            opacity: controlsVisible ? 1 : 0,
+            pointerEvents: isFocusMode && controlsVisible ? 'auto' : 'none',
             transform: isFocusMode ? 'translate3d(0, 0, 0)' : 'translate3d(52px, 0, 0)',
             transition:
               !shouldSnapResume && policy.modeTransitionMs > 0
-                ? `transform ${transitionTimingCss}`
+                ? `transform ${transitionTimingCss}, opacity 200ms ease`
                 : 'none',
           }}
         >
@@ -2318,9 +2379,10 @@ export function NowPlayingPage() {
                 aria-pressed={spectrumVisible}
                 onClick={() => {
                   const nextNve = {
+                    ...DEFAULT_NVE_PREFERENCES,
+                    ...nvePrefs,
                     lastListeningMode: ui.nowPlayingMode,
                     orbitalEnabled: true,
-                    lyricsVisible: nvePrefs?.lyricsVisible ?? true,
                     spectrumVisible: !spectrumVisible,
                     spectrumIntensity,
                     spectrumStyle: activeSpectrumStyle,
@@ -2460,40 +2522,38 @@ export function NowPlayingPage() {
             />
           </div>
 
-          {/* Borderless Right-Side Editorial Lyrics (State B: Orbital assembly shifted left) */}
+          {/* Borderless Right-Side Editorial Lyrics (State B: Orbital assembly shifted left, Focus lyric rules) */}
           {isOrbitalLyricsOpen && (
             <div
               data-testid="orbital-lyrics-panel"
-              className="pointer-events-auto fixed top-20 right-8 bottom-32 overflow-hidden"
+              className="pointer-events-auto fixed overflow-hidden"
               style={{
-                left:
-                  viewport.width >= 960
-                    ? `${Math.max(
-                        Math.round(viewport.width * 0.55),
-                        Math.round(placement.centerX + placement.discRadiusPx * 1.14 + 78),
-                      )}px`
-                    : '24px',
+                left: `${orbitalLyricsRegion.leftPx}px`,
+                top: `${orbitalLyricsRegion.topPx}px`,
+                width: `${orbitalLyricsRegion.maxWidthPx}px`,
+                height: `${orbitalLyricsRegion.maxHeightPx}px`,
                 transition:
                   !shouldSnapResume && policy.modeTransitionMs > 0
                     ? `opacity ${Math.round(policy.modeTransitionMs * 0.72)}ms cubic-bezier(0.22, 1, 0.36, 1)`
                     : 'none',
               }}
             >
-              <NowPlayingLyricsPanel
-                sourceLabel={lyricsSourceLabel}
-                isLoadingLyrics={isLoadingLyrics}
+              <OrbitalMinimalLyrics
+                lyricGroups={lyricGroups}
+                activeGroupIndex={activeLyricIndex}
+                trackKey={activeTrackId}
                 isLrcLyrics={isLrcLyrics}
                 isTxtLyrics={isTxtLyrics}
-                lyricGroups={lyricGroups}
-                effectiveActiveLyricIdx={activeLyricIndex}
+                isLoadingLyrics={isLoadingLyrics}
                 resolvedLyrics={resolvedLyrics}
-                isManualScrolling={isManualScrolling}
-                accentHex={adaptiveTheme.focusAccentHex}
-                lyricsContainerRef={lyricsContainerRef}
-                activeLineRef={activeLineRef}
-                onManualScroll={handleManualLyricsScroll}
+                region={orbitalLyricsRegion}
+                accentColor={adaptiveTheme.focusAccentHex}
+                buttonBg={focusReturnButtonBg}
+                buttonFg={'var(--text-primary)'}
+                buttonBorder={focusReturnButtonBorder}
+                transitionMs={policy.lyricsTransitionMs}
+                suppressResumeTransitions={shouldSnapResume}
                 onSeekToLine={handleSeekToLyricLine}
-                onResyncLyrics={snapBackToLyrics}
                 onOpenLyricsEditor={openLyricsEditorModal}
                 onImportLyricsFile={handleImportLyricsClick}
               />
@@ -2524,58 +2584,62 @@ export function NowPlayingPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <NveSharedControls
-                density="minimal"
-                hasTrack={Boolean(localTrack)}
-                isPlaying={hasPlayIntent}
-                shuffleEnabled={ui.shuffle}
-                repeatMode={ui.repeat}
-                autoNextEnabled={ui.autoNext}
-                remainingReplays={playback.remainingReplays ?? 0}
-                accentHex={adaptiveTheme.focusAccentHex}
-                accentGlowRgb={palette.glowRgb}
-                primaryButtonBg={'var(--text-primary)'}
-                primaryButtonFg={'var(--bg-base)'}
-                onOpenQueue={() => setIsQueuePopoverOpen((prev) => !prev)}
-                testIdPrefix="orbital-controls"
-              />
-              <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
-              <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
-              <button
-                type="button"
-                data-testid="btn-orbital-lyrics-toggle"
-                aria-pressed={isOrbitalLyricsOpen}
-                onClick={() => setIsOrbitalLyricsOpen((prev) => !prev)}
-                className="inline-flex h-8 items-center rounded-lg px-2.5 text-[12px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-              >
-                {isOrbitalLyricsOpen ? 'Ẩn lời' : 'Lời bài hát'}
-              </button>
-              <button
-                type="button"
-                data-testid="orbital-fullscreen-toggle"
-                onClick={handleToggleFullscreen}
-                title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-                aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-              >
-                {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-              </button>
-            </div>
+            {controlsVisible && (
+              <>
+                <div className="flex items-center gap-1.5" data-testid="orbital-controls-row">
+                  <NveSharedControls
+                    density="minimal"
+                    hasTrack={Boolean(localTrack)}
+                    isPlaying={hasPlayIntent}
+                    shuffleEnabled={ui.shuffle}
+                    repeatMode={ui.repeat}
+                    autoNextEnabled={ui.autoNext}
+                    remainingReplays={playback.remainingReplays ?? 0}
+                    accentHex={adaptiveTheme.focusAccentHex}
+                    accentGlowRgb={palette.glowRgb}
+                    primaryButtonBg={'var(--text-primary)'}
+                    primaryButtonFg={'var(--bg-base)'}
+                    onOpenQueue={() => setIsQueuePopoverOpen((prev) => !prev)}
+                    testIdPrefix="orbital-controls"
+                  />
+                  <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+                  <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
+                  <button
+                    type="button"
+                    data-testid="btn-orbital-lyrics-toggle"
+                    aria-pressed={isOrbitalLyricsOpen}
+                    onClick={() => setIsOrbitalLyricsOpen((prev) => !prev)}
+                    className="inline-flex h-8 items-center rounded-lg px-2.5 text-[12px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    {isOrbitalLyricsOpen ? 'Ẩn lời' : 'Lời bài hát'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="orbital-fullscreen-toggle"
+                    onClick={handleToggleFullscreen}
+                    title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                    aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </button>
+                </div>
 
-            <div className="w-[min(460px,86vw)]">
-              <LiveNowPlayingProgressBar
-                variant="focus"
-                hasTrack={Boolean(localTrack)}
-                durationSec={activeDurationSec}
-                accentColor={adaptiveTheme.focusAccentHex}
-                isLight={isLight}
-                isFocusMode={false}
-                shouldSnapResume={shouldSnapResume}
-                currentTimeTextColor={'var(--text-secondary)'}
-                mutedTextColor={'var(--text-muted)'}
-              />
-            </div>
+                <div className="w-[min(460px,86vw)]">
+                  <LiveNowPlayingProgressBar
+                    variant="focus"
+                    hasTrack={Boolean(localTrack)}
+                    durationSec={activeDurationSec}
+                    accentColor={adaptiveTheme.focusAccentHex}
+                    isLight={isLight}
+                    isFocusMode={false}
+                    shouldSnapResume={shouldSnapResume}
+                    currentTimeTextColor={'var(--text-secondary)'}
+                    mutedTextColor={'var(--text-muted)'}
+                  />
+                </div>
+              </>
+            )}
           </div>
         </section>
       )}
@@ -2623,7 +2687,7 @@ export function NowPlayingPage() {
         </div>
       )}
 
-      {isStandardMode && (
+      {isStandardMode && controlsVisible && (
         <footer
           data-testid="now-playing-bottom-bar"
           aria-label="Thanh điều khiển phát nhạc"
@@ -2725,9 +2789,10 @@ export function NowPlayingPage() {
               aria-pressed={spectrumVisible}
               onClick={() => {
                 const nextNve = {
+                  ...DEFAULT_NVE_PREFERENCES,
+                  ...nvePrefs,
                   lastListeningMode: ui.nowPlayingMode,
                   orbitalEnabled: true,
-                  lyricsVisible: nvePrefs?.lyricsVisible ?? true,
                   spectrumVisible: !spectrumVisible,
                   spectrumIntensity,
                   spectrumStyle: activeSpectrumStyle,

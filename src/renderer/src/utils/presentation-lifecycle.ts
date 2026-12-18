@@ -7,6 +7,7 @@ export const DEFAULT_NVE_PREFERENCES: NveListeningPreferences = {
   lastListeningMode: 'standard',
   orbitalEnabled: true,
   lyricsVisible: true,
+  controlsVisible: true,
   spectrumVisible: true,
   spectrumIntensity: 0.75,
   spectrumStyle: 'bars',
@@ -33,6 +34,10 @@ export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
       typeof candidate.lyricsVisible === 'boolean'
         ? candidate.lyricsVisible
         : DEFAULT_NVE_PREFERENCES.lyricsVisible,
+    controlsVisible:
+      typeof candidate.controlsVisible === 'boolean'
+        ? candidate.controlsVisible
+        : DEFAULT_NVE_PREFERENCES.controlsVisible,
     spectrumVisible:
       typeof candidate.spectrumVisible === 'boolean'
         ? candidate.spectrumVisible
