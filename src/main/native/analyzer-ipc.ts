@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app, ipcMain, type IpcMainInvokeEvent, type UtilityProcess } from 'electron';
@@ -140,6 +141,9 @@ async function ensureWorker(
   const { utilityProcess: electronUtilityProcess } = await import('electron');
   const workerScript = resolveWorkerScript();
   const addonDir = resolveAddonDirectory();
+  if (!fsSync.existsSync(workerScript) || !fsSync.existsSync(path.join(addonDir, 'addon.node'))) {
+    throw new Error('ANALYZER_ADDON_UNAVAILABLE');
+  }
   workerReady = new Promise<UtilityProcess>((resolve, reject) => {
     let settled = false;
     let child: UtilityProcess;

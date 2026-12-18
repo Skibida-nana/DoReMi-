@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type {
   CloudDriveSnapshot,
@@ -6,6 +8,7 @@ import type {
 import { parseGdriveTrackId } from '../../../shared/contracts/cloud-drive';
 import { CloudAuthService } from './cloud-auth-service';
 import { CloudCacheService } from './cloud-cache-service';
+import { CloudDownloadService } from './cloud-download-service';
 import { CloudLibraryService } from './cloud-library-service';
 import { CloudMediaService } from './cloud-media-service';
 import { RealGoogleDriveProvider } from './google-drive-provider';
@@ -16,6 +19,7 @@ export class CloudDriveManager {
   readonly cache: CloudCacheService;
   readonly library: CloudLibraryService;
   readonly media: CloudMediaService;
+  readonly downloads: CloudDownloadService;
   private isScanning = false;
   private lastScanSummary: string | null = null;
   private scanAbort: AbortController | null = null;
@@ -23,7 +27,9 @@ export class CloudDriveManager {
   constructor(options: {
     db: Database.Database;
     userDataDir: string;
+    defaultExportDir?: string;
     provider?: CloudProviderAdapter;
+    onExportCompleted?: (job: import('../../../shared/contracts/cloud-drive').CloudDownloadJobRecord) => void;
   }) {
     this.auth = new CloudAuthService({
       db: options.db,
@@ -37,11 +43,22 @@ export class CloudDriveManager {
     this.library = new CloudLibraryService({
       db: options.db,
       provider: this.provider,
+      userDataDir: options.userDataDir,
     });
     this.media = new CloudMediaService({
       db: options.db,
       provider: this.provider,
       cache: this.cache,
+      library: this.library,
+    });
+    this.downloads = new CloudDownloadService({
+      db: options.db,
+      userDataDir: options.userDataDir,
+      defaultExportDir: options.defaultExportDir ?? path.join(os.homedir(), 'Music', 'NOT Downloads'),
+      provider: this.provider,
+      cache: this.cache,
+      library: this.library,
+      onExportCompleted: options.onExportCompleted,
     });
   }
 
@@ -63,6 +80,9 @@ export class CloudDriveManager {
       cacheStats: this.cache.getCacheStats(),
       isScanning: this.isScanning,
       lastScanSummary: this.lastScanSummary,
+      downloadJobs: this.downloads.listJobs(),
+      downloadPreferences: this.downloads.getPreferences(),
+      storageBreakdown: this.cache.getStorageBreakdown(this.downloads.getPreferences().defaultExportDir),
     };
   }
 
@@ -122,6 +142,16 @@ export class CloudDriveManager {
     const parsed = parseGdriveTrackId(trackId);
     if (!parsed) throw new Error('Track ID Google Drive không hợp lệ.');
     this.cache.removeOfflineTrack(parsed.accountId, parsed.fileId);
+    this.downloads.markOfflineRemovedForTrack(trackId);
+    return this.getSnapshot();
+  }
+
+  async migrateOfflineStorage(targetDir: string): Promise<CloudDriveSnapshot> {
+    if (this.downloads.hasActiveJobs()) {
+      throw new Error('Vui lòng đợi hoặc hủy các lượt tải đang chạy trước khi di chuyển thư mục offline.');
+    }
+    const res = await this.cache.migrateOfflineStorage(targetDir);
+    this.downloads.updatePreferences({ offlineStorageDir: res.newRoot });
     return this.getSnapshot();
   }
 

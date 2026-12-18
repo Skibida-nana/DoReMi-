@@ -1,16 +1,28 @@
 {
-  "releaseName": "NOT-v1.2.0-unified-uat-r11",
+  "release": "not-v1.2.0-unified-uat-r19",
+  "phase": "R19",
+  "protectedBaseline": "not-v1.2.0-unified-uat-r15 (12/12 PASS)",
   "branch": "feature/not-v1.2.0-unified",
-  "commonAncestor": "ab1f5fb9c36a0c0219b3ac19c0f908c7e306c6e4",
-  "nveCheckpointCommit": "37a2b20839c0ebf0b8cf1928a84c89c0d8489bb2",
-  "unifiedMergeCommit": "b3bf2110ce39df266267e3b366dea8e5592a293f",
-  "r9Fix1CheckpointCommit": "4d59e06c8a3361aa6bccc8b93da598d37ac838ca",
-  "r10BaselineCommit": "d4064bcd4258c452df4d67d26bb68ddf78d835d0",
-  "executable": "release/not-v1.2.0-unified-uat-r11/win-unpacked/NOT-UNIFIED-UAT.exe",
-  "launcher": "release/not-v1.2.0-unified-uat-r11/Launch-NOT-UNIFIED-UAT.cmd",
+  "schemaVersion": 14,
+  "artifactDir": "G:\\NOT_WINDOWS_V1.2.0_UNIFIED\\release\\not-v1.2.0-unified-uat-r19",
+  "executable": "G:\\NOT_WINDOWS_V1.2.0_UNIFIED\\release\\not-v1.2.0-unified-uat-r19\\win-unpacked\\NOT-UNIFIED-UAT.exe",
+  "launcher": "G:\\NOT_WINDOWS_V1.2.0_UNIFIED\\release\\not-v1.2.0-unified-uat-r19\\Launch-NOT-UNIFIED-UAT.cmd",
   "sha256": {
-    "NOT-UNIFIED-UAT.exe": "ec4c2a93abce0575aa07dbe1592e917c2188a14199e65cb241820bd35c7edbfc",
-    "app.asar": "f5972cba9e17bf7b6e399048328a087550acd82feb0202a925349a6c433105fd",
-    "better-sqlite3/prebuilds/win32-x64.node": "2442992c114c9dcaa299c2495370f09a890e02706e96c642f9f8d61ce2998848"
+    "NOT-UNIFIED-UAT.exe": "8d6f66b526ec8fe75281106ffc42575f98d61582d3903998701704cfe0ec5eaf",
+    "app.asar": "18d7037698e40ea8e65614502e45a28b0d7d35dd5d3b89769727fa1d40204e75",
+    "resources/nrc04/addon.node": "52aca764c1b68d287d653933fab6e1595f46354276a5c60304561c60eb5bdd5c",
+    "Launch-NOT-UNIFIED-UAT.cmd": "1d3b6a824eb692eb1eb1ac30cf02c60db82afef8b95b0cca73627ddd3ef02ccc"
+  },
+  "verification": {
+    "lint": "PASS",
+    "build": "PASS",
+    "nrc04Build": "PASS",
+    "targetedR18R19Suite": "8 PASS / 0 FAIL / 0 SKIPPED",
+    "fullNodeWithFfmpeg": "462 PASS / 4 FAIL (pre-existing R17 baseline) / 14 SKIPPED / 0 TIMEOUT (36.30s)",
+    "fullElectronWithFfmpeg": "462 PASS / 4 FAIL (pre-existing R17 baseline) / 14 SKIPPED / 0 TIMEOUT (22.45s)",
+    "rustTests": "PASS (exit=0)",
+    "packagedDeps": "PASS (qrLen=1398)",
+    "packagedSmoke": "PASS (exit=0, rootChildCount=2)",
+    "productOwnerPhysicalUat": "NOT_RUN"
   }
 }

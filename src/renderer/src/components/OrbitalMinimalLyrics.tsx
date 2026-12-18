@@ -60,7 +60,7 @@ export const OrbitalMinimalLyrics = memo(function OrbitalMinimalLyrics({
   isLoadingLyrics,
   resolvedLyrics,
   region,
-  accentColor,
+  accentColor: _accentColor,
   buttonBg,
   buttonFg,
   buttonBorder,
@@ -339,7 +339,10 @@ export const OrbitalMinimalLyrics = memo(function OrbitalMinimalLyrics({
                 fontSize: `${fontSize}px`,
                 lineHeight: isCenterSlot ? 1.28 : 1.34,
                 fontWeight: isCurrent || isCenterSlot ? 700 : dist === 1 ? 500 : 400,
-                color: isCurrent ? accentColor : 'var(--text-primary)',
+                color: 'var(--text-primary)',
+                textShadow: isCurrent
+                  ? '0 2px 14px rgba(0, 0, 0, 0.36)'
+                  : undefined,
                 transition:
                   !suppressResumeTransitions && transitionMs > 0
                     ? `transform ${transitionMs}ms ${LYRIC_EASING}, opacity ${Math.round(transitionMs * 0.85)}ms ease, color 220ms ease`

@@ -213,6 +213,17 @@ export interface LosslessDesktopApi {
   removeCloudOfflineTrack?(trackId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
   clearCloudTempCache?(accountId?: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
   setCloudCacheLimitBytes?(bytes: number): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  getCloudTrackLyrics?(trackId: string): Promise<ResolvedTrackLyrics>;
+  getCloudPlaybackDiagnostics?(): Promise<import('../contracts/cloud-drive').CloudPlaybackDiagnosticEntry[]>;
+  startCloudDownload?(input: import('../contracts/cloud-drive').StartCloudDownloadInput): Promise<import('../contracts/cloud-drive').CloudDownloadJobRecord>;
+  cancelCloudDownload?(jobId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  retryCloudDownload?(jobId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  removeCloudDownloadJob?(jobId: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  openCloudExportFolder?(filePath: string): Promise<{ ok: boolean }>;
+  pickCloudDestinationFolder?(title?: string): Promise<{ canceled: boolean; folderPath?: string }>;
+  updateCloudDownloadPreferences?(patch: Partial<import('../contracts/cloud-drive').CloudDownloadPreferences>): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  migrateCloudOfflineStorage?(targetDir: string): Promise<import('../contracts/cloud-drive').CloudDriveSnapshot>;
+  onCloudDownloadProgress?(callback: (job: import('../contracts/cloud-drive').CloudDownloadJobRecord) => void): () => void;
 
   // Stage 6: Watched Folders, Collections Sync, Backup/Restore, Relink, Explorer & Diagnostics
   removeLibraryRoot?(rootId: string): Promise<{ removed: boolean }>;
@@ -498,6 +509,25 @@ export interface LosslessDesktopApi {
   cancelTrackSpectrumAnalysis?(): Promise<{ canceled: boolean }>;
   onAudioAnalyzeProgress?(
     callback: (ev: { trackId: string; stage: string; percent: number }) => void,
+  ): () => void;
+
+  // IUR-01..15: Intelligent Update & Release Management
+  updateGetState?(): Promise<import('./update').UpdateStateSnapshot>;
+  updateCheckForUpdates?(): Promise<import('./update').UpdateActionResult>;
+  updateSetChannel?(
+    channel: import('./update').UpdateChannel,
+  ): Promise<import('./update').UpdateActionResult>;
+  updateStartDownload?(
+    options?: import('./update').UpdateStartDownloadOptions,
+  ): Promise<import('./update').UpdateActionResult>;
+  updateCancelDownload?(): Promise<import('./update').UpdateActionResult>;
+  updateDefer?(): Promise<import('./update').UpdateActionResult>;
+  updateInstallNow?(): Promise<import('./update').UpdateActionResult>;
+  updateSetPlaybackActive?(playing: boolean): Promise<{ ok: boolean }>;
+  updateDismissWhatsNew?(version?: string): Promise<import('./update').UpdateActionResult>;
+  updateOpenWhatsNew?(): Promise<import('./update').UpdateActionResult>;
+  onUpdateStateChanged?(
+    callback: (snapshot: import('./update').UpdateStateSnapshot) => void,
   ): () => void;
 }
 

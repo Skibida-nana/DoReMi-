@@ -240,9 +240,9 @@ test('Phase 4.3A–H Runtime & Resource Policy Contracts in Source Files', () =>
   assert.match(mainWin, /contextIsolation:\s*true/);
   assert.match(mainWin, /sandbox:\s*true/);
 
-  // 4.3B: Header Focus toggle uses distinct React keys + Escape ignores open menus/dialogs/overlay sidebar
-  assert.match(nowPlaying, /key="hdr-exit-focus"/);
-  assert.match(nowPlaying, /key="hdr-enter-focus"/);
+  // 4.3B: Header Focus toggle uses distinct mode switcher buttons + Escape ignores open menus/dialogs/overlay sidebar
+  assert.match(nowPlaying, /data-testid="btn-mode-standard"/);
+  assert.match(nowPlaying, /data-testid="btn-mode-focus"/);
   assert.match(nowPlaying, /nowPlayingSidebarRevealed/);
   assert.match(nowPlaying, /role="dialog"/);
 

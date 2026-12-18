@@ -368,9 +368,9 @@ export function computeFocusRadialLayout(input: {
 
   const isCompactFallback = vw < 980;
   const minGapPx = vw >= 1440 ? 70 : vw >= 1120 ? 56 : 34;
-  // When Focus external soundwave is active, reserve clearance for its outer envelope (discRadius + 54 + 56)
+  // When Focus external soundwave is active, reserve clearance for its outer envelope (discRadius + 54 + 84)
   const spectrumEnvelopeRadius = input.reserveSpectrumClearance
-    ? input.placement.discRadiusPx + 110
+    ? input.placement.discRadiusPx + 138
     : focusArcRadiusPx;
   const effectiveSafeArcRadius = Math.max(focusArcRadiusPx, spectrumEnvelopeRadius);
   const vinylRightEdgePx = Math.round(centerX + focusArcRadiusPx);

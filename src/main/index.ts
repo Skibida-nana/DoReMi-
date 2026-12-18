@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, Tray } from 'electron';
 import { IPC_CHANNELS } from '../shared/contracts/channels';
 import type { AppVisibilityState } from '../shared/types/ipc';
 import { ArtworkRepository } from './database/artwork-repository';
@@ -55,6 +55,11 @@ import {
 import { setAnalyzerCacheBudgetBytes } from './native/analyzer-ipc';
 import { createMainWindow } from './windows/main-window';
 import { MiniPlayerWindowManager } from './windows/mini-player-window';
+import { UpdateService } from './services/update/update-service';
+import { WindowsUpdateProvider } from './services/update/windows-update-provider';
+import { AndroidUpdateProvider } from './services/update/android-update-provider';
+import { stopExperimentalAudio } from './native/audio-ipc';
+import { stopAudioAnalyzer } from './native/analyzer-ipc';
 
 // Preserve legacy userData path (library.db + localStorage) BEFORE single-instance lock & app.whenReady()
 // so renaming the packaged display/productName to "DoReMi" never creates an empty data directory.
@@ -137,6 +142,7 @@ let activeLibraryService: LibraryService | null = null;
 let activeSystemAppearanceService: SystemAppearanceService | null = null;
 let activeConnectHostService: ConnectHostService | null = null;
 let activeConnectClientService: ConnectClientService | null = null;
+let activeUpdateService: UpdateService | null = null;
 const connectWork = new ConnectWorkBarrier();
 let mainWindow: BrowserWindow | null = null;
 let miniPlayerManager: MiniPlayerWindowManager | null = null;
@@ -317,6 +323,11 @@ function initializeApplication(): void {
   const cloudDriveManager = new CloudDriveManager({
     db: dbConnection.db,
     userDataDir,
+    onExportCompleted: (job) => {
+      if (job.finalPath && activeLibraryService) {
+        void activeLibraryService.importFiles([job.finalPath]);
+      }
+    },
   });
 
   const libraryService = new LibraryService({
@@ -328,6 +339,15 @@ function initializeApplication(): void {
     metadataOverrideRepo,
     exclusionRepo,
     getBackgroundConcurrency: iroEnabled ? () => activeIroConcurrency : undefined,
+    isManagedCloudPath: (candidate) => {
+      const resolved = path.resolve(candidate);
+      const offlineDir = path.resolve(cloudDriveManager.downloads.getPreferences().offlineStorageDir);
+      const tempDir = path.resolve(cloudDriveManager.cache.getTempCacheRoot());
+      return (
+        resolved.startsWith(offlineDir + path.sep) ||
+        resolved.startsWith(tempDir + path.sep)
+      );
+    },
   });
   activeLibraryService = libraryService;
 
@@ -491,8 +511,8 @@ function initializeApplication(): void {
     if (details.resourceType === 'mainFrame') {
       const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
       const csp = isDev
-        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' lossless-media:; img-src 'self' data: blob: lossless-media:; font-src 'self'; connect-src 'self' ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none';"
-        : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' lossless-media:; img-src 'self' data: blob: lossless-media:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';";
+        ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' lossless-media:; img-src 'self' data: blob: lossless-media:; font-src 'self'; connect-src 'self' lossless-media: ws://localhost:* http://localhost:*; object-src 'none'; base-uri 'none';"
+        : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' lossless-media:; img-src 'self' data: blob: lossless-media:; font-src 'self'; connect-src 'self' lossless-media:; object-src 'none'; base-uri 'none';";
 
       callback({
         responseHeaders: {
@@ -546,6 +566,52 @@ function initializeApplication(): void {
   const systemAppearanceService = new SystemAppearanceService();
   activeSystemAppearanceService = systemAppearanceService;
 
+  const updateProvider =
+    process.platform === 'android'
+      ? new AndroidUpdateProvider()
+      : (() => {
+          const winProvider = new WindowsUpdateProvider({
+            currentVersion: app.getVersion(),
+          });
+          winProvider.attachRealApp();
+          return winProvider;
+        })();
+
+  const updateService = new UpdateService({
+    currentVersion: app.getVersion(),
+    userDataDir,
+    provider: updateProvider,
+    skipWhatsNew: isSmokeTest || isolatedDiagnosticProfile,
+    isOnline: () => net.isOnline(),
+    onStateChanged: (snapshot) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.UPDATE_STATE_CHANGED, snapshot);
+      }
+    },
+    onPrepareForInstall: async () => {
+      activeLibraryService?.cancelActiveScan();
+      await Promise.allSettled([
+        stopExperimentalAudio().catch(() => {}),
+        stopAudioAnalyzer().catch(() => {}),
+        diagnosticsService?.flush().catch(() => {}) ?? Promise.resolve(),
+      ]);
+      try {
+        dbConnection?.db.pragma('wal_checkpoint(TRUNCATE)');
+      } catch {
+        // Non-fatal
+      }
+    },
+    onLog: (level, message, detail) => {
+      diagnosticsService?.record({
+        level,
+        scope: 'app',
+        message,
+        detail,
+      });
+    },
+  });
+  activeUpdateService = updateService;
+
   registerIpcHandlers({
     libraryService,
     artworkService,
@@ -568,6 +634,7 @@ function initializeApplication(): void {
     diagnosticProfileMode: isolatedDiagnosticProfile ? 'isolated' : 'normal',
     gpuDisabledDiagnostic,
     miniPlayerManager,
+    updateService,
   });
 
   if (process.platform === 'win32') {
@@ -580,6 +647,9 @@ function initializeApplication(): void {
   }
 
   mainWindow = createMainWindow();
+  if (!isSmokeTest && !isolatedDiagnosticProfile) {
+    updateService.scheduleAutoCheck();
+  }
   mainWindow.on('minimize', () => {
     miniPlayerManager?.handleMainWindowMinimize();
     applyAdpoPolicy?.('running');
@@ -1101,6 +1171,8 @@ registerQuitCleanup(app, async () => {
   applyAdpoPolicy = null;
   activeSystemAppearanceService?.dispose();
   activeSystemAppearanceService = null;
+  activeUpdateService?.dispose();
+  activeUpdateService = null;
   miniPlayerManager?.destroyOnQuit();
   miniPlayerManager = null;
   if (appTray) {

@@ -1,5 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import type { CloudDriveSnapshot, CloudTrackRecord } from '../../../shared/contracts/cloud-drive';
+import {
+  parseGdriveTrackId,
+  type CloudDownloadJobRecord,
+  type CloudDownloadPreferences,
+  type CloudDriveSnapshot,
+  type CloudPlaybackDiagnosticEntry,
+  type CloudTrackRecord,
+  type StartCloudDownloadInput,
+} from '../../../shared/contracts/cloud-drive';
+import { buildGdriveArtworkUrl } from '../../../shared/contracts/media-protocol';
 import type { TrackRecord } from '../../../shared/types/track';
 
 const EMPTY_SNAPSHOT: CloudDriveSnapshot = {
@@ -48,8 +57,8 @@ function toTrackRecord(t: CloudTrackRecord): TrackRecord {
     file_size_bytes: t.fileSizeBytes,
     modified_at_ms: null,
     status: t.status === 'available' ? 'available' : 'missing',
-    artwork_url: null,
-    artwork_thumb_url: null,
+    artwork_url: t.status === 'available' ? buildGdriveArtworkUrl(t.accountId, t.fileId) : null,
+    artwork_thumb_url: t.status === 'available' ? buildGdriveArtworkUrl(t.accountId, t.fileId) : null,
     added_at: t.updatedAt,
     updated_at: t.updatedAt,
   };
@@ -59,6 +68,7 @@ class CloudStore {
   private snapshot: CloudDriveSnapshot = EMPTY_SNAPSHOT;
   private trackRecords: TrackRecord[] = [];
   private listeners = new Set<() => void>();
+  private progressUnsub: (() => void) | null = null;
 
   private setSnapshot(next: CloudDriveSnapshot): void {
     this.snapshot = next;
@@ -79,8 +89,69 @@ class CloudStore {
 
   getTrackRecords = (): TrackRecord[] => this.trackRecords;
 
+  isTrackPlayable(trackId: string): { playable: boolean; reason?: string } {
+    const parsed = parseGdriveTrackId(trackId);
+    if (!parsed) {
+      return { playable: false, reason: 'Định danh bài hát Google Drive không hợp lệ.' };
+    }
+    const track = this.snapshot.tracks.find((item) => item.trackId === trackId);
+    const account = this.snapshot.accounts.find((item) => item.accountId === parsed.accountId);
+    if (!track || track.status !== 'available') {
+      return {
+        playable: false,
+        reason: 'Bản nhạc Google Drive không còn khả dụng hoặc chưa được đồng bộ.',
+      };
+    }
+    if (!account || account.status === 'disconnected') {
+      return {
+        playable: false,
+        reason: 'Tài khoản Google Drive đang ngắt kết nối.',
+      };
+    }
+    if (track.isPinnedOffline) {
+      return { playable: true };
+    }
+    if (account.status === 'connected' || account.status === 'refreshing') {
+      return { playable: true };
+    }
+    if (account.status === 'reauth_required') {
+      return { playable: false, reason: 'Tài khoản Google Drive cần đăng nhập lại.' };
+    }
+    if (account.status === 'permission_denied') {
+      return { playable: false, reason: 'Không có quyền truy cập tệp trên Google Drive.' };
+    }
+    return {
+      playable: false,
+      reason: 'Không có kết nối mạng và bài hát chưa được tải offline.',
+    };
+  }
+
   async initialize(): Promise<void> {
+    if (!this.progressUnsub && typeof window !== 'undefined' && window.losslessApi?.onCloudDownloadProgress) {
+      this.progressUnsub = window.losslessApi.onCloudDownloadProgress((job) => {
+        this.applyDownloadProgress(job);
+      });
+    }
     await this.refresh();
+  }
+
+  private applyDownloadProgress(job: CloudDownloadJobRecord): void {
+    const existing = this.snapshot.downloadJobs ?? [];
+    const idx = existing.findIndex((item) => item.jobId === job.jobId);
+    const nextJobs =
+      idx >= 0
+        ? existing.map((item, i) => (i === idx ? job : item))
+        : [job, ...existing];
+    this.snapshot = {
+      ...this.snapshot,
+      downloadJobs: nextJobs,
+    };
+    for (const listener of this.listeners) {
+      listener();
+    }
+    if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+      void this.refresh();
+    }
   }
 
   async refresh(): Promise<void> {
@@ -161,6 +232,63 @@ class CloudStore {
     const api = window.losslessApi;
     if (!api?.setCloudCacheLimitBytes) return;
     this.setSnapshot(await api.setCloudCacheLimitBytes(bytes));
+  }
+
+  async startDownload(input: StartCloudDownloadInput): Promise<CloudDownloadJobRecord | null> {
+    const api = window.losslessApi;
+    if (!api?.startCloudDownload) return null;
+    const job = await api.startCloudDownload(input);
+    this.applyDownloadProgress(job);
+    return job;
+  }
+
+  async cancelDownload(jobId: string): Promise<void> {
+    const api = window.losslessApi;
+    if (!api?.cancelCloudDownload) return;
+    this.setSnapshot(await api.cancelCloudDownload(jobId));
+  }
+
+  async retryDownload(jobId: string): Promise<void> {
+    const api = window.losslessApi;
+    if (!api?.retryCloudDownload) return;
+    this.setSnapshot(await api.retryCloudDownload(jobId));
+  }
+
+  async removeDownloadJob(jobId: string): Promise<void> {
+    const api = window.losslessApi;
+    if (!api?.removeCloudDownloadJob) return;
+    this.setSnapshot(await api.removeCloudDownloadJob(jobId));
+  }
+
+  async openExportFolder(filePath: string): Promise<boolean> {
+    const api = window.losslessApi;
+    if (!api?.openCloudExportFolder) return false;
+    const res = await api.openCloudExportFolder(filePath);
+    return res.ok;
+  }
+
+  async pickDestinationFolder(title?: string): Promise<{ canceled: boolean; folderPath?: string }> {
+    const api = window.losslessApi;
+    if (!api?.pickCloudDestinationFolder) return { canceled: true };
+    return api.pickCloudDestinationFolder(title);
+  }
+
+  async updateDownloadPreferences(patch: Partial<CloudDownloadPreferences>): Promise<void> {
+    const api = window.losslessApi;
+    if (!api?.updateCloudDownloadPreferences) return;
+    this.setSnapshot(await api.updateCloudDownloadPreferences(patch));
+  }
+
+  async migrateOfflineStorage(targetDir: string): Promise<void> {
+    const api = window.losslessApi;
+    if (!api?.migrateCloudOfflineStorage) return;
+    this.setSnapshot(await api.migrateCloudOfflineStorage(targetDir));
+  }
+
+  async getDiagnostics(): Promise<CloudPlaybackDiagnosticEntry[]> {
+    const api = window.losslessApi;
+    if (!api?.getCloudPlaybackDiagnostics) return [];
+    return api.getCloudPlaybackDiagnostics();
   }
 }
 

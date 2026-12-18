@@ -149,10 +149,21 @@ export class CloudAuthService {
 
   async getClientConfig(): Promise<CloudOAuthClientConfig | null> {
     try {
-      return await this.readEncryptedJson<CloudOAuthClientConfig>(this.getClientConfigPath());
+      const custom = await this.readEncryptedJson<CloudOAuthClientConfig>(this.getClientConfigPath());
+      if (custom?.clientId) {
+        return custom;
+      }
     } catch {
-      return null;
+      // Fallback to optional build/env-provided app-level public Desktop OAuth client
     }
+    const envClientId = process.env.NOT_GOOGLE_OAUTH_CLIENT_ID?.trim();
+    if (envClientId) {
+      return {
+        clientId: envClientId,
+        clientSecret: process.env.NOT_GOOGLE_OAUTH_CLIENT_SECRET?.trim() || undefined,
+      };
+    }
+    return null;
   }
 
   listAccounts(): CloudAccountSummary[] {

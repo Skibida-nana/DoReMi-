@@ -754,6 +754,49 @@ export const MIGRATIONS: readonly MigrationDefinition[] = [
       `);
     },
   },
+  {
+    version: 13,
+    name: '013_fix4_download_manager_and_storage',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS cloud_download_jobs (
+          job_id TEXT PRIMARY KEY,
+          track_id TEXT NOT NULL,
+          source_id TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          file_id TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          title TEXT NOT NULL,
+          artist TEXT,
+          artwork_url TEXT,
+          destination_dir TEXT,
+          final_path TEXT,
+          temp_path TEXT,
+          expected_size_bytes INTEGER,
+          downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+          speed_bytes_per_sec REAL,
+          status TEXT NOT NULL,
+          collision_policy TEXT NOT NULL DEFAULT 'rename',
+          import_to_local INTEGER NOT NULL DEFAULT 0,
+          error_message TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_cloud_download_jobs_status
+          ON cloud_download_jobs(status, updated_at DESC);
+
+        CREATE INDEX IF NOT EXISTS idx_cloud_download_jobs_track
+          ON cloud_download_jobs(track_id, mode);
+
+        DELETE FROM tracks
+        WHERE original_path LIKE 'gdrive://%'
+           OR normalized_path LIKE 'gdrive://%'
+           OR original_path LIKE '%\\cloud-cache\\%'
+           OR original_path LIKE '%/cloud-cache/%';
+      `);
+    },
+  },
 ];
 
 export interface AppliedMigrationRecord {

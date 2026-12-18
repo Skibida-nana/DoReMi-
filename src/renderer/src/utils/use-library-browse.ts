@@ -7,10 +7,8 @@ import { uiStore } from '../stores/ui-store';
 
 export function useLibrarySource(preferred: LibrarySourceId) {
   const snapshot = useConnectClientSnapshot();
-  const cloud = useCloudDriveSnapshot();
-  const gdriveAvailable =
-    cloud.tracks.length > 0 || cloud.accounts.some((a) => a.status === 'connected');
-  const sources = unifiedLibrarySources(snapshot, { gdriveAvailable });
+  useCloudDriveSnapshot();
+  const sources = unifiedLibrarySources(snapshot, { gdriveAvailable: true });
   return { source: sources.find(({ id }) => id === preferred) ?? sources[0], sources, snapshot };
 }
 

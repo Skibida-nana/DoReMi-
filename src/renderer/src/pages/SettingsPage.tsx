@@ -13,11 +13,13 @@ import {
   Info,
   Palette,
   PlayCircle,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Square,
   Wifi,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_MINI_PLAYER_PREFERENCES,
@@ -29,6 +31,7 @@ import type { FadeDurationSec } from '../../../shared/types/stage5';
 import type { ReplayGainMode } from '../../../shared/types/stage6';
 import { getActiveSlotConfig, getAllPresets } from '../../../shared/utils/audio-dsp';
 import { REPEAT_MODE_LABELS } from '../../../shared/utils/playback-controls';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { SettingToggleRow } from '../components/ToggleSwitch';
 import {
   buildPlaybackTraceReport,
@@ -56,6 +59,11 @@ const UserGuideSection = lazy(() =>
     default: m.UserGuideSection,
   })),
 );
+const UpdateSettingsSection = lazy(() =>
+  import('../features/updates/UpdateSettingsSection').then((m) => ({
+    default: m.UpdateSettingsSection,
+  })),
+);
 
 type SettingsSection =
   | 'appearance'
@@ -64,6 +72,7 @@ type SettingsSection =
   | 'library'
   | 'connect'
   | 'privacy'
+  | 'updates'
   | 'about'
   | 'diagnostics'
   | 'guide';
@@ -152,30 +161,107 @@ export function SettingsPage() {
   const isElectronDesktop =
     typeof window !== 'undefined' && Boolean(window.losslessApi);
 
-  const navItems: Array<{ id: SettingsSection; label: string; icon: typeof PlayCircle }> = [
-    { id: 'appearance', label: 'Giao diện', icon: Palette },
-    { id: 'playback', label: 'Phát nhạc', icon: PlayCircle },
-    { id: 'audio', label: 'Âm thanh', icon: AudioWaveform },
-    { id: 'library', label: 'Thư viện', icon: FolderOpen },
-    { id: 'connect', label: 'Kết nối', icon: Wifi },
-    { id: 'privacy', label: 'Dữ liệu & quyền riêng tư', icon: ShieldCheck },
-    { id: 'about', label: 'Giới thiệu & trợ giúp', icon: Info },
+  const [settingsQuery, setSettingsQuery] = useState('');
+
+  const navItems: Array<{
+    id: SettingsSection;
+    label: string;
+    icon: typeof PlayCircle;
+    keywords: string;
+  }> = [
+    {
+      id: 'appearance',
+      label: 'Giao diện',
+      icon: Palette,
+      keywords: 'theme sáng tối dark light system màu sắc accent hình nền blur opacity vinyl đĩa than chuyển động reduced motion',
+    },
+    {
+      id: 'audio',
+      label: 'Âm thanh',
+      icon: AudioWaveform,
+      keywords: 'wasapi shared exclusive pure audio bit perfect dac output thiết bị phát eq equalizer replaygain headroom',
+    },
+    {
+      id: 'playback',
+      label: 'Phát nhạc',
+      icon: PlayCircle,
+      keywords: 'fade chuyển bài mượt shuffle ngẫu nhiên repeat lặp auto continue tự động phát tiếp hàng đợi queue session restore',
+    },
+    {
+      id: 'library',
+      label: 'Thư viện',
+      icon: FolderOpen,
+      keywords: 'thư mục folder scan quét nhạc metadata offline tải xuống download destination',
+    },
+    {
+      id: 'connect',
+      label: 'Kết nối',
+      icon: Wifi,
+      keywords: 'google drive cloud oauth not connect server lan remote tailscale thiết bị từ xa',
+    },
+    {
+      id: 'privacy',
+      label: 'Dữ liệu',
+      icon: ShieldCheck,
+      keywords: 'lịch sử nghe history cache bộ nhớ đệm backup sao lưu restore khôi phục quyền riêng tư',
+    },
+    {
+      id: 'updates',
+      label: 'Cập nhật',
+      icon: Download,
+      keywords: 'cập nhật update phiên bản version github delta channel kênh stable beta dev',
+    },
+    {
+      id: 'about',
+      label: 'Về NỐT',
+      icon: Info,
+      keywords: 'phiên bản version cập nhật update chẩn đoán diagnostics hướng dẫn guide',
+    },
   ];
+
+  const normalizedSettingsQuery = settingsQuery.trim().toLowerCase();
+  const visibleNavItems = normalizedSettingsQuery
+    ? navItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(normalizedSettingsQuery) ||
+          item.keywords.includes(normalizedSettingsQuery),
+      )
+    : navItems;
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-6 pb-36 pt-2">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-          Desktop Preferences
-        </p>
-        <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+        <h1 className="not-type-page-title text-[var(--text-primary)]">
           Cài đặt
         </h1>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[268px_1fr]">
         {/* Left Settings Sidebar */}
-        <nav className="lp-glass-panel h-fit space-y-1.5 rounded-[24px] p-3">
+        <nav className="lp-glass-panel h-fit space-y-1.5 rounded-[24px] p-3" aria-label="Danh mục cài đặt">
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              type="search"
+              value={settingsQuery}
+              onChange={(e) => setSettingsQuery(e.target.value)}
+              placeholder="Tìm cài đặt..."
+              aria-label="Tìm kiếm cài đặt"
+              data-testid="settings-search-input"
+              className="lp-surface-input w-full rounded-xl py-2 pl-8 pr-8 text-[12.5px] outline-none"
+            />
+            {settingsQuery && (
+              <button
+                type="button"
+                onClick={() => setSettingsQuery('')}
+                aria-label="Xóa tìm kiếm cài đặt"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           {/* Direct link to unified Profile & Personalization Hub (M5.2) */}
           <button
             type="button"
@@ -194,7 +280,7 @@ export function SettingsPage() {
             <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
           </button>
 
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
             return (
@@ -244,59 +330,22 @@ export function SettingsPage() {
                   <span className="text-[12.5px] font-medium text-[var(--text-secondary)]">
                     Chế độ nền (Theme)
                   </span>
-                  <div className="flex flex-wrap gap-2">
-                    {(['dark', 'light'] as const).map((mode) => {
-                      const selected =
-                        !ui.preferences.themeFollowSystem && ui.preferences.themeMode === mode;
-                      return (
-                        <button
-                          key={mode}
-                          type="button"
-                          data-testid={`settings-theme-${mode}`}
-                          onClick={() =>
-                            uiStore.updatePreferences({ themeMode: mode, themeFollowSystem: false })
-                          }
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
-                                  borderColor: userAccent.activeHex,
-                                  color: userAccent.activeHex,
-                                }
-                              : undefined
-                          }
-                          className={`rounded-xl border px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
-                            selected
-                              ? ''
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {mode === 'dark' ? 'Tối (Dark)' : 'Sáng (Light)'}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      data-testid="settings-theme-system"
-                      onClick={() => uiStore.updatePreferences({ themeFollowSystem: true })}
-                      style={
-                        ui.preferences.themeFollowSystem
-                          ? {
-                              backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
-                              borderColor: userAccent.activeHex,
-                              color: userAccent.activeHex,
-                            }
-                          : undefined
+                  <SegmentedControl<'dark' | 'light' | 'system'>
+                    ariaLabel="Chế độ nền giao diện"
+                    value={ui.preferences.themeFollowSystem ? 'system' : ui.preferences.themeMode}
+                    onChange={(mode) => {
+                      if (mode === 'system') {
+                        uiStore.updatePreferences({ themeFollowSystem: true });
+                      } else {
+                        uiStore.updatePreferences({ themeMode: mode, themeFollowSystem: false });
                       }
-                      className={`rounded-xl border px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
-                        ui.preferences.themeFollowSystem
-                          ? ''
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      Theo hệ thống
-                    </button>
-                  </div>
+                    }}
+                    options={[
+                      { id: 'dark', label: 'Tối (Dark)', testId: 'settings-theme-dark' },
+                      { id: 'light', label: 'Sáng (Light)', testId: 'settings-theme-light' },
+                      { id: 'system', label: 'Theo hệ thống', testId: 'settings-theme-system' },
+                    ]}
+                  />
                 </div>
 
                 <div className="border-t border-[var(--border-subtle)] pt-3.5">
@@ -383,7 +432,7 @@ export function SettingsPage() {
                         onClick={() => {
                           void window.losslessApi?.miniPlayerEnter?.({ minimizeMain: false });
                         }}
-                        className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)] disabled:opacity-45"
+                        className="not-control-secondary"
                       >
                         Mở thử NỐT Mini
                       </button>
@@ -545,41 +594,23 @@ export function SettingsPage() {
                     </span>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-4 gap-2">
-                    {FADE_OPTIONS.map((sec) => {
-                      const selected = fadeDurationSec === sec;
-                      return (
-                        <button
-                          key={sec}
-                          type="button"
-                          data-testid={`settings-fade-duration-${sec}`}
-                          onClick={() =>
-                            uiStore.updateTransitionSettings({
-                              enabled: true,
-                              durationSec: sec,
-                            })
-                          }
-                          style={
-                            selected
-                              ? {
-                                  backgroundColor: `rgba(${userAccent.glowRgb}, 0.2)`,
-                                  borderColor: userAccent.activeHex,
-                                  color: userAccent.activeHex,
-                                }
-                              : undefined
-                          }
-                          className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[13px] font-semibold transition ${
-                            selected
-                              ? ''
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {selected && <Check className="h-3.5 w-3.5" />}
-                          {sec}s
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SegmentedControl<`${FadeDurationSec}`>
+                    ariaLabel="Thời lượng chuyển mượt"
+                    fullWidth
+                    className="mt-2.5"
+                    value={`${fadeDurationSec}`}
+                    onChange={(next) =>
+                      uiStore.updateTransitionSettings({
+                        enabled: true,
+                        durationSec: Number(next) as FadeDurationSec,
+                      })
+                    }
+                    options={FADE_OPTIONS.map((sec) => ({
+                      id: `${sec}` as `${FadeDurationSec}`,
+                      label: `${sec}s`,
+                      testId: `settings-fade-duration-${sec}`,
+                    }))}
+                  />
                 </div>
               </div>
 
@@ -1419,6 +1450,18 @@ export function SettingsPage() {
                 )}
               </div>
             </div>
+          )}
+
+          {section === 'updates' && (
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
+                  Đang tải thông tin cập nhật...
+                </div>
+              }
+            >
+              <UpdateSettingsSection />
+            </Suspense>
           )}
 
           {section === 'about' && (

@@ -6,6 +6,7 @@ import {
   type LibrarySourceId,
 } from '../../../shared/contracts/library-source';
 import { LibraryBrowseMemory } from './library-browse-memory';
+import { isGdriveTrackId } from '../../../shared/contracts/cloud-drive';
 import { cloudStore } from './cloud-store';
 import type {
   AudioEqPreset,
@@ -651,7 +652,7 @@ class UiStore {
       selectedArtistName: '',
       homeDiscoveryRefreshTick: 0,
       libraryTab: 'songs',
-      librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'all'),
+      librarySourceId: safeReadJson<LibrarySourceId>('doremi_library_source_v1', 'local'),
       searchQuery: '',
       isQueueOpen: false,
 
@@ -716,6 +717,10 @@ class UiStore {
       normalizeReplayGainSettings(initialPrefs.replayGain),
     );
     playbackQueueController.setTrackPlayableChecker((trackId) => this.isTrackIdPlayable(trackId));
+    cloudStore.subscribe(() => {
+      this.ensureDerivedLibraryCaches();
+      this.emit();
+    });
     playbackQueueController.setTrackMetadataResolver((trackId) =>
       this.resolveTrackMetaForShuffle(trackId),
     );
@@ -1115,6 +1120,7 @@ class UiStore {
     | 'library'
     | 'connect'
     | 'privacy'
+    | 'updates'
     | 'about'
     | 'diagnostics'
     | 'guide'
@@ -1129,6 +1135,7 @@ class UiStore {
       | 'library'
       | 'connect'
       | 'privacy'
+      | 'updates'
       | 'backup'
       | 'diagnostics'
       | 'guide'
@@ -1153,6 +1160,7 @@ class UiStore {
       | 'library'
       | 'connect'
       | 'privacy'
+      | 'updates'
       | 'diagnostics'
       | 'guide'
       | 'about'
@@ -2439,6 +2447,16 @@ class UiStore {
     if (isRemoteTrackId(trackId)) {
       return connectStore.getCoverForTrack(trackId, size);
     }
+    if (isGdriveTrackId(trackId)) {
+      const cloudTrack = cloudStore.getTrackRecords().find((t) => t.id === trackId);
+      if (cloudTrack) {
+        const url =
+          size === 'thumb'
+            ? cloudTrack.artwork_thumb_url ?? cloudTrack.artwork_url
+            : cloudTrack.artwork_url ?? cloudTrack.artwork_thumb_url;
+        return url || DEFAULT_DOREMI_ARTWORK_URL;
+      }
+    }
     const lib = libraryStore.getSnapshot();
     const localTrack = lib.tracks.find((t) => t.id === trackId);
     if (localTrack) {
@@ -2861,6 +2879,9 @@ class UiStore {
   }
 
   isTrackIdPlayable(trackId: string): boolean {
+    if (isGdriveTrackId(trackId)) {
+      return cloudStore.isTrackPlayable(trackId).playable;
+    }
     if (isRemoteTrackId(trackId)) {
       if (connectStore.isTrackExcluded(trackId)) return false;
       return connectStore.isRemoteTrackPlayable(trackId);
@@ -3867,6 +3888,41 @@ class UiStore {
     trackId: string,
     context?: PlaybackContextDescriptor,
   ): Promise<boolean> {
+    if (isGdriveTrackId(trackId)) {
+      const check = cloudStore.isTrackPlayable(trackId);
+      if (!check.playable) {
+        this.showToast(check.reason ?? 'Bài hát Google Drive hiện không khả dụng.');
+        return false;
+      }
+      this.setState({
+        activeSource: 'local',
+        sampleIsPlaying: false,
+      });
+      const sourceForContext: LibrarySourceId =
+        this.state.librarySourceId === 'all' ? 'all' : 'gdrive';
+      const resolvedContext: PlaybackContextDescriptor =
+        context ??
+        playbackQueueController.getState().context ?? {
+          contextId: `library-${sourceForContext}`,
+          label: sourceForContext === 'gdrive' ? 'Google Drive' : 'Thư viện nhạc',
+          kind: 'library',
+          libraryScope: { source: sourceForContext, closed: false },
+          trackIds: this.getUnifiedTracks()
+            .filter(
+              (t) =>
+                t.status === 'available' &&
+                (sourceForContext === 'all' || t.sourceId === sourceForContext),
+            )
+            .map((t) => t.id),
+        };
+      const entry = playbackQueueController.playTrackInCurrentOrNewContext(
+        trackId,
+        resolvedContext,
+      );
+      await playerActions.playQueueEntry(entry);
+      return true;
+    }
+
     if (isRemoteTrackId(trackId)) {
       if (!this.isTrackIdPlayable(trackId)) {
         this.showToast('Bài hát từ xa hiện không khả dụng hoặc mất kết nối với máy chủ.');

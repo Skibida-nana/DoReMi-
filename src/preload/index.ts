@@ -253,6 +253,51 @@ const losslessApi: LosslessDesktopApi = {
   setCloudCacheLimitBytes: (bytes: number) =>
     ipcRenderer.invoke(IPC_CHANNELS.CLOUD_SET_CACHE_LIMIT, bytes),
 
+  getCloudTrackLyrics: (trackId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_GET_TRACK_LYRICS, trackId),
+
+  getCloudPlaybackDiagnostics: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_GET_DIAGNOSTICS),
+
+  startCloudDownload: (input: import('../shared/contracts/cloud-drive').StartCloudDownloadInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_START_DOWNLOAD, input),
+
+  cancelCloudDownload: (jobId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_CANCEL_DOWNLOAD, jobId),
+
+  retryCloudDownload: (jobId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_RETRY_DOWNLOAD, jobId),
+
+  removeCloudDownloadJob: (jobId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_REMOVE_DOWNLOAD_JOB, jobId),
+
+  openCloudExportFolder: (filePath: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_OPEN_EXPORT_FOLDER, filePath),
+
+  pickCloudDestinationFolder: (title?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_PICK_FOLDER, title),
+
+  updateCloudDownloadPreferences: (patch: Partial<import('../shared/contracts/cloud-drive').CloudDownloadPreferences>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_UPDATE_DOWNLOAD_PREFS, patch),
+
+  migrateCloudOfflineStorage: (targetDir: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLOUD_MIGRATE_OFFLINE_STORAGE, targetDir),
+
+  onCloudDownloadProgress: (
+    callback: (job: import('../shared/contracts/cloud-drive').CloudDownloadJobRecord) => void,
+  ) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: import('../shared/contracts/cloud-drive').CloudDownloadJobRecord,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.CLOUD_ON_DOWNLOAD_PROGRESS, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.CLOUD_ON_DOWNLOAD_PROGRESS, listener);
+    };
+  },
+
   getDiagnosticLogs: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_DIAGNOSTICS),
 
   recordDiagnosticLog: (entry: DiagnosticRecordInput) =>
@@ -523,6 +568,30 @@ const losslessApi: LosslessDesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.AUDIO_ANALYZE_PROGRESS, listener);
+    };
+  },
+  updateGetState: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_STATE),
+  updateCheckForUpdates: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
+  updateSetChannel: (channel) => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_SET_CHANNEL, channel),
+  updateStartDownload: (options) => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_START_DOWNLOAD, options),
+  updateCancelDownload: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CANCEL_DOWNLOAD),
+  updateDefer: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DEFER),
+  updateInstallNow: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_INSTALL_NOW),
+  updateSetPlaybackActive: (playing) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_SET_PLAYBACK_ACTIVE, playing),
+  updateDismissWhatsNew: (version) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DISMISS_WHATS_NEW, version),
+  updateOpenWhatsNew: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_OPEN_WHATS_NEW),
+  onUpdateStateChanged: (callback) => {
+    const listener = (
+      _ipcEvent: IpcRendererEvent,
+      payload: import('../shared/types/update').UpdateStateSnapshot,
+    ) => {
+      callback(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_STATE_CHANGED, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_STATE_CHANGED, listener);
     };
   },
 };

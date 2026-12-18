@@ -1,6 +1,7 @@
 import { protocol } from 'electron';
 import {
   MEDIA_ARTWORK_HOST,
+  MEDIA_GDRIVE_ARTWORK_HOST,
   MEDIA_GDRIVE_TRACK_HOST,
   MEDIA_PLAYLIST_HOST,
   MEDIA_PROFILE_HOST,
@@ -74,6 +75,9 @@ export function registerAudioProtocolHandler(deps: MediaProtocolDeps): void {
       }
       if (parsed.hostname === MEDIA_GDRIVE_TRACK_HOST && deps.cloudMediaService) {
         return deps.cloudMediaService.resolveMediaHttpResponse(request);
+      }
+      if (parsed.hostname === MEDIA_GDRIVE_ARTWORK_HOST && deps.cloudMediaService) {
+        return deps.cloudMediaService.resolveArtworkHttpResponse(request);
       }
     } catch {
       // Fall through to strict validator in resolveTrackMediaResponse

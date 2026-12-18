@@ -38,6 +38,7 @@ import {
   X,
 } from 'lucide-react';
 import { isRemoteTrackId, parseRemoteTrackId } from '../../../shared/contracts/connect-api';
+import { parseGdriveTrackId } from '../../../shared/contracts/cloud-drive';
 import type { LyricsEncodingOption } from '../../../shared/types/stage5';
 import type {
   ResolvedTrackLyrics,
@@ -384,10 +385,13 @@ export function NowPlayingPage() {
     if (!isImmersiveVinylMode) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) {
+          return;
+        }
         const target = event.target as HTMLElement | null;
         if (
-          target?.closest('[role="menu"], [role="dialog"]') ||
-          document.querySelector('[role="dialog"], [role="menu"]')
+          target?.closest('[role="menu"], [role="dialog"], [data-anchored-popover="true"]') ||
+          document.querySelector('[role="dialog"], [role="menu"], [data-anchored-popover="true"]')
         ) {
           return;
         }
@@ -638,6 +642,25 @@ export function NowPlayingPage() {
             setIsLoadingLyrics(false);
           }
         });
+    } else if (localTrack && parseGdriveTrackId(localTrack.id) && window.losslessApi?.getCloudTrackLyrics) {
+      setIsLoadingLyrics(true);
+      void window.losslessApi
+        .getCloudTrackLyrics(localTrack.id)
+        .then((res) => {
+          if (!cancelled) {
+            setResolvedLyrics(res);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setResolvedLyrics(emptyLyrics);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoadingLyrics(false);
+          }
+        });
     } else if (localTrack && !isRemoteTrackId(localTrack.id) && window.losslessApi) {
       setIsLoadingLyrics(true);
       void window.losslessApi
@@ -737,6 +760,10 @@ export function NowPlayingPage() {
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const [isQueuePopoverOpen, setIsQueuePopoverOpen] = useState(false);
   const queueBtnRef = useRef<HTMLButtonElement | null>(null);
+  const toggleQueueFromButton = (event: React.MouseEvent<HTMLButtonElement>) => {
+    queueBtnRef.current = event.currentTarget;
+    setIsQueuePopoverOpen((prev) => !prev);
+  };
   const [isOrbitalLyricsOpen, setIsOrbitalLyricsOpen] = useState(false);
   const [focusIdleHidden, setFocusIdleHidden] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(() =>
@@ -1486,7 +1513,6 @@ export function NowPlayingPage() {
         </button>
 
         <div
-          ref={queueBtnRef as unknown as React.RefObject<HTMLDivElement>}
           className="pointer-events-auto relative flex items-center gap-1.5"
         >
           {/* Lightweight Borderless 3-Mode Switcher */}
@@ -1560,12 +1586,12 @@ export function NowPlayingPage() {
             open={isQueuePopoverOpen}
             anchorRef={queueBtnRef}
             onClose={() => setIsQueuePopoverOpen(false)}
-            placement="bottom"
+            placement={isFocusMode ? 'bottom' : 'top'}
             align="end"
             role="dialog"
             ariaLabel="Hàng đợi phát nhạc"
             testId="now-playing-queue-popover"
-            className="lp-glass-pill flex h-[min(68vh,520px)] w-[min(92vw,360px)] flex-col rounded-2xl bg-[var(--surface-glass-strong)] p-4 backdrop-blur-xl"
+            className="lp-menu-surface flex h-[min(68vh,520px)] w-[min(92vw,360px)] flex-col rounded-2xl p-4"
           >
             <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
               <div className="flex items-center gap-2">
@@ -1600,7 +1626,7 @@ export function NowPlayingPage() {
             align="end"
             role="menu"
             ariaLabel="Tùy chọn bài hát"
-            className="lp-glass-pill w-64 rounded-2xl p-1.5 text-[13px] text-[var(--text-primary)]"
+            className="lp-menu-surface w-64 rounded-2xl p-1.5 text-[13px] text-[var(--text-primary)]"
           >
             <button
               type="button"
@@ -1791,7 +1817,8 @@ export function NowPlayingPage() {
         aria-hidden={!isStandardMode}
         className="pointer-events-none relative mx-auto flex min-h-0 w-full max-w-[min(90vw,1560px)] flex-1 flex-col-reverse items-center justify-center gap-4 overflow-hidden px-5 py-2 md:flex-row md:justify-between md:gap-10 md:px-10 lg:gap-16 lg:px-14"
         style={{
-          zIndex: 25,
+          zIndex: isStandardMode ? 25 : 0,
+          visibility: isStandardMode ? 'visible' : 'hidden',
           opacity: isStandardMode ? 1 : 0,
           transition:
             !shouldSnapResume && policy.modeTransitionMs > 0
@@ -2354,18 +2381,22 @@ export function NowPlayingPage() {
             <div
               data-testid="focus-secondary-controls"
               className={`flex items-center gap-1 pl-1 transition-opacity duration-300 ${
-                focusIdleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+                focusIdleHidden ? 'opacity-65 hover:opacity-100' : 'opacity-100'
               }`}
             >
-              <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
-              <PlaybackTransitionControl
-                accentHex={adaptiveTheme.focusAccentHex}
-                accentGlowRgb={palette.glowRgb}
-              />
+              {isFocusMode && (
+                <>
+                  <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
+                  <PlaybackTransitionControl
+                    accentHex={adaptiveTheme.focusAccentHex}
+                    accentGlowRgb={palette.glowRgb}
+                  />
+                </>
+              )}
               <button
                 type="button"
                 data-testid="focus-queue-btn"
-                onClick={() => setIsQueuePopoverOpen((prev) => !prev)}
+                onClick={toggleQueueFromButton}
                 title="Hàng đợi phát nhạc"
                 aria-label="Mở hàng đợi phát nhạc"
                 className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
@@ -2478,23 +2509,37 @@ export function NowPlayingPage() {
       </section>
 
       {isOrbitalMode && (
-        <NveSpectrumCanvas
-          variant="orbital-horizontal"
-          styleMode="hybrid"
-          visible={spectrumVisible}
-          isPlaying={isActuallyPlaying}
-          spectrumEnabled={spectrumEnabled}
-          pureAudioRequested={pureAudioRequested}
-          isHidden={foregroundResume.isHidden}
-          reducedMotion={policy.reducedMotionEffective}
-          qualityPreset={ui.preferences.uiQualityPreset}
-          intensity={spectrumIntensity}
-          accentColor={adaptiveWaveform.strokeHex}
-          glowRgb={adaptiveWaveform.glowRgb}
-          centerY={placement.centerY}
-          className="fixed inset-0 z-[18] h-full w-full"
-          testId="orbital-horizontal-soundwave"
-        />
+        <div
+          className="pointer-events-none fixed inset-0 z-[18]"
+          style={
+            isOrbitalLyricsOpen && viewport.width >= 960
+              ? {
+                  maskImage:
+                    'linear-gradient(to right, black 0%, black 48%, rgba(0,0,0,0.20) 60%, rgba(0,0,0,0.16) 100%)',
+                  WebkitMaskImage:
+                    'linear-gradient(to right, black 0%, black 48%, rgba(0,0,0,0.20) 60%, rgba(0,0,0,0.16) 100%)',
+                }
+              : undefined
+          }
+        >
+          <NveSpectrumCanvas
+            variant="orbital-horizontal"
+            styleMode="hybrid"
+            visible={spectrumVisible}
+            isPlaying={isActuallyPlaying}
+            spectrumEnabled={spectrumEnabled}
+            pureAudioRequested={pureAudioRequested}
+            isHidden={foregroundResume.isHidden}
+            reducedMotion={policy.reducedMotionEffective}
+            qualityPreset={ui.preferences.uiQualityPreset}
+            intensity={spectrumIntensity}
+            accentColor={adaptiveWaveform.strokeHex}
+            glowRgb={adaptiveWaveform.glowRgb}
+            centerY={placement.centerY}
+            className="h-full w-full"
+            testId="orbital-horizontal-soundwave"
+          />
+        </div>
       )}
 
       {/* =================================================================== */}
@@ -2618,11 +2663,34 @@ export function NowPlayingPage() {
                     accentGlowRgb={palette.glowRgb}
                     primaryButtonBg={'var(--text-primary)'}
                     primaryButtonFg={'var(--bg-base)'}
-                    onOpenQueue={() => setIsQueuePopoverOpen((prev) => !prev)}
+                    onOpenQueue={toggleQueueFromButton}
                     testIdPrefix="orbital-controls"
                   />
                   <div className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
                   <QuickEqPopover accentHex={adaptiveTheme.focusAccentHex} accentGlowRgb={palette.glowRgb} />
+                  <button
+                    type="button"
+                    data-testid="orbital-spectrum-toggle"
+                    aria-pressed={spectrumVisible}
+                    onClick={() => {
+                      const nextNve = {
+                        ...DEFAULT_NVE_PREFERENCES,
+                        ...nvePrefs,
+                        lastListeningMode: ui.nowPlayingMode,
+                        orbitalEnabled: true,
+                        spectrumVisible: !spectrumVisible,
+                        spectrumIntensity,
+                        spectrumStyle: activeSpectrumStyle,
+                      };
+                      uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                    }}
+                    title={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+                    aria-label={spectrumVisible ? 'Ẩn phổ âm thanh' : 'Hiện phổ âm thanh'}
+                    style={spectrumVisible ? { color: adaptiveTheme.focusAccentHex } : undefined}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    <Activity className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     data-testid="btn-orbital-lyrics-toggle"
@@ -2710,15 +2778,15 @@ export function NowPlayingPage() {
         <footer
           data-testid="now-playing-bottom-bar"
           aria-label="Thanh điều khiển phát nhạc"
-          className="relative z-30 flex h-[72px] shrink-0 items-center justify-between gap-4 border-t border-[var(--np-divider)] px-5 backdrop-blur-md lg:px-6"
+          className="relative z-30 grid h-[84px] shrink-0 grid-cols-[minmax(190px,1fr)_minmax(340px,1.45fr)_minmax(210px,1fr)] items-center gap-4 border-t border-[var(--np-divider)] px-5 backdrop-blur-md lg:px-7"
           style={{
             ...standardBarScopedVars,
             background: 'var(--np-surface-bar)',
           }}
         >
-          {/* LEFT CLUSTER: Square Artwork + Title + Artist + Small Favorite */}
-          <div className="flex w-[196px] min-w-0 shrink-0 items-center gap-2.5 xl:w-[240px]">
-            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[var(--np-divider)] bg-black/15">
+          {/* LEFT ZONE: Artwork + Title + Artist + Favorite */}
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-[var(--np-divider)] bg-black/15 shadow-sm">
               <img
                 src={activeThumbUrl}
                 alt={activeTitle}
@@ -2737,14 +2805,14 @@ export function NowPlayingPage() {
               <p
                 data-testid="now-playing-bottom-title"
                 title={activeTitle}
-                className="truncate text-[12.5px] font-medium text-[var(--np-text-primary)]"
+                className="truncate text-[13.5px] font-semibold leading-tight text-[var(--np-text-primary)]"
               >
                 {activeTitle}
               </p>
               <p
                 data-testid="now-playing-bottom-artist"
                 title={activeArtist}
-                className="truncate text-[11px] text-[var(--np-text-muted)]"
+                className="mt-0.5 truncate text-[12px] leading-tight text-[var(--np-text-muted)]"
               >
                 {activeArtist}
               </p>
@@ -2755,10 +2823,10 @@ export function NowPlayingPage() {
               onClick={() => uiStore.toggleFavorite(activeTrackId)}
               title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
               aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--np-text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--np-text-secondary)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--np-text-primary)]"
             >
               <Heart
-                className="h-3.5 w-3.5"
+                className="h-4 w-4"
                 style={
                   isFavorite ? { color: activeBarAccentHex, fill: activeBarAccentHex } : undefined
                 }
@@ -2766,8 +2834,8 @@ export function NowPlayingPage() {
             </button>
           </div>
 
-          {/* CENTER CLUSTER: Classic 5-Button Transport + Integrated Seek Bar */}
-          <div className="flex min-w-0 flex-1 max-w-[560px] flex-col items-center gap-1">
+          {/* CENTER ZONE: Optically Centered Transport + Conventional Timeline */}
+          <div className="mx-auto flex w-full max-w-[540px] flex-col items-center gap-1.5">
             <NveSharedControls
               density="full"
               includeUtilities={false}
@@ -2795,8 +2863,8 @@ export function NowPlayingPage() {
             />
           </div>
 
-          {/* RIGHT CLUSTER: Quick EQ + Fade + Spectrum + Queue + Volume + Fullscreen */}
-          <div className="flex shrink-0 items-center justify-end gap-1.5 lg:gap-2">
+          {/* RIGHT ZONE: Playback Utilities */}
+          <div className="flex min-w-0 items-center justify-end gap-1.5">
             <QuickEqPopover accentHex={activeBarAccentHex} accentGlowRgb={palette.glowRgb} />
             <PlaybackTransitionControl
               accentHex={activeBarAccentHex}
@@ -2829,7 +2897,7 @@ export function NowPlayingPage() {
               type="button"
               data-testid="bar-queue-toggle"
               aria-expanded={isQueuePopoverOpen}
-              onClick={() => setIsQueuePopoverOpen((prev) => !prev)}
+              onClick={toggleQueueFromButton}
               title="Hàng đợi phát nhạc"
               aria-label="Mở hàng đợi phát nhạc"
               style={isQueuePopoverOpen ? { color: activeBarAccentHex } : undefined}

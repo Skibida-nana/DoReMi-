@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { parseGdriveTrackId } from '../../../shared/contracts/cloud-drive';
+import { cloudStore } from './cloud-store';
 import type {
   AudioDspRuntimeSnapshot,
   AudioLabSettings,
@@ -52,6 +54,23 @@ export function setExternalQueueEntryListener(
 
 const engine = getAudioEngine({
   verifyTrack: async (trackId) => {
+    const gdriveParsed = parseGdriveTrackId(trackId);
+    if (gdriveParsed) {
+      const check = cloudStore.isTrackPlayable(trackId);
+      if (!check.playable) {
+        return {
+          trackId,
+          exists: false,
+          status: 'missing',
+          reason: check.reason ?? 'Bản nhạc Google Drive hiện không khả dụng.',
+        };
+      }
+      return {
+        trackId,
+        exists: true,
+        status: 'available',
+      };
+    }
     if (!window.losslessApi) {
       return {
         trackId,
@@ -103,8 +122,32 @@ export async function initializeDurableSessionRestore(
   return sessionCoordinator.restoreOnStartup();
 }
 
+let latestLocalTracks: TrackRecord[] = [];
+
+function mergeAndSyncTrackCatalog(): void {
+  const cloudTracks = cloudStore.getTrackRecords();
+  if (cloudTracks.length === 0) {
+    engine.syncTrackCatalog(latestLocalTracks);
+    return;
+  }
+  const seen = new Set(latestLocalTracks.map((t) => t.id));
+  const merged = [...latestLocalTracks];
+  for (const ct of cloudTracks) {
+    if (!seen.has(ct.id)) {
+      merged.push(ct);
+      seen.add(ct.id);
+    }
+  }
+  engine.syncTrackCatalog(merged);
+}
+
+cloudStore.subscribe(() => {
+  mergeAndSyncTrackCatalog();
+});
+
 export function syncEngineQueue(tracks: TrackRecord[]): void {
-  engine.syncTrackCatalog(tracks);
+  latestLocalTracks = tracks;
+  mergeAndSyncTrackCatalog();
 }
 
 export const playerActions = {

@@ -68,6 +68,17 @@ export const IPC_CHANNELS = {
   CLOUD_REMOVE_OFFLINE: 'cloud:remove-offline',
   CLOUD_CLEAR_TEMP_CACHE: 'cloud:clear-temp-cache',
   CLOUD_SET_CACHE_LIMIT: 'cloud:set-cache-limit',
+  CLOUD_GET_TRACK_LYRICS: 'cloud:get-track-lyrics',
+  CLOUD_GET_DIAGNOSTICS: 'cloud:get-diagnostics',
+  CLOUD_START_DOWNLOAD: 'cloud:start-download',
+  CLOUD_CANCEL_DOWNLOAD: 'cloud:cancel-download',
+  CLOUD_RETRY_DOWNLOAD: 'cloud:retry-download',
+  CLOUD_REMOVE_DOWNLOAD_JOB: 'cloud:remove-download-job',
+  CLOUD_OPEN_EXPORT_FOLDER: 'cloud:open-export-folder',
+  CLOUD_PICK_FOLDER: 'cloud:pick-folder',
+  CLOUD_UPDATE_DOWNLOAD_PREFS: 'cloud:update-download-prefs',
+  CLOUD_MIGRATE_OFFLINE_STORAGE: 'cloud:migrate-offline-storage',
+  CLOUD_ON_DOWNLOAD_PROGRESS: 'cloud:on-download-progress',
   // Stage 6: Folder Watcher, Collections Sync, Backup/Restore, Relink & Windows Explorer Integration
   LIBRARY_REMOVE_ROOT: 'library:remove-root',
   LIBRARY_WATCHER_STATUS: 'library:watcher-status',
@@ -202,6 +213,18 @@ export const IPC_CHANNELS = {
   AUDIO_ANALYZE_SPECTRUM: 'audio:analyze-spectrum',
   AUDIO_ANALYZE_CANCEL: 'audio:analyze-cancel',
   AUDIO_ANALYZE_PROGRESS: 'audio:analyze-progress',
+  // IUR-01..15: Intelligent Update & Release Management
+  UPDATE_GET_STATE: 'update:get-state',
+  UPDATE_CHECK: 'update:check',
+  UPDATE_SET_CHANNEL: 'update:set-channel',
+  UPDATE_START_DOWNLOAD: 'update:start-download',
+  UPDATE_CANCEL_DOWNLOAD: 'update:cancel-download',
+  UPDATE_DEFER: 'update:defer',
+  UPDATE_INSTALL_NOW: 'update:install-now',
+  UPDATE_SET_PLAYBACK_ACTIVE: 'update:set-playback-active',
+  UPDATE_DISMISS_WHATS_NEW: 'update:dismiss-whats-new',
+  UPDATE_OPEN_WHATS_NEW: 'update:open-whats-new',
+  UPDATE_STATE_CHANGED: 'update:state-changed',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

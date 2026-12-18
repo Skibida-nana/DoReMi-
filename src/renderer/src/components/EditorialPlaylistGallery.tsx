@@ -364,7 +364,7 @@ export function EditorialPlaylistGallery({
               {showQuickJump && (
                 <div
                   data-testid="gallery-quick-jump-menu"
-                  className="lp-glass-pill absolute right-0 z-50 mt-2 max-h-64 w-64 overflow-y-auto rounded-2xl border border-[var(--border-glass)] p-1.5 shadow-2xl"
+                  className="lp-menu-surface absolute right-0 z-50 mt-2 max-h-64 w-64 overflow-y-auto rounded-2xl p-1.5"
                 >
                   {playlists.map((pl, idx) => {
                     const isCurrent = idx === ui.selectedGalleryIndex;

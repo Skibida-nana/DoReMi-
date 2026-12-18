@@ -307,6 +307,29 @@ Từ Phase 6.4–6.5, bộ quản lý kết nối thông minh (Smart Connection 
 - Chế độ nguồn điện máy Host mặc định tôn trọng cài đặt Sleep của Windows ("Theo hệ thống"). Nếu chọn "Giữ thức khi đang phát từ xa" hoặc "Giữ thức khi bật Host", DoReMi chỉ ngăn tiến trình hệ thống ngủ (prevent-app-suspension) để nhạc không đứt quãng nhưng vẫn cho phép màn hình tắt bình thường; khi máy thức dậy từ Sleep, tuyến Remote HTTPS được kiểm tra an toàn fail-closed và không bao giờ tự mở lại ngầm.
 - Truyền phát nguyên bản trên Host (Direct Streaming + HTTP 206 Range), không chuyển mã hay sửa file nhạc gốc; khi tắt Host hoặc thu hồi thiết bị, mọi kết nối, bộ đệm giải mã và khóa giữ thức đều được giải phóng ngay lập tức.
 
+### Google Drive, NỐT Recap & Trải nghiệm R19
+
+Từ phiên bản v1.2.0, NỐT hỗ trợ kết nối tài khoản Google Drive cá nhân (OAuth PKCE S256) để duyệt, phát trực tuyến và tải ngoại tuyến vào thư mục riêng biệt mà không làm lẫn vào thư viện cục bộ.
+
+Floating Player và NỐT Mini sử dụng Static Waveform 72 thanh ổn định để tiết kiệm tài nguyên; Focus Vinyl giữ phổ âm 260 thanh và Orbital giữ vòng phổ 360°; System Theme tự động đồng bộ Sáng/Tối theo Windows trên cả cửa sổ chính và NỐT Mini.
+
+- Vào Cài đặt -> Kết nối để liên kết hoặc ngắt kết nối Google Drive; tải ngoại tuyến cho phép chọn thư mục lưu và theo dõi tiến độ trong Trình quản lý tải.
+- Vào Hồ sơ / NỐT Recap để xem tổng hợp lịch sử nghe, bài hát và nghệ sĩ nổi bật theo thời gian.
+
+### Cập nhật ứng dụng trực tiếp & "Có gì mới"
+
+NỐT sử dụng GitHub Releases làm kênh phân phối chính thức (hỗ trợ bản cài đặt Windows NSIS). Sau khi cài đặt bản có tích hợp updater (bootstrap), các lần cập nhật thông thường sẽ ưu tiên tải vi sai (Differential / Delta Download) — chỉ tải những phần dữ liệu thay đổi thay vì toàn bộ bộ cài.
+
+NỐT không tự động đóng ứng dụng hoặc làm gián đoạn việc nghe nhạc. Khi quá trình tải hoàn tất và xác minh SHA-512 thành công, ứng dụng chỉ cài đặt khi bạn bấm "Cài đặt & Khởi động lại".
+
+- Vào Cài đặt -> Cập nhật để xem phiên bản hiện tại, chọn kênh cập nhật (mặc định Stable; tùy chọn Beta hoặc Dev / Internal), bấm "Kiểm tra cập nhật" và xem Ghi chú phát hành.
+- Nếu thiếu bộ cài nền (installer.exe) hoặc blockmap, NỐT sẽ thông báo rõ lý do và xin xác nhận trước khi tải bản cài đặt đầy đủ.
+- Nếu mất kết nối mạng giữa lúc tải, bạn có thể bấm "Thử tải lại" (khởi động lại phiên tải an toàn) mà không làm hỏng dữ liệu hiện có.
+- Ở lần khởi động đầu tiên sau khi nâng cấp thành công, hộp thoại "Có gì mới" sẽ tóm tắt thay đổi của phiên bản mới; bạn có thể bấm "Đã hiểu" để đóng hoặc mở lại bất kỳ lúc nào tại Cài đặt -> Cập nhật -> Có gì mới.
+- Bản Portable EXE và Portable ZIP không dùng cơ chế tự cập nhật NSIS tại chỗ; hãy tải bản Portable mới và chạy trực tiếp (dữ liệu cá nhân trong %APPDATA%\Lossless Player vẫn được giữ nguyên).
+
+> **Lưu ý:** Bản phân phối hiện tại chưa ký chứng chỉ Authenticode thương mại (UNSIGNED_BUILD); toàn vẹn gói cập nhật được bảo đảm qua HTTPS và kiểm tra SHA-512.
+
 ---
 
 <a id="ch-14-phim-tat-meo"></a>

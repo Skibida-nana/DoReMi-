@@ -236,23 +236,29 @@ function downloadQrAsPng(qrDataUrl: string, hostName: string): void {
   img.src = qrDataUrl;
 }
 
-function describeHostState(state: HostLifecycleState): {
+function describeHostState(state: HostLifecycleState, remoteReady = false): {
   label: string;
   tone: 'neutral' | 'warn' | 'good' | 'active' | 'error';
 } {
   switch (state) {
     case 'STOPPED':
-      return { label: 'Đã tắt (STOPPED)', tone: 'neutral' };
+      return { label: 'Chưa bật chia sẻ', tone: 'neutral' };
     case 'STARTING':
-      return { label: 'Đang khởi động (STARTING)', tone: 'warn' };
+      return { label: 'Đang chuẩn bị chia sẻ...', tone: 'warn' };
     case 'STANDBY':
-      return { label: 'Sẵn sàng (STANDBY)', tone: 'good' };
+      return {
+        label: remoteReady ? 'Có thể nghe từ xa' : 'Có thể nghe trong mạng nhà',
+        tone: 'good',
+      };
     case 'ACTIVE':
-      return { label: 'Đang phát (ACTIVE)', tone: 'active' };
+      return {
+        label: remoteReady ? 'Đang phát từ xa' : 'Đang phát trong mạng nhà',
+        tone: 'active',
+      };
     case 'STOPPING':
-      return { label: 'Đang dừng (STOPPING)', tone: 'warn' };
+      return { label: 'Đang dừng chia sẻ...', tone: 'warn' };
     case 'ERROR':
-      return { label: 'Lỗi (ERROR)', tone: 'error' };
+      return { label: 'Cần kiểm tra kết nối', tone: 'error' };
   }
 }
 
@@ -285,6 +291,7 @@ export function ServerPage() {
   );
   const [showAdvancedDiag, setShowAdvancedDiag] = useState(false);
   const [showAdvancedTabs, setShowAdvancedTabs] = useState(false);
+  const [showTechDetails, setShowTechDetails] = useState(false);
   const [copiedDiagReport, setCopiedDiagReport] = useState(false);
   const traceSnap = useSyncExternalStore(
     playbackTrace.subscribe,
@@ -487,11 +494,11 @@ export function ServerPage() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
             NỐT Connect
           </p>
-          <h1 className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-            Chia sẻ &amp; Nghe nhạc từ xa
+          <h1 className="not-type-page-title mt-1 text-[var(--text-primary)]">
+            NỐT Connect
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-            Truyền tải byte âm thanh gốc qua LAN hoặc Remote HTTPS — giữ nguyên chất lượng, không lưu nhạc lên Cloud.
+          <p className="not-type-secondary mt-1">
+            Nghe thư viện nhạc của bạn trên mọi thiết bị — nguyên bản qua mạng nhà hoặc từ xa.
           </p>
         </div>
 
@@ -532,7 +539,7 @@ export function ServerPage() {
               className="h-4 w-4"
               style={{ color: isHostRunning ? userAccent.activeHex : undefined }}
             />
-            <span>{isHostRunning ? 'Tắt Host Server' : isHostBusy ? 'Đang xử lý...' : 'Bật Host Server'}</span>
+            <span>{isHostRunning ? 'Dừng chia sẻ' : isHostBusy ? 'Đang chuẩn bị...' : 'Bật chia sẻ'}</span>
           </button>
         </div>
       </div>
@@ -670,49 +677,46 @@ export function ServerPage() {
 
             if (!hostRunning && remembered.length === 0) {
               return (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="connect-intent-onboarding">
-                  <div className="lp-glass-panel flex flex-col justify-between gap-4 rounded-[24px] p-5">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                        Phát từ máy này (Host)
-                      </p>
-                      <h2 className="font-display mt-1 text-[18px] font-semibold text-[var(--text-primary)]">
-                        Chia sẻ thư viện nhạc của bạn
-                      </h2>
-                      <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                        Bật Host Server để các thiết bị khác trong nhà hoặc qua Remote HTTPS nghe trực tiếp byte gốc.
-                      </p>
+                <div
+                  className="lp-glass-panel relative overflow-hidden rounded-[28px] px-6 py-10 text-center"
+                  data-testid="connect-intent-onboarding"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-48 w-96 rounded-full opacity-25 blur-3xl"
+                    style={{ background: `radial-gradient(circle, ${userAccent.activeHex}, transparent 70%)` }}
+                  />
+                  <div className="relative mx-auto flex max-w-md flex-col items-center">
+                    <div className="mb-5 flex items-center justify-center gap-4 text-[var(--text-primary)]">
+                      <div className="flex h-16 w-24 items-center justify-center rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass-subtle)] shadow-lg">
+                        <Laptop className="h-8 w-8" style={{ color: userAccent.activeHex }} />
+                      </div>
+                      <div className="h-[1px] w-8 border-t border-dashed border-[var(--border-glass)]" />
+                      <div className="flex h-14 w-10 items-center justify-center rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-subtle)] shadow-lg">
+                        <Wifi className="h-4 w-4 text-[var(--text-secondary)]" />
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <h2 className="not-type-hero text-[var(--text-primary)]">
+                      Thư viện của bạn, ở mọi nơi.
+                    </h2>
+                    <p className="not-type-secondary mt-2 max-w-sm">
+                      Chia sẻ kho nhạc từ máy tính này hoặc kết nối tới một máy tính khác để nghe nguyên bản.
+                    </p>
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                       <button
                         type="button"
                         onClick={() => setTab('shared')}
-                        className="lp-btn-ghost rounded-full px-4 py-2 text-[12.5px] font-medium"
+                        style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
+                        className="not-btn-primary px-6 py-2.5 shadow-sm"
                       >
-                        Chọn thư mục chia sẻ
+                        Chia sẻ nhạc
                       </button>
-                    </div>
-                  </div>
-                  <div className="lp-glass-panel flex flex-col justify-between gap-4 rounded-[24px] p-5">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                        Nghe từ máy khác (Client)
-                      </p>
-                      <h2 className="font-display mt-1 text-[18px] font-semibold text-[var(--text-primary)]">
-                        Kết nối tới máy tính chủ
-                      </h2>
-                      <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                        Quét mã QR hoặc dán mã mời 1 lần để mở thư viện lossless của bạn ở bất kỳ đâu.
-                      </p>
-                    </div>
-                    <div>
                       <button
                         type="button"
                         onClick={() => setTab('connect')}
-                        style={{ backgroundColor: userAccent.activeHex, color: userAccent.onAccentText }}
-                        className="rounded-full px-4 py-2 text-[12.5px] font-semibold shadow-sm transition hover:brightness-110"
+                        className="not-btn-secondary px-5 py-2.5"
                       >
-                        Ghép nối máy chủ
+                        Kết nối máy tính khác →
                       </button>
                     </div>
                   </div>
@@ -762,34 +766,46 @@ export function ServerPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3.5">
-                <p className="text-[11px] text-[var(--text-muted)]">Bài hát chia sẻ</p>
-                <p className="font-mono-tabular mt-1 text-[20px] font-semibold text-[var(--text-primary)]">
-                  {hostSnap?.sharedTrackCount ?? 0}
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-4 py-3.5">
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <p className="text-[11.5px] text-[var(--text-muted)]">Bài hát chia sẻ</p>
+                  <p className="font-mono-tabular mt-0.5 text-[18px] font-semibold text-[var(--text-primary)]">
+                    {hostSnap?.sharedTrackCount ?? 0}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11.5px] text-[var(--text-muted)]">Thiết bị được cấp quyền</p>
+                  <p className="font-mono-tabular mt-0.5 text-[18px] font-semibold text-[var(--text-primary)]">
+                    {(hostSnap?.authorizedDevices ?? []).filter((d) => d.authState === 'authorized').length}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11.5px] text-[var(--text-muted)]">Đang nghe</p>
+                  <p className="font-mono-tabular mt-0.5 text-[18px] font-semibold text-[var(--text-primary)]">
+                    {hostSnap?.activeSessions.length ?? 0}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3.5">
-                <p className="text-[11px] text-[var(--text-muted)]">Thiết bị được cấp quyền</p>
-                <p className="font-mono-tabular mt-1 text-[20px] font-semibold text-[var(--text-primary)]">
-                  {(hostSnap?.authorizedDevices ?? []).filter((d) => d.authState === 'authorized').length}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3.5">
-                <p className="text-[11px] text-[var(--text-muted)]">Client đang stream</p>
-                <p className="font-mono-tabular mt-1 text-[20px] font-semibold text-[var(--text-primary)]">
-                  {hostSnap?.activeSessions.length ?? 0} / {hostSnap?.config.resourceLimits.maxActiveClients ?? 3}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3.5">
-                <p className="text-[11px] text-[var(--text-muted)]">Cổng LAN đang mở</p>
-                <p className="font-mono-tabular mt-1 text-[20px] font-semibold text-[var(--text-primary)]">
-                  {hostSnap?.listeningPort ?? 'Đóng'}
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('devices')}
+                  className="not-btn-secondary px-3.5 py-1.5 text-[12px]"
+                >
+                  Ghép nối thiết bị
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTechDetails((v) => !v)}
+                  className="not-btn-secondary px-3.5 py-1.5 text-[12px] text-[var(--text-muted)]"
+                >
+                  {showTechDetails ? 'Ẩn chi tiết kỹ thuật' : 'Chi tiết kỹ thuật'}
+                </button>
               </div>
             </div>
 
-            {hostSnap && (
+            {showTechDetails && hostSnap && (
               <HostResourceGaugeGrid
                 hostState={hostSnap.state}
                 metrics={hostSnap.metrics}
@@ -806,7 +822,8 @@ export function ServerPage() {
               />
             )}
 
-            {/* Host Identity & Network Endpoints */}
+            {/* Host Identity & Network Endpoints (shown when tech details expanded) */}
+            {showTechDetails && (
             <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-[12.5px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--text-primary)]">
@@ -852,6 +869,7 @@ export function ServerPage() {
                 </p>
               )}
             </div>
+            )}
 
             {/* Phase 6.3 Minimal Remote HTTPS (Tailscale Funnel) Section */}
             <div

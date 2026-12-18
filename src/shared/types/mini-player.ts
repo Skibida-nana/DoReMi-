@@ -50,6 +50,10 @@ export interface MiniPlayerSnapshot {
   alwaysOnTop: boolean;
   visible: boolean;
   generation: number;
+  waveformBars?: number[] | null;
+  liveEnergy?: number;
+  liveBands?: number[] | null;
+  pureAudioRequested?: boolean;
 }
 
 export type MiniPlayerActionType =
@@ -110,7 +114,35 @@ export const INITIAL_MINI_PLAYER_SNAPSHOT: MiniPlayerSnapshot = {
   alwaysOnTop: true,
   visible: false,
   generation: 0,
+  waveformBars: null,
+  liveEnergy: 0,
+  liveBands: null,
+  pureAudioRequested: false,
 };
+
+/**
+ * Pure waveform-geometry preservation helper:
+ * - Clears geometry when no track is active or trackId changes without incoming bars.
+ * - Preserves valid cached geometry for the same trackId across partial 180ms liveEnergy
+ *   updates (`waveformBars === undefined`) or transient `null` snapshots.
+ */
+export function resolvePreservedMiniPlayerWaveform(
+  prevTrackId: string | null,
+  prevBars: number[] | null | undefined,
+  nextTrackId: string | null,
+  nextBars: number[] | null | undefined,
+): number[] | null {
+  if (!nextTrackId) {
+    return null;
+  }
+  if (Array.isArray(nextBars) && nextBars.length > 0) {
+    return nextBars;
+  }
+  if (nextTrackId === prevTrackId && Array.isArray(prevBars) && prevBars.length > 0) {
+    return prevBars;
+  }
+  return nextBars ?? null;
+}
 
 export function validateMiniPlayerAction(payload: unknown): MiniPlayerActionPayload | null {
   if (!payload || typeof payload !== 'object') {

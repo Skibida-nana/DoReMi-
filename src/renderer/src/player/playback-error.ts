@@ -150,7 +150,11 @@ export function buildPlaybackErrorDetails(
         suggestion = 'Dữ liệu bên trong file âm thanh có thể bị hỏng hoặc không đúng chuẩn codec.';
         break;
       case 4:
-        if (/DEMUXER_ERROR|FFmpegDemuxer|open context failed|moov|atom|header|parse/i.test(mediaMsg)) {
+        if (/DEMUXER_ERROR_NO_SUPPORTED_STREAMS|no supported streams/i.test(mediaMsg)) {
+          code = 'ERR_MEDIA_FORMAT_UNSUPPORTED';
+          summary = `Không tìm thấy luồng âm thanh được hỗ trợ trong tệp${formatHint ? ` (${formatHint})` : ''}.`;
+          suggestion = 'Kiểm tra codec bên trong container (ví dụ ALAC/AAC) hoặc thử tải offline để phát qua bộ giải mã tương thích.';
+        } else if (/DEMUXER_ERROR|FFmpegDemuxer|open context failed|moov|atom|header|parse/i.test(mediaMsg)) {
           code = 'ERR_CONTAINER_CORRUPT_HEADER';
           summary = `Không thể mở cấu trúc container/header${formatHint ? ` (${formatHint})` : ''}.`;
           suggestion = isRemote

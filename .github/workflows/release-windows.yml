@@ -1,0 +1,179 @@
+name: Release Windows (Draft)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel (stable | beta | dev)'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - stable
+          - beta
+          - dev
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows-x64:
+    name: Build, Verify & Draft Release (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: "false"
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Validate SemVer, tag & channel policy
+        id: meta
+        run: |
+          $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+          $version = $pkg.version
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid SemVer in package.json: $version"
+          }
+
+          $tagName = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne $tagName) {
+            throw "Git tag '$($env:GITHUB_REF_NAME)' does not match package.json version '$tagName'."
+          }
+
+          $isPrerelease = $version -match '-'
+          $channel = "${{ inputs.channel }}"
+          if (-not $channel) {
+            if ($version -match '-beta') { $channel = "beta" }
+            elseif ($version -match '-dev|-alpha') { $channel = "dev" }
+            else { $channel = "stable" }
+          }
+
+          if ($channel -eq "stable" -and $isPrerelease) {
+            throw "Refusing to package prerelease version '$version' as Stable channel."
+          }
+
+          Write-Output "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Output "tag=$tagName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Output "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Output "prerelease=$($isPrerelease.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Install dependencies via lockfile
+        run: |
+          npm ci --include=optional --no-audit --no-fund
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust Native Core tests
+        run: cargo test --manifest-path native/Cargo.toml --locked
+
+      - name: Ensure Electron runtime & doctor
+        run: |
+          npm run ensure:electron
+          npm run doctor
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Run automated regression tests (Electron)
+        run: |
+          npm run test:electron -- `
+            tests/iur-update-system.test.ts `
+            tests/artwork-service.test.ts `
+            tests/audio-engine.test.ts `
+            tests/audio-protocol.test.ts `
+            tests/diagnostics-unicode.test.ts `
+            tests/editorial-typography.test.ts `
+            tests/flac-sanitizer.test.ts `
+            tests/library-service.test.ts `
+            tests/lyrics-service.test.ts `
+            tests/metadata-override.test.ts `
+            tests/metadata-scanner.test.ts `
+            tests/path-utils.test.ts `
+            tests/phase7-audio-dsp.test.ts `
+            tests/phase7-m4a-alac.test.ts `
+            tests/stage5-profile-stats.test.ts
+          if ($LASTEXITCODE -ne 0) {
+            throw "Regression test suite failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Build production Electron bundles
+        run: npm run build
+
+      - name: Run Electron startup smoke test
+        run: npm run smoke:electron
+
+      - name: Package Windows NSIS installer, blockmap & update metadata
+        run: |
+          if (Test-Path "release") {
+            Remove-Item -Recurse -Force "release"
+          }
+          $channel = "${{ steps.meta.outputs.channel }}"
+          if ($channel -eq "stable") {
+            npx electron-builder --win nsis portable zip --x64 --publish never "-c.extraMetadata.version=$version"
+          } else {
+            npx electron-builder --win nsis portable zip --x64 --publish never "-c.extraMetadata.version=$version" "-c.publish.channel=$channel"
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "electron-builder failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Run packaged executable smoke test
+        run: |
+          npm run smoke:electron -- --exe release/win-unpacked/NOT.exe
+
+      - name: Verify update artifacts & run release preflight
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $channel = "${{ steps.meta.outputs.channel }}"
+          $setupExe = "release/NOT-$version-x64-setup.exe"
+          $blockmap = "release/NOT-$version-x64-setup.exe.blockmap"
+          $portableExe = "release/NOT-$version-x64-portable.exe"
+          $zipFile = "release/NOT-$version-x64-portable.zip"
+          $ymlCandidates = @("release/latest.yml", "release/beta.yml", "release/dev.yml", "release/alpha.yml")
+          $foundYml = $ymlCandidates | Where-Object { Test-Path $_ }
+          $artifacts = @($setupExe, $blockmap, $portableExe, $zipFile) + $foundYml
+          $sums = foreach ($file in $artifacts) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLower()
+            $name = Split-Path -Leaf $file
+            "$hash  $name"
+          }
+          $sums | Set-Content -Path "release/SHA256SUMS.txt" -Encoding UTF8
+          node scripts/iur/release-preflight.mjs --dir release --version $version --channel $channel --smoke
+
+      - name: Create Draft GitHub Release (Manual Promotion Required)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "NỐT v${{ steps.meta.outputs.version }}"
+          draft: true
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            release/NOT-*-x64-setup.exe
+            release/NOT-*-x64-setup.exe.blockmap
+            release/NOT-*-x64-portable.exe
+            release/NOT-*-x64-portable.zip
+            release/*.yml
+            release/SHA256SUMS.txt
+            release/build-provenance.json

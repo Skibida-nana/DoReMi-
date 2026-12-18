@@ -63,12 +63,6 @@ export function TopHeader() {
             </button>
           </div>
         )}
-
-        <span className="hidden h-3 w-px bg-[var(--border-glass)] sm:inline-block" />
-
-        <span className="hidden text-[11px] font-medium tracking-[0.06em] text-[var(--text-muted)] sm:inline-block">
-          Offline Windows Hi-Res Audio
-        </span>
       </div>
 
       {/* Right: Subtle active source context indicator only (no redundant toolbar) */}

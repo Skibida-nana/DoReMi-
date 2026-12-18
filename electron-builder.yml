@@ -44,6 +44,10 @@ extraResources:
       - react-dom/LICENSE
   - from: resources/codecs/manifest.json
     to: codecs/manifest.json
+  - from: native/target/nrc04
+    to: nrc04
+    filter:
+      - addon.node
   - from: build/icon.ico
     to: icon.ico
   - from: build/brand/raster
@@ -76,6 +80,7 @@ win:
 
 nsis:
   artifactName: "NOT-${version}-${arch}-setup.${ext}"
+  include: build/installer.nsh
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico
@@ -90,5 +95,10 @@ nsis:
 portable:
   artifactName: "NOT-${version}-${arch}-portable.${ext}"
 
-# Strictly offline: disable auto-update / publishing
-publish: null
+# GitHub Releases distribution (draft-only; never auto-publish Stable without PO approval)
+generateUpdatesFilesForAllChannels: true
+publish:
+  provider: github
+  owner: Skibida-nana
+  repo: DoReMi-
+  releaseType: draft

@@ -23,6 +23,7 @@ import { FrequencyResponseGraph } from '../components/FrequencyResponseGraph';
 import { GraphicEqPanel } from '../components/GraphicEqPanel';
 import { ParametricEqPanel } from '../components/ParametricEqPanel';
 import { ToggleSwitch } from '../components/ToggleSwitch';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useLibraryState } from '../stores/library-store';
 import {
   useAudioDspState,
@@ -276,87 +277,35 @@ export function AudioLabPage() {
       {/* Instrument Control Bar: Mode Switch, A/B Comparison, Bypass, Spectrum, Reset Flat */}
       <div className="lp-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3">
         {/* Left: EQ Mode Segmented Control */}
-        <div
-          role="tablist"
-          aria-label="Chọn chế độ Equalizer"
-          className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-1"
-        >
-          {(
-            [
-              { id: 'graphic', label: 'Graphic EQ (10-Band)' },
-              { id: 'parametric', label: 'Parametric EQ (8-Band)' },
-            ] as const
-          ).map((modeOpt) => {
-            const active = activeSlot.mode === modeOpt.id;
-            return (
-              <button
-                key={modeOpt.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`audio-lab-mode-${modeOpt.id}`}
-                onClick={() => uiStore.setEqMode(modeOpt.id)}
-                style={
-                  active
-                    ? {
-                        backgroundColor: userAccent.activeHex,
-                        color: 'var(--user-accent-on)',
-                      }
-                    : undefined
-                }
-                className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
-                  active
-                    ? 'shadow-sm'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {modeOpt.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl<'graphic' | 'parametric'>
+          ariaLabel="Chọn chế độ Equalizer"
+          variant="solid"
+          value={activeSlot.mode}
+          onChange={(mode) => uiStore.setEqMode(mode)}
+          options={[
+            { id: 'graphic', label: 'Graphic EQ (10-Band)', testId: 'audio-lab-mode-graphic' },
+            { id: 'parametric', label: 'Parametric EQ (8-Band)', testId: 'audio-lab-mode-parametric' },
+          ]}
+        />
 
         {/* Center: A/B Comparison */}
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="So sánh cấu hình A/B"
-            className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-1"
-          >
-            {(['A', 'B'] as const).map((slotId) => {
-              const active = audioLab.activeSlot === slotId;
-              return (
-                <button
-                  key={slotId}
-                  type="button"
-                  data-testid={`audio-lab-slot-${slotId}`}
-                  aria-pressed={active}
-                  onClick={() => uiStore.setActiveEqSlot(slotId)}
-                  style={
-                    active
-                      ? {
-                          backgroundColor: `rgba(${userAccent.glowRgb}, 0.24)`,
-                          color: userAccent.activeHex,
-                        }
-                      : undefined
-                  }
-                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-semibold transition ${
-                    active
-                      ? ''
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Slot {slotId}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl<'A' | 'B'>
+            ariaLabel="So sánh cấu hình A/B"
+            roleMode="radiogroup"
+            value={audioLab.activeSlot}
+            onChange={(slotId) => uiStore.setActiveEqSlot(slotId)}
+            options={[
+              { id: 'A', label: 'Slot A', testId: 'audio-lab-slot-A' },
+              { id: 'B', label: 'Slot B', testId: 'audio-lab-slot-B' },
+            ]}
+          />
 
           <button
             type="button"
             data-testid="audio-lab-copy-slot-btn"
             onClick={() => uiStore.copyActiveEqSlotToOther()}
-            className="lp-btn-ghost inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium text-[var(--text-primary)]"
+            className="not-control-secondary"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             <span>
@@ -372,10 +321,10 @@ export function AudioLabPage() {
             data-testid="audio-lab-bypass-btn"
             aria-pressed={!audioLab.enabled}
             onClick={() => uiStore.setAudioLabEnabled(!audioLab.enabled)}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[12px] font-semibold transition ${
+            className={`not-control-secondary ${
               !audioLab.enabled
-                ? 'border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? '!border-amber-500/45 !bg-amber-500/15 !text-amber-700 dark:!text-amber-300'
+                : 'text-[var(--text-secondary)]'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -392,10 +341,17 @@ export function AudioLabPage() {
                 ? 'Hiển thị lớp phổ tần FFT trực tiếp từ AnalyserNode khi phát nhạc'
                 : 'Phổ FFT trực tiếp chỉ chạy trên ứng dụng Windows Desktop khi có âm thanh thật'
             }
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-[12px] font-medium transition ${
+            style={
               audioLab.spectrumEnabled
-                ? 'border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-primary)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                ? {
+                    backgroundColor: `rgba(${userAccent.glowRgb}, 0.16)`,
+                    borderColor: `rgba(${userAccent.glowRgb}, 0.36)`,
+                    color: 'var(--text-primary)',
+                  }
+                : undefined
+            }
+            className={`not-control-secondary ${
+              audioLab.spectrumEnabled ? '' : 'text-[var(--text-muted)]'
             }`}
           >
             <Activity className="h-3.5 w-3.5" />
@@ -406,7 +362,7 @@ export function AudioLabPage() {
             type="button"
             data-testid="audio-lab-reset-flat-btn"
             onClick={() => uiStore.resetActiveEqSlotToFlat()}
-            className="lp-btn-ghost inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium text-[var(--text-primary)]"
+            className="not-control-secondary"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset Flat</span>

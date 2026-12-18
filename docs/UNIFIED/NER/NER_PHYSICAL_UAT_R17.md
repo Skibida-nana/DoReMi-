@@ -1,0 +1,30 @@
+# NER_PHYSICAL_UAT_R17.md — Checklist Nghiệm Thu Vật Lý (Product Owner)
+
+- **Artifact**: `G:\NOT_WINDOWS_V1.2.0_UNIFIED\release\not-v1.2.0-unified-uat-r17\win-unpacked\NOT-UNIFIED-UAT.exe`
+- **Launcher**: `G:\NOT_WINDOWS_V1.2.0_UNIFIED\release\not-v1.2.0-unified-uat-r17\Launch-NOT-UNIFIED-UAT.cmd`
+- **Trạng thái tổng thể**: `NOT_RUN` (chờ Product Owner nghiệm thu thực tế)
+
+## Bảng kiểm nghiệm thu
+- [ ] **A. Khởi động & Thương hiệu**: Mở `Launch-NOT-UNIFIED-UAT.cmd`, xác nhận tiêu đề `NỐT`, icon, không còn dòng `"Offline Windows Hi-Res Audio"`, không spawn `CHILD_PROCESS_GONE`. (`PASS / FAIL / NOT_RUN`)
+- [ ] **B. Trang chủ (Home)**: Giữ nguyên *Nghe gì hôm nay?*, *Daily Mix*, *Tiếp tục nghe*, *Chọn nhanh*, không có thẻ KPI dư thừa. (`PASS / FAIL / NOT_RUN`)
+- [ ] **C. Tìm kiếm (Search)**: Trạng thái trống hiện bìa album & nghệ sĩ thực; gõ không dấu tiếng Việt/CJK mượt; không có kết quả hiện nút *Tìm trên tất cả nguồn*. (`PASS / FAIL / NOT_RUN`)
+- [ ] **D. Thư viện & Nguồn (Library)**: Chuyển đổi `Máy này / Google Drive / Remote / Đã tải / Tất cả` không làm gián đoạn bài đang phát; bài Drive đã tải vẫn giữ nguồn Drive. (`PASS / FAIL / NOT_RUN`)
+- [ ] **E. Playlist Gallery (Khóa bảo vệ)**: Đủ 7 khe thẻ, góc xoay, phối cảnh, chồng lớp, chữ *YOUR MUSIC YOUR WORLD* và chuyển động nguyên vẹn. (`PASS / FAIL / NOT_RUN`)
+- [ ] **F. Thanh phát nhạc (Playback Bars)**: Cân đối 3 vùng trên Floating Player; nút Play/Pause ổn định; đầy đủ Shuffle, Prev, Play/Pause, Next, Options, Favorite, Queue, Mini, Expand, Volume. (`PASS / FAIL / NOT_RUN`)
+- [ ] **G. Waveform & Live Energy (P0)**: Phát nhạc >= 60s trên cả thanh trong app và Desktop Mini Player: waveform phản ứng nhạc thực, KHÔNG nhấp nháy phẳng khi nhận tick `liveEnergy`, Pause giữ nguyên hình dáng, Pure Audio giữ waveform tĩnh, đổi bài cập nhật sạch, minimize/restore bình thường. (`PASS / FAIL / NOT_RUN`)
+- [ ] **H. Now Playing**: Bố cục chữ/lời bên trái, bìa đĩa bên phải, spectrum mép-tới-mép hoạt động đúng. (`PASS / FAIL / NOT_RUN`)
+- [ ] **I. Focus Vinyl**: Đĩa lớn lệch trái, tay cần, vòng tiến độ, lời bài hát ôm vòng cung nguyên vẹn. (`PASS / FAIL / NOT_RUN`)
+- [ ] **J. Orbital & Fluid Wave**: Đóng lời -> đĩa giữa + Fluid Wave 360°; mở lời -> cụm đĩa trượt trái mượt, lời bên phải đồng bộ, không nháy Bars hay reset góc quay. (`PASS / FAIL / NOT_RUN`)
+- [ ] **K. Hàng đợi & Auto Continue**: Cuộn chuột/touchpad, kéo thả sắp xếp, Play Next LIFO, Auto Continue hoạt động mượt. (`PASS / FAIL / NOT_RUN`)
+- [ ] **L. Phát Google Drive**: Tốc độ mở bài, tua HTTP Range, chuyển bài, ALAC/FLAC/AAC mượt như R15. (`PASS / FAIL / NOT_RUN`)
+- [ ] **M. Ảnh bìa & Lời bài hát**: Hiển thị đúng ảnh bìa nhúng/thư mục và lời LRC/nhúng cho cả Local & Google Drive. (`PASS / FAIL / NOT_RUN`)
+- [ ] **N. Tải xuống Offline & Thư mục lưu**: Tiến trình tải thật, tạm dừng/thử lại/xóa bản offline (không xóa bản gốc trên Drive), xuất file gốc ra thư mục chọn. (`PASS / FAIL / NOT_RUN`)
+- [ ] **O. NỐT Connect LAN**: Màn hình đầu gọn gàng (*Thư viện của bạn, ở mọi nơi.*), bật chia sẻ, ghép nối QR/mã mời, mở thư viện máy chủ và phát nhạc. (`PASS / FAIL / NOT_RUN`)
+- [ ] **P. NỐT Connect Remote**: Kiểm tra trạng thái Remote HTTPS (Tailscale Funnel), phân biệt rõ *trong mạng nhà* vs *từ xa*. (`PASS / FAIL / NOT_RUN`)
+- [ ] **Q. Cài đặt & Cá nhân hóa**: Ô tìm kiếm cài đặt tiếng Việt/Anh hoạt động, 7 nhóm cài đặt đầy đủ, không mất tùy chọn cũ. (`PASS / FAIL / NOT_RUN`)
+- [ ] **R. Audio Lab & Độ trung thực âm thanh**: Graphic/Parametric EQ, A/B, Bypass, WASAPI Shared/Exclusive, Pure Audio hoạt động đúng. (`PASS / FAIL / NOT_RUN`)
+- [ ] **S. Thống kê & Recap**: Dữ liệu thật, phát trực tiếp từ top bài/album/nghệ sĩ, Recap mượt và tôn trọng Reduced Motion. (`PASS / FAIL / NOT_RUN`)
+- [ ] **T. Menu ngữ cảnh & Overlay (P0)**: Mở menu `...` của bài hát sát đáy và sát mép phải màn hình: nền gần đục không xuyên chữ bên dưới, không viền hộp từng dòng, tự lật lên trên thanh phát nhạc, phím mũi tên/Esc hoạt động. (`PASS / FAIL / NOT_RUN`)
+- [ ] **U. Theme, Chuyển động & Responsive**: Thử Light/Dark/System với bìa đĩa tối/sáng/rực rỡ; co giãn cửa sổ 1024×768 → 2560×1440 không tràn/cắt chữ. (`PASS / FAIL / NOT_RUN`)
+- [ ] **V. Hiệu năng & Độ bền**: Mở/đóng Mini Player nhiều lần, chuyển trang liên tục không rò rỉ RAM hay treo UI. (`PASS / FAIL / NOT_RUN`)
+- [ ] **W. Sao lưu & Khôi phục**: Export/Import backup giữ nguyên cài đặt, playlist và lịch sử nghe. (`PASS / FAIL / NOT_RUN`)

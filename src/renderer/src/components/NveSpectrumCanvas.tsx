@@ -88,8 +88,8 @@ export function NveSpectrumCanvas({
           : 360
         : variant === 'arc'
           ? qualityPreset === 'power-saver'
-            ? 84
-            : 160
+            ? 136
+            : 260
           : qualityPreset === 'power-saver'
             ? 160
             : 360;
@@ -212,7 +212,11 @@ export function NveSpectrumCanvas({
           targetVal =
             variant === 'orbital-horizontal'
               ? Math.min(1, sampled.normalized * (1 + t0 * 0.42))
-              : sampled.normalized;
+              : variant === 'arc'
+                ? sampled.normalized < 0.025
+                  ? 0
+                  : Math.min(1, Math.pow(sampled.normalized, 0.80))
+                : sampled.normalized;
         }
 
         const prev = smoothed[i] ?? 0;
@@ -221,9 +225,13 @@ export function NveSpectrumCanvas({
             ? targetVal > prev
               ? 0.68
               : 0.24
-            : targetVal > prev
-              ? 0.56
-              : 0.18;
+            : variant === 'arc'
+              ? targetVal > prev
+                ? 0.68
+                : 0.20
+              : targetVal > prev
+                ? 0.56
+                : 0.18;
         const next = prev + (targetVal - prev) * coeff;
         smoothed[i] = next < 0.004 ? 0 : next;
         if (smoothed[i] > 0) hasResidual = true;
@@ -345,7 +353,7 @@ export function NveSpectrumCanvas({
 
         if (drawBars) {
           const barAlphaScale = props.styleMode === 'hybrid' ? 0.52 : 1;
-          ctx.lineWidth = isOrbital ? 2.4 : 2.6;
+          ctx.lineWidth = isOrbital ? 2.4 : 2.8;
           for (let i = 0; i < props.barCount; i += 1) {
             const t = isOrbital ? i / props.barCount : i / Math.max(1, props.barCount - 1);
             const angle = ringGeom.startAngle + t * (ringGeom.endAngle - ringGeom.startAngle);

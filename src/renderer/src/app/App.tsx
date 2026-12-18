@@ -11,6 +11,8 @@ import { cloudStore } from '../stores/cloud-store';
 import { libraryStore } from '../stores/library-store';
 import { playerActions, usePlaybackCoreState } from '../stores/player-store';
 import { uiStore, useUiState } from '../stores/ui-store';
+import { updateStore, useUpdateState } from '../stores/update-store';
+import { WhatsNewModal } from '../features/updates/WhatsNewModal';
 import {
   getCachedAdaptiveArtworkTheme,
   resolveAdaptiveArtworkTheme,
@@ -72,6 +74,8 @@ const StatisticsPage = lazy(() =>
 export function App() {
   const ui = useUiState();
   const playbackCore = usePlaybackCoreState();
+  const updateState = useUpdateState();
+  const notifiedUpdateKeyRef = useRef<string | null>(null);
   const activeTrackId = playbackCore.currentTrackId;
   const policy = useUiAnimationPolicy(ui.preferences);
   useForegroundResumeState();
@@ -149,8 +153,42 @@ export function App() {
       unmountMiniBridge();
       libraryStore.dispose();
       connectStore.dispose();
+      updateStore.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    updateStore.syncPlaybackActive(playbackCore.status === 'playing');
+  }, [playbackCore.status]);
+
+  useEffect(() => {
+    if (updateState.status === 'update-available' && updateState.availableUpdate) {
+      const ver = updateState.availableUpdate.version;
+      const key = `available:${ver}`;
+      if (ver !== updateState.deferredVersion && notifiedUpdateKeyRef.current !== key) {
+        notifiedUpdateKeyRef.current = key;
+        uiStore.showToast(`NỐT v${ver} đã sẵn sàng để cập nhật.`, {
+          label: 'Xem cập nhật',
+          run: () => uiStore.openSettingsSection('updates'),
+        });
+      }
+    } else if (updateState.status === 'ready-to-install' && updateState.downloadedVersion) {
+      const ver = updateState.downloadedVersion;
+      const key = `ready:${ver}`;
+      if (notifiedUpdateKeyRef.current !== key) {
+        notifiedUpdateKeyRef.current = key;
+        uiStore.showToast(`NỐT v${ver} đã tải xong và sẵn sàng cài đặt.`, {
+          label: 'Cài đặt',
+          run: () => uiStore.openSettingsSection('updates'),
+        });
+      }
+    }
+  }, [
+    updateState.status,
+    updateState.availableUpdate,
+    updateState.downloadedVersion,
+    updateState.deferredVersion,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -515,6 +553,14 @@ export function App() {
           <Suspense fallback={null}>
             <QueueDrawer />
           </Suspense>
+        )}
+
+        {/* FSR-17: Post-update What's New Announcement (one-time per upgraded version) */}
+        {updateState.whatsNew && (
+          <WhatsNewModal
+            announcement={updateState.whatsNew}
+            onDismiss={() => void updateStore.dismissWhatsNew(updateState.whatsNew?.version)}
+          />
         )}
 
         {/* Subtle Toast Notification — highest semantic layer so nothing ever occludes it */}

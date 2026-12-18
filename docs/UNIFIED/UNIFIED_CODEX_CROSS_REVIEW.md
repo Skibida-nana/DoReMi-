@@ -1,0 +1,5 @@
+**CHECKPOINT 7 — Implementation and packaging PASS. One regression-test gap remains.**
+
+- Confirmed `getCoverForTrack` looks up Google Drive tracks in `cloudStore` and selects the requested artwork size. The waveform uses a 22 px canvas and a 2 px minimum bar height.
+- Confirmed R15 includes `out/**/*` and copies `nrc04/addon.node` through `extraResources`. The worker exists in `app.asar`. The packaged Electron 45.4.1 executable successfully loaded the addon from `win-unpacked/resources/nrc04/addon.node` and exposed `analyzeTrackSpectrum` as a function.
+- Both recovery tests passed. They check build-tree files and source strings, so they can still pass if a future package omits the addon or worker, the Drive lookup returns the wrong cover, or the waveform dimensions regress. [Recovery tests](</G:/NOT_WINDOWS_V1.2.0_UNIFIED/tests/unified-fix6-recovery.test.ts:9>)

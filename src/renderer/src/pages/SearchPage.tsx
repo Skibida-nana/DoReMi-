@@ -168,33 +168,86 @@ function LocalSearchPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId
       </div>
 
       {!hasQuery ? (
-        <div className="space-y-6">
-          <div className="lp-glass-panel rounded-[26px] p-6">
-            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
-              Khám phá nhanh từ thư viện của bạn
-            </h2>
-            <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
-              Mở nhanh các bộ sưu tập thông minh hoặc gõ tên bài hát, nghệ sĩ, album (hỗ trợ tiếng Việt không dấu &amp; CJK).
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                { label: 'Nghe gần đây', desc: 'Tiếp tục dòng nhạc vừa nghe', tab: 'songs' as const },
-                { label: 'Mới thêm', desc: 'Bản thu vừa nhập vào thư viện', tab: 'songs' as const },
-                { label: 'Album', desc: `${allAlbums.length} album trong bộ sưu tập`, tab: 'albums' as const },
-                { label: 'Nghệ sĩ', desc: `${artists.length} nghệ sĩ đã lưu`, tab: 'artists' as const },
-              ].map((card) => (
-                <button
-                  key={card.label}
-                  type="button"
-                  onClick={() => uiStore.openLibraryTab(card.tab)}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-4 text-left transition hover:border-[var(--border-glass)] hover:bg-[var(--surface-hover)]"
-                >
-                  <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">{card.label}</p>
-                  <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">{card.desc}</p>
-                </button>
-              ))}
+        <div className="space-y-8">
+          {allAlbums.length > 0 ? (
+            <section className="space-y-3">
+              <h2 className="not-type-section-title text-[var(--text-primary)]">
+                Album trong thư viện
+              </h2>
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-6">
+                {allAlbums.slice(0, 6).map((album) => (
+                  <button
+                    key={album.id}
+                    type="button"
+                    onClick={() => uiStore.openAlbumDetail(album.id)}
+                    className="group text-left"
+                  >
+                    <div className="aspect-square w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-sm transition-transform duration-200 group-hover:scale-[1.02]">
+                      <img
+                        src={album.coverUrl}
+                        alt={album.title}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_DOREMI_ARTWORK_URL) {
+                            e.currentTarget.src = DEFAULT_DOREMI_ARTWORK_URL;
+                          }
+                        }}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <p className="mt-2 truncate text-[13px] font-medium text-[var(--text-primary)]">
+                      {album.title}
+                    </p>
+                    <p className="truncate text-[11.5px] text-[var(--text-muted)]">
+                      {album.artist}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <Disc3 className="h-10 w-10 text-[var(--text-muted)]/55" />
+              <p className="mt-3 text-[14px] font-medium text-[var(--text-primary)]">
+                Nhập tên bài hát, album hoặc nghệ sĩ để bắt đầu tìm kiếm
+              </p>
+              <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+                Hỗ trợ tiếng Việt không dấu, CJK và lọc theo định dạng FLAC, ALAC, WAV.
+              </p>
             </div>
-          </div>
+          )}
+
+          {artists.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="not-type-section-title text-[var(--text-primary)]">
+                Nghệ sĩ nổi bật
+              </h2>
+              <div className="flex flex-wrap gap-2.5">
+                {artists.slice(0, 8).map((name) => {
+                  const cover = coverByArtist.get(name) ?? DEFAULT_DOREMI_ARTWORK_URL;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => uiStore.openArtistDetail(name)}
+                      className="flex items-center gap-2.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] py-1.5 pl-1.5 pr-3.5 text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                    >
+                      <img
+                        src={cover}
+                        alt={name}
+                        onError={(e) => {
+                          if (e.currentTarget.src !== DEFAULT_DOREMI_ARTWORK_URL) {
+                            e.currentTarget.src = DEFAULT_DOREMI_ARTWORK_URL;
+                          }
+                        }}
+                        className="h-6 w-6 rounded-full object-cover"
+                      />
+                      <span className="max-w-[140px] truncate">{name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       ) : totalCount === 0 ? (
         <div className="lp-glass-panel not-search-results-enter flex flex-col items-center justify-center rounded-[26px] py-20 text-center">
@@ -205,6 +258,15 @@ function LocalSearchPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId
           <p className="mt-1 text-[13px] text-[var(--text-muted)]">
             Kiểm tra lại chính tả hoặc thử tìm theo tên album, nghệ sĩ hoặc định dạng FLAC/WAV.
           </p>
+          {sourceId !== 'all' && (
+            <button
+              type="button"
+              onClick={() => uiStore.setLibrarySource('all')}
+              className="not-btn-secondary mt-5"
+            >
+              Tìm trên tất cả nguồn
+            </button>
+          )}
         </div>
       ) : (
         <div className="not-search-results-enter space-y-8">

@@ -19,6 +19,7 @@ import {
   type MiniPlayerActionPayload,
   type MiniPlayerSnapshot,
 } from '../../../shared/types/mini-player';
+import { HybridWaveformSeekBar } from './HybridWaveformSeekBar';
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return '0:00';
@@ -83,7 +84,9 @@ export function DesktopMiniPlayerApp() {
       root.classList.add('dark');
       root.dataset.theme = 'dark';
     }
-  }, [snap.theme]);
+    root.style.setProperty('--user-accent', snap.accentHex || '#8B5CF6');
+    root.style.setProperty('--user-accent-rgb', snap.glowRgb || '139, 92, 246');
+  }, [snap.theme, snap.accentHex, snap.glowRgb]);
 
   const dispatch = (action: MiniPlayerActionPayload) => {
     void window.losslessApi?.miniPlayerDispatchAction?.(action);
@@ -286,7 +289,7 @@ export function DesktopMiniPlayerApp() {
         </div>
       </div>
 
-      {/* Progress Bar */}
+      {/* Hybrid Waveform Seek Bar */}
       <div
         className="flex items-center gap-2 text-[10.5px]"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -294,17 +297,24 @@ export function DesktopMiniPlayerApp() {
         <span className={`font-mono-tabular w-8 text-right ${mutedTextClass}`}>
           {formatClock(snap.positionSec)}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={Math.max(1, snap.durationSec)}
-          step={0.5}
-          value={Math.min(snap.positionSec, Math.max(1, snap.durationSec))}
-          onChange={(e) => dispatch({ type: 'seek', value: Number(e.target.value) })}
-          aria-label="Tua thời gian phát"
-          className="h-1 flex-1 cursor-pointer accent-current"
-          style={{ color: accent }}
-        />
+        <div className="min-w-0 flex-1">
+          <HybridWaveformSeekBar
+            trackId={snap.trackId ?? ''}
+            isRemoteTrack={snap.sourceType === 'remote'}
+            hasTrack={Boolean(snap.trackId)}
+            duration={snap.durationSec}
+            accentColor={accent}
+            isPlaying={snap.isPlaying}
+            spectrumEnabled={true}
+            pureAudioRequested={Boolean(snap.pureAudioRequested)}
+            reducedMotion={false}
+            isLight={isLight}
+            precomputedBars={snap.waveformBars}
+            externalCurrentTimeSec={snap.positionSec}
+            onSeek={(value) => dispatch({ type: 'seek', value })}
+            className="mt-0"
+          />
+        </div>
         <span className={`font-mono-tabular w-8 ${mutedTextClass}`}>
           {formatClock(snap.durationSec)}
         </span>

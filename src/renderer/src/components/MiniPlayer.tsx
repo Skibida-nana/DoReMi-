@@ -16,6 +16,7 @@ import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { libraryStore, useLibraryState } from '../stores/library-store';
 import {
   playerActions,
+  useNativeAudioState,
   usePlaybackCoreState,
   usePlaybackTimeSeconds,
 } from '../stores/player-store';
@@ -49,6 +50,7 @@ export function MiniPlayer() {
   const ui = useUiState();
   const policy = useUiAnimationPolicy(ui.preferences);
   const playback = usePlaybackCoreState();
+  const nativeAudio = useNativeAudioState();
   const library = useLibraryState();
   const [isVolumeHovered, setIsVolumeHovered] = useState(false);
   const [isVolumeDragging, setIsVolumeDragging] = useState(false);
@@ -96,7 +98,7 @@ export function MiniPlayer() {
   const isRemote = Boolean(activeTrackId && isRemoteTrackId(activeTrackId));
   const audioLabSettings = uiStore.getAudioLabSettings();
   const spectrumEnabled = audioLabSettings.spectrumEnabled !== false;
-  const pureAudioRequested = spectrumEnabled && playerActions.getAnalyserBinCount() === 0;
+  const pureAudioRequested = Boolean(nativeAudio.pureAudioRequested);
   const playbackError =
     localTrack && playback.status === 'error' ? playback.errorMessage : null;
   const duration = localTrack
@@ -110,7 +112,7 @@ export function MiniPlayer() {
 
   return (
     <div
-      className="not-mini-player-enter pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center justify-end gap-2 pt-8 pb-5 pl-[76px] pr-6"
+      className="not-mini-player-enter pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center justify-end gap-2 pt-8 pb-4 pl-4 pr-4 sm:pb-5 sm:pl-[76px] sm:pr-6"
       style={{
         background: isLight
           ? 'linear-gradient(0deg, rgba(236,238,245,0.92) 0%, rgba(236,238,245,0.32) 60%, rgba(236,238,245,0) 100%)'
@@ -130,7 +132,7 @@ export function MiniPlayer() {
       <div
         role="region"
         aria-label="Trình phát thu gọn"
-        className="lp-floating-player pointer-events-auto relative flex h-[74px] w-full max-w-[clamp(720px,62vw,1220px)] items-center justify-between gap-4 rounded-full px-5"
+        className="lp-floating-player pointer-events-auto relative flex h-[78px] w-full max-w-[clamp(560px,72vw,1200px)] items-center justify-between gap-3 rounded-full px-4 sm:gap-4 sm:px-5"
       >
         {/* Left: Layout Sample 2 — strictly 5 transport controls: Shuffle | Previous | Play/Pause | Next | Playback Options */}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" data-testid="mini-player-transport-bar">
@@ -233,41 +235,43 @@ export function MiniPlayer() {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-3">
-              <button
-                key={`title-${activeTrackId}`}
-                type="button"
-                onClick={() => (hasTrack ? uiStore.openNowPlaying() : uiStore.openLibraryTab('songs'))}
-                data-testid="mini-player-title"
-                title={title}
-                className="not-track-info-enter truncate py-[1px] text-left text-[13.5px] font-semibold leading-[1.35] text-[var(--text-primary)] hover:underline"
-              >
-                {title}
-              </button>
-              <MiniPlayerTimeReadout hasTrack={hasTrack} duration={duration} />
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <button
+                  key={`title-${activeTrackId}`}
+                  type="button"
+                  onClick={() => (hasTrack ? uiStore.openNowPlaying() : uiStore.openLibraryTab('songs'))}
+                  data-testid="mini-player-title"
+                  title={title}
+                  className="not-track-info-enter max-w-[58%] shrink-0 truncate py-[1px] text-left text-[13.5px] font-semibold leading-[1.35] text-[var(--text-primary)] hover:underline"
+                >
+                  {title}
+                </button>
+                <span aria-hidden="true" className="shrink-0 text-[11px] text-[var(--text-muted)]">·</span>
+                <button
+                  type="button"
+                  disabled={!hasTrack}
+                  onClick={() => {
+                    if (hasTrack) uiStore.openArtistDetail(artist);
+                  }}
+                  data-testid="mini-player-artist"
+                  title={artist}
+                  className="min-w-0 truncate py-[1px] text-[12px] leading-[1.35] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:hover:text-[var(--text-secondary)]"
+                >
+                  {artist}
+                </button>
+              </div>
+              <div className="flex shrink-0 items-baseline gap-2">
+                <span
+                  title={formatSummary}
+                  className="font-mono-tabular hidden shrink-0 text-[10px] font-medium tracking-[0.04em] text-[var(--text-muted)] xl:inline"
+                >
+                  {formatSummary}
+                </span>
+                <MiniPlayerTimeReadout hasTrack={hasTrack} duration={duration} />
+              </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={!hasTrack}
-                onClick={() => {
-                  if (hasTrack) uiStore.openArtistDetail(artist);
-                }}
-                data-testid="mini-player-artist"
-                title={artist}
-                className="truncate py-[1px] text-[12px] leading-[1.35] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:hover:text-[var(--text-secondary)]"
-              >
-                {artist}
-              </button>
-              <span
-                title={formatSummary}
-                className="font-mono-tabular hidden shrink-0 text-[10px] font-medium tracking-[0.04em] text-[var(--text-muted)] xl:inline"
-              >
-                {formatSummary}
-              </span>
-            </div>
-
-            {/* Hybrid Waveform Seek Bar (replaces thin progress line while preserving MiniPlayer layout) */}
+            {/* Hybrid Waveform Seek Bar across full center width */}
             <HybridWaveformSeekBar
               trackId={activeTrackId}
               modifiedAtMs={localTrack?.modified_at_ms}
@@ -282,6 +286,7 @@ export function MiniPlayer() {
               reducedMotion={policy.reducedMotionEffective}
               isLight={isLight}
               onSeek={(timeSec) => uiStore.seek(timeSec)}
+              className="mt-1"
             />
           </div>
         </div>

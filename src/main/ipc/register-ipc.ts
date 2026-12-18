@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS } from '../../shared/contracts/channels';
 import { SUPPORTED_AUDIO_EXTENSIONS } from '../../shared/contracts/media-protocol';
@@ -78,6 +79,7 @@ import {
   type MiniPlayerSnapshot,
 } from '../../shared/types/mini-player';
 import type { MiniPlayerWindowManager } from '../windows/mini-player-window';
+import type { UpdateService } from '../services/update/update-service';
 import { APP_DISPLAY_NAME } from '../utils/user-data-path';
 import { registerNativeAudioIpc } from '../native/audio-ipc';
 import { registerAudioAnalyzerIpc } from '../native/analyzer-ipc';
@@ -88,6 +90,7 @@ export interface RegisterIpcOptions {
   artworkService: ArtworkService;
   lyricsService: LyricsService;
   miniPlayerManager?: MiniPlayerWindowManager;
+  updateService?: UpdateService;
   playlistService?: PlaylistService;
   profileService: ProfileService;
   systemAppearanceService?: SystemAppearanceService;
@@ -1106,6 +1109,110 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     return cloudDriveManager.getSnapshot();
   });
 
+  ipcMain.handle(IPC_CHANNELS.CLOUD_GET_TRACK_LYRICS, async (_event, rawTrackId: unknown) => {
+    if (!cloudDriveManager || typeof rawTrackId !== 'string' || !rawTrackId.trim()) {
+      return {
+        trackId: typeof rawTrackId === 'string' ? rawTrackId : '',
+        source: 'none',
+        synced: false,
+        text: '',
+        lines: [],
+        filePath: null,
+        error: 'CloudDriveManager chưa sẵn sàng hoặc trackId không hợp lệ.',
+      };
+    }
+    return cloudDriveManager.library.getCloudTrackLyrics(rawTrackId.trim());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_GET_DIAGNOSTICS, () => {
+    if (!cloudDriveManager) return [];
+    return cloudDriveManager.media.getDiagnostics();
+  });
+
+  if (cloudDriveManager) {
+    cloudDriveManager.downloads.onProgress((job) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) {
+          win.webContents.send(IPC_CHANNELS.CLOUD_ON_DOWNLOAD_PROGRESS, job);
+        }
+      }
+    });
+  }
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_START_DOWNLOAD, (_event, rawInput: unknown) => {
+    if (!cloudDriveManager || !rawInput || typeof rawInput !== 'object') {
+      throw new Error('Dữ liệu tải xuống không hợp lệ.');
+    }
+    const candidate = rawInput as import('../../shared/contracts/cloud-drive').StartCloudDownloadInput;
+    return cloudDriveManager.downloads.enqueueDownload(candidate);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_CANCEL_DOWNLOAD, (_event, jobId: unknown) => {
+    if (!cloudDriveManager || typeof jobId !== 'string') {
+      throw new Error('Job ID không hợp lệ.');
+    }
+    cloudDriveManager.downloads.cancelJob(jobId);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_RETRY_DOWNLOAD, (_event, jobId: unknown) => {
+    if (!cloudDriveManager || typeof jobId !== 'string') {
+      throw new Error('Job ID không hợp lệ.');
+    }
+    cloudDriveManager.downloads.retryJob(jobId);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_REMOVE_DOWNLOAD_JOB, (_event, jobId: unknown) => {
+    if (!cloudDriveManager || typeof jobId !== 'string') {
+      throw new Error('Job ID không hợp lệ.');
+    }
+    cloudDriveManager.downloads.removeJobHistory(jobId);
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_OPEN_EXPORT_FOLDER, (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      return { ok: false };
+    }
+    const resolved = path.resolve(filePath);
+    if (fs.existsSync(resolved)) {
+      shell.showItemInFolder(resolved);
+      return { ok: true };
+    }
+    return { ok: false };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_PICK_FOLDER, async (event, rawTitle: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts: Electron.OpenDialogOptions = {
+      title: typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : 'Chọn thư mục lưu nhạc',
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || res.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    return { canceled: false, folderPath: res.filePaths[0] };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_UPDATE_DOWNLOAD_PREFS, (_event, rawPatch: unknown) => {
+    if (!cloudDriveManager || !rawPatch || typeof rawPatch !== 'object') {
+      throw new Error('Cấu hình tải xuống không hợp lệ.');
+    }
+    cloudDriveManager.downloads.updatePreferences(
+      rawPatch as Partial<import('../../shared/contracts/cloud-drive').CloudDownloadPreferences>,
+    );
+    return cloudDriveManager.getSnapshot();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CLOUD_MIGRATE_OFFLINE_STORAGE, async (_event, targetDir: unknown) => {
+    if (!cloudDriveManager || typeof targetDir !== 'string' || !targetDir.trim()) {
+      throw new Error('Thư mục đích không hợp lệ.');
+    }
+    return cloudDriveManager.migrateOfflineStorage(targetDir.trim());
+  });
+
   // ---------------------------------------------------------------------------
   // Phase 1C: Structured Offline Diagnostics
   // ---------------------------------------------------------------------------
@@ -1914,6 +2021,12 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       artworkUrl: typeof s.artworkUrl === 'string' ? s.artworkUrl : null,
       positionSec: typeof s.positionSec === 'number' && Number.isFinite(s.positionSec) ? Math.max(0, s.positionSec) : 0,
       durationSec: typeof s.durationSec === 'number' && Number.isFinite(s.durationSec) ? Math.max(0, s.durationSec) : 0,
+      waveformBars: Array.isArray(s.waveformBars) ? s.waveformBars.slice(0, 256).filter(Number.isFinite) : undefined,
+      liveEnergy: typeof s.liveEnergy === 'number' && Number.isFinite(s.liveEnergy) ? Math.max(0, Math.min(1, s.liveEnergy)) : 0,
+      liveBands: Array.isArray(s.liveBands)
+        ? s.liveBands.slice(0, 32).map((v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0))
+        : null,
+      pureAudioRequested: Boolean(s.pureAudioRequested),
       isPlaying: Boolean(s.isPlaying),
       activity:
         s.activity === 'loading' || s.activity === 'playing' || s.activity === 'paused' || s.activity === 'error'
@@ -2002,5 +2115,91 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
       return { visible: false, mode: 'standard', alwaysOnTop: true };
     }
     return miniPlayer.setPin(Boolean(rawPin));
+  });
+
+  // IUR-01..15: Intelligent Update & Release Management (strict main-renderer sender guard)
+  ipcMain.handle(IPC_CHANNELS.UPDATE_GET_STATE, (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return null;
+    }
+    return options.updateService.getState();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    return options.updateService.checkForUpdates({ silent: false });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_SET_CHANNEL, (event, rawChannel: unknown) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    const channel =
+      rawChannel === 'beta' || rawChannel === 'dev' || rawChannel === 'stable'
+        ? rawChannel
+        : null;
+    if (!channel) {
+      return { ok: false, state: options.updateService.getState(), message: 'Kênh cập nhật không hợp lệ.' };
+    }
+    return options.updateService.setChannel(channel);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_START_DOWNLOAD, async (event, rawOptions?: unknown) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    const opts =
+      rawOptions && typeof rawOptions === 'object'
+        ? (rawOptions as Record<string, unknown>)
+        : {};
+    return options.updateService.startDownload({
+      confirmFullUpdate: opts.confirmFullUpdate === true,
+    });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CANCEL_DOWNLOAD, (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    return options.updateService.cancelDownload();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_DEFER, (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    return options.updateService.deferUpdate();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_INSTALL_NOW, async (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    return options.updateService.installUpdate();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_SET_PLAYBACK_ACTIVE, (event, rawPlaying: unknown) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false };
+    }
+    options.updateService.setAudioPlaying(Boolean(rawPlaying));
+    return { ok: true };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_DISMISS_WHATS_NEW, (event, rawVersion?: unknown) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    const ver = typeof rawVersion === 'string' ? rawVersion : undefined;
+    return options.updateService.dismissWhatsNew(ver);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN_WHATS_NEW, (event) => {
+    if (!options.updateService || !isMainRendererSender(event)) {
+      return { ok: false, state: null, message: 'Update service unavailable' };
+    }
+    return options.updateService.openWhatsNew();
   });
 }

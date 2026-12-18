@@ -164,7 +164,7 @@ export function PlaybackOptionsPopover({
         role="menu"
         testId="playback-options-menu"
         ariaLabel="Tùy chọn phát nhạc"
-        className="lp-glass-pill w-[288px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--border-glass)] bg-[var(--bg-elevated)] p-3 text-left shadow-2xl"
+        className="lp-menu-surface w-[288px] max-w-[calc(100vw-2rem)] rounded-2xl p-3 text-left"
       >
         <div className="mb-2 flex items-center justify-between px-1">
           <span className="text-[11px] font-semibold tracking-[0.1em] text-[var(--text-muted)] uppercase">

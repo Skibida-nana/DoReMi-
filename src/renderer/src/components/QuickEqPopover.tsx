@@ -64,7 +64,7 @@ export function QuickEqPopover({ accentHex, accentGlowRgb }: QuickEqPopoverProps
         role="dialog"
         ariaLabel="Điều khiển nhanh Equalizer"
         testId="now-playing-quick-eq-popover"
-        className="lp-glass-pill w-[292px] rounded-2xl p-3.5 text-[var(--text-primary)] shadow-2xl"
+        className="lp-menu-surface w-[292px] rounded-2xl p-3.5 text-[var(--text-primary)]"
       >
           {/* Header: EQ On/Off + Active Preset */}
           <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
@@ -95,7 +95,7 @@ export function QuickEqPopover({ accentHex, accentGlowRgb }: QuickEqPopoverProps
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
               So sánh cấu hình
             </span>
-            <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 p-0.5">
+            <div className="not-segmented-track">
               {(['A', 'B'] as const).map((slotId) => {
                 const active = audioLab.activeSlot === slotId;
                 return (
@@ -103,18 +103,9 @@ export function QuickEqPopover({ accentHex, accentGlowRgb }: QuickEqPopoverProps
                     key={slotId}
                     type="button"
                     data-testid={`quick-eq-slot-${slotId}`}
+                    data-selected={active ? 'true' : 'false'}
                     onClick={() => uiStore.setActiveEqSlot(slotId)}
-                    style={
-                      active
-                        ? {
-                            backgroundColor: `rgba(${accentGlowRgb}, 0.22)`,
-                            color: accentHex,
-                          }
-                        : undefined
-                    }
-                    className={`rounded-md px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                      active ? '' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
+                    className="not-segmented-item !min-h-[26px] !px-2.5 !py-0.5 !text-[11px]"
                   >
                     Slot {slotId}
                   </button>

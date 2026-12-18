@@ -1,4 +1,5 @@
 import { buildTrackMediaUrl } from '../../../shared/contracts/media-protocol';
+import { parseGdriveTrackId } from '../../../shared/contracts/cloud-drive';
 import { trackLibrarySource } from '../../../shared/contracts/library-source';
 import type {
   AudioDspRuntimeSnapshot,
@@ -729,7 +730,7 @@ export class AudioEngine implements AudioEngineController {
         return false;
       }
       const now = this.nowMs();
-      if (now - this.lastNativeVizPollMs >= 100) {
+      if (now - this.lastNativeVizPollMs >= 65) {
         this.lastNativeVizPollMs = now;
         void this.nativeAdapter.queryVisualization();
       }
@@ -1426,7 +1427,7 @@ export class AudioEngine implements AudioEngineController {
       if (pureConflict) {
         this.nativeAdapter.setPureAudioConflict(pureConflict);
         this.nativeAdapter.markActiveEngine('existing', pureConflict);
-      } else if (!isExternalTrack && isNativeCandidateCodec(track)) {
+      } else if (!isExternalTrack && !parseGdriveTrackId(track.id) && isNativeCandidateCodec(track)) {
         this.nativeAdapter.stageDspSettings(this.buildNaliDspPayload(track));
         const openRes = await this.nativeAdapter.openTrack(track.id, generation);
         if (requestToken !== this.playRequestSeq) {

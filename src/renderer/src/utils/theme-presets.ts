@@ -159,6 +159,25 @@ export function resolveUserAccentPalette(
   };
 }
 
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function ensureSurfaceContrast(hex: string, surfaceHex: string, minRatio: number, lighten: boolean): string {
+  let current = hex;
+  for (let i = 0; i < 12 && contrastRatio(current, surfaceHex) < minRatio; i += 1) {
+    const { r, g, b } = hexToRgb(current);
+    if (lighten) {
+      current = rgbToHex(r + (255 - r) * 0.22, g + (255 - g) * 0.22, b + (255 - b) * 0.22);
+    } else {
+      current = rgbToHex(r * 0.78, g * 0.78, b * 0.78);
+    }
+  }
+  return current;
+}
+
 export function resolveSynchronizedAccentPalette(
   prefs: Pick<
     PersonalizationPreferences,
@@ -170,15 +189,14 @@ export function resolveSynchronizedAccentPalette(
   const mode = effectiveThemeMode ?? prefs.themeMode;
   const normalizedDynamic = normalizeHexColor(dynamicHex);
   if (prefs.dynamicAlbumColors && normalizedDynamic) {
-    const { r, g, b } = hexToRgb(normalizedDynamic);
-    const lum = relativeLuminance(normalizedDynamic);
-    const lightSafeHex = lum > 0.3 ? darkenHex(normalizedDynamic, 0.38) : normalizedDynamic;
-    const darkSafeHex = lum < 0.14 ? rgbToHex(r + (255 - r) * 0.28, g + (255 - g) * 0.28, b + (255 - b) * 0.28) : normalizedDynamic;
+    const lightSafeHex = ensureSurfaceContrast(normalizedDynamic, '#F6F7FB', 3.4, false);
+    const darkSafeHex = ensureSurfaceContrast(normalizedDynamic, '#0E1016', 3.4, true);
     const secondaryHex = darkenHex(normalizedDynamic, 0.28);
     const secRgb = hexToRgb(secondaryHex);
     const activeHex = mode === 'light' ? lightSafeHex : darkSafeHex;
     const activeRgb = hexToRgb(activeHex);
-    const activeLum = relativeLuminance(activeHex);
+    const whiteContrast = contrastRatio(activeHex, '#FFFFFF');
+    const darkContrast = contrastRatio(activeHex, '#0F1117');
 
     return {
       id: 'synchronized-album',
@@ -189,7 +207,7 @@ export function resolveSynchronizedAccentPalette(
       glowRgb: `${activeRgb.r}, ${activeRgb.g}, ${activeRgb.b}`,
       secondaryHex,
       secondaryGlowRgb: `${secRgb.r}, ${secRgb.g}, ${secRgb.b}`,
-      onAccentText: activeLum > 0.42 ? '#0F1117' : '#FFFFFF',
+      onAccentText: darkContrast >= whiteContrast ? '#0F1117' : '#FFFFFF',
     };
   }
   return resolveUserAccentPalette({

@@ -4,6 +4,24 @@ import type { ConnectClientSnapshot } from '../types/connect';
 
 export type LibrarySourceId = 'all' | 'local' | `connect:${string}` | 'gdrive';
 export type LibrarySourceStatus = 'ready' | 'offline' | 'unavailable' | 'revoked' | 'connecting';
+export type SourceProviderKind = 'aggregate' | 'local' | 'gdrive' | 'connect_host';
+export type SourceTransportKind = 'local_disk' | 'gdrive_https' | 'lan_direct' | 'remote_https' | 'tunnel' | 'multi';
+export type SourceCategoryKind = 'all' | 'local' | 'online';
+
+export function inferConnectTransport(
+  snapshot: ConnectClientSnapshot | null,
+  hostId: string,
+): SourceTransportKind {
+  if (snapshot?.activeHost?.hostId === hostId && snapshot.activeTransport) {
+    if (snapshot.activeTransport === 'lan-direct') return 'lan_direct';
+    const endpoint = snapshot.activeEndpointDisplay ?? '';
+    if (/trycloudflare\.com|\.ts\.net|ngrok|tunnel/i.test(endpoint)) {
+      return 'tunnel';
+    }
+    return 'remote_https';
+  }
+  return 'remote_https';
+}
 
 const localCapabilities = {
   songs: true, albums: true, artists: true, folders: true, playlists: true, favorites: true,
@@ -36,13 +54,24 @@ export function librarySources(
   snapshot: ConnectClientSnapshot | null,
   options?: { gdriveAvailable?: boolean },
 ) {
-  const local = { id: 'local' as const, name: 'Máy tính này', status: 'ready' as const, capabilities: localCapabilities };
+  const local = {
+    id: 'local' as const,
+    name: 'Máy tính này',
+    status: 'ready' as const,
+    category: 'local' as SourceCategoryKind,
+    providerKind: 'local' as SourceProviderKind,
+    activeTransport: 'local_disk' as SourceTransportKind,
+    capabilities: localCapabilities,
+  };
   const hosts = new Map((snapshot?.rememberedHosts ?? []).map((host) => [host.hostId, host]));
   if (snapshot?.activeHost) hosts.set(snapshot.activeHost.hostId, snapshot.activeHost);
   const items: Array<{
     id: LibrarySourceId;
     name: string;
     status: LibrarySourceStatus;
+    category: SourceCategoryKind;
+    providerKind: SourceProviderKind;
+    activeTransport: SourceTransportKind;
     capabilities: typeof localCapabilities;
   }> = [
     local,
@@ -50,6 +79,9 @@ export function librarySources(
       id: `connect:${host.hostId}` as const,
       name: host.displayName,
       status: hostLibraryStatus(snapshot, host.hostId),
+      category: 'online' as SourceCategoryKind,
+      providerKind: 'connect_host' as SourceProviderKind,
+      activeTransport: inferConnectTransport(snapshot, host.hostId),
       capabilities: hostCapabilities,
     })),
   ];
@@ -58,6 +90,9 @@ export function librarySources(
       id: 'gdrive',
       name: 'Google Drive',
       status: 'ready',
+      category: 'online',
+      providerKind: 'gdrive',
+      activeTransport: 'gdrive_https',
       capabilities: hostCapabilities,
     });
   }
@@ -71,7 +106,15 @@ export function unifiedLibrarySources(
   const base = librarySources(snapshot, options);
   if (base.length < 2) return base;
   return [
-    { id: 'all' as const, name: 'Tất cả nguồn', status: 'ready' as const, capabilities: localCapabilities },
+    {
+      id: 'all' as const,
+      name: 'Tất cả nguồn',
+      status: 'ready' as const,
+      category: 'all' as SourceCategoryKind,
+      providerKind: 'aggregate' as SourceProviderKind,
+      activeTransport: 'multi' as SourceTransportKind,
+      capabilities: localCapabilities,
+    },
     ...base,
   ];
 }

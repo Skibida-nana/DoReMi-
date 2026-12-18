@@ -6,6 +6,7 @@ import {
   DEFAULT_MINI_PLAYER_PREFERENCES,
   INITIAL_MINI_PLAYER_SNAPSHOT,
   MINI_PLAYER_DIMENSIONS,
+  resolvePreservedMiniPlayerWaveform,
   type MiniPlayerActionPayload,
   type MiniPlayerDisplayMode,
   type MiniPlayerPreferences,
@@ -89,8 +90,15 @@ export class MiniPlayerWindowManager {
 
   publishSnapshot(snapshot: MiniPlayerSnapshot): void {
     this.snapshotSeq += 1;
+    const preservedWaveform = resolvePreservedMiniPlayerWaveform(
+      this.latestSnapshot.trackId,
+      this.latestSnapshot.waveformBars,
+      snapshot.trackId,
+      snapshot.waveformBars,
+    );
     this.latestSnapshot = {
       ...snapshot,
+      waveformBars: preservedWaveform,
       mode: this.mode,
       alwaysOnTop: this.alwaysOnTop,
       visible: this.visible,

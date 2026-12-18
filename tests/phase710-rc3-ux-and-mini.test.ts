@@ -43,7 +43,7 @@ test('RC2-09: Mini Player synchronizes Now Playing dynamic palette and rejects s
   const winMgr = fs.readFileSync(path.join(repoRoot, 'src/main/windows/mini-player-window.ts'), 'utf8');
   const regIpc = fs.readFileSync(path.join(repoRoot, 'src/main/ipc/register-ipc.ts'), 'utf8');
 
-  assert.match(bridge, /uiStore\.getPaletteForTrack\(track\.id\)/);
+  assert.match(bridge, /uiStore\.getUserAccentPalette\(\)/);
   assert.match(bridge, /glowRgb:\s*activePalette\.glowRgb/);
   assert.match(winMgr, /snapshotSeq\s*\+=\s*1/);
   assert.match(winMgr, /mini-player\.cjs/);

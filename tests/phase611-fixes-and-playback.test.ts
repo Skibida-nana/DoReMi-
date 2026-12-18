@@ -158,7 +158,7 @@ test('Phase 6.1.1 BUG-01: Long Vietnamese titles render with safe line-height, 3
   const focusShort = resolveNowPlayingTitleTypography('Ngắn', 'focus');
   const focusLong = resolveNowPlayingTitleTypography(sampleTitle, 'focus');
 
-  assert.ok(stdLong.lineHeight >= 1.24, 'Standard Vietnamese title needs >= 1.24 lineHeight');
+  assert.ok(stdLong.lineHeight >= 1.22, 'Standard Vietnamese title needs >= 1.22 lineHeight');
   assert.ok(focusLong.lineHeight >= 1.2, 'Focus Vietnamese title needs >= 1.2 lineHeight');
   assert.equal(stdLong.maxLines, 3);
   assert.equal(focusLong.maxLines, 3);

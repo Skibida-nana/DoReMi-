@@ -688,14 +688,14 @@ test('FIX4 ALAC shares probes, reads only the missing moov tail and reuses prefi
 test('FIX4 validates ordinary cached ALAC index and PCM on each new playback or seek', async () => {
   const server = await fixtureServer({ rtt: 15 });
   const { client, internal } = server.client();
-  const { alac16, alac24 } = await fixtures();
-  const media = (id: string) => client.resolveRemoteTrackMediaResponse(audioRequest(id, undefined, 'bytes=0-8191'));
-  const expectPcm = async (id: string, fixture: Fixture) => {
-    const response = await media(id);
-    assert.equal(response.status, 206);
-    assert.equal(hash(new Uint8Array(await response.arrayBuffer())), hash(fixture.expected.subarray(0, 8192)));
-  };
   try {
+    const { alac16, alac24 } = await fixtures();
+    const media = (id: string) => client.resolveRemoteTrackMediaResponse(audioRequest(id, undefined, 'bytes=0-8191'));
+    const expectPcm = async (id: string, fixture: Fixture) => {
+      const response = await media(id);
+      assert.equal(response.status, 206);
+      assert.equal(hash(new Uint8Array(await response.arrayBuffer())), hash(fixture.expected.subarray(0, 8192)));
+    };
     const id = server.add(alac16);
     const oldKey = hostId + '::' + id + '::' + versionOf(alac16.bytes);
     await expectPcm(id, alac16);
@@ -775,16 +775,16 @@ test('FIX4 Host warmup admission reserves foreground capacity and preempts specu
 test('FIX4 warmup gates, aborts on lifecycle changes, and consumes authenticated PCM with no foreground eviction', async () => {
   const server = await fixtureServer({ rtt: 15 });
   const { client, internal } = server.client();
-  const { alac16, wav } = await fixtures();
-  const current = server.add(wav);
-  const next = server.add({ ...alac16, hasArtwork: true });
-  let ctx: ConnectPlaybackContext = {
-    hostId, trackId: current, nextTrackId: next, connectionGeneration: client.smartManager.getConnectionGeneration(),
-    playbackGeneration: 1, queueGeneration: 1, state: 'active', activity: 'playing', intendsToPlay: true,
-    remainingSeconds: 12,
-  };
-  const send = (partial: Partial<ConnectPlaybackContext>) => client.setPlaybackContext({ ...ctx, ...partial }, 'test-frame');
   try {
+    const { alac16, wav } = await fixtures();
+    const current = server.add(wav);
+    const next = server.add({ ...alac16, hasArtwork: true });
+    let ctx: ConnectPlaybackContext = {
+      hostId, trackId: current, nextTrackId: next, connectionGeneration: client.smartManager.getConnectionGeneration(),
+      playbackGeneration: 1, queueGeneration: 1, state: 'active', activity: 'playing', intendsToPlay: true,
+      remainingSeconds: 12,
+    };
+    const send = (partial: Partial<ConnectPlaybackContext>) => client.setPlaybackContext({ ...ctx, ...partial }, 'test-frame');
     for (const gate of [
       { remainingSeconds: 19 }, { remainingSeconds: 1 }, { activity: 'buffering' as const },
       { intendsToPlay: false }, { nextTrackId: null }, { hostId: randomUUID() },
@@ -966,13 +966,18 @@ async function benchmark(): Promise<void> {
   const { RemoteAlacStreamManager: ShortAlac } = await loadBenchmarkModule<{ RemoteAlacStreamManager: typeof RemoteAlacStreamManager }>(
     'src/main/services/connect/remote-alac-decoder.ts', '24-packet',
   );
-  const variants = { fix3: await fixtureServer({ rtt: rttMs }), fix4: await fixtureServer({ rtt: rttMs, hints: true }) };
   const samples = [];
   const warmupSamples = [];
   const codecs = await fixtures();
   codecs.alac16 = { ...codecs.alac16, bytes: enlargeMoov(codecs.alac16.bytes, 71_007) };
   const setup = ['fix3', 'fix4'] as const;
+  const servers = [];
   try {
+    const fix3 = await fixtureServer({ rtt: rttMs });
+    servers.push(fix3);
+    const fix4 = await fixtureServer({ rtt: rttMs, hints: true });
+    servers.push(fix4);
+    const variants = { fix3, fix4 };
     for (const codec of Object.values(codecs)) {
       for (const artwork of [false, true]) {
         for (let iteration = 0; iteration < iterations; iteration++) {
@@ -1074,7 +1079,7 @@ async function benchmark(): Promise<void> {
       }
     }
   } finally {
-    await Promise.all(Object.values(variants).map((server) => server.close()));
+    await Promise.all(servers.map((server) => server.close()));
   }
 
   const profiles = [];

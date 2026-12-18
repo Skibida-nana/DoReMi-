@@ -8,6 +8,11 @@ export const MEDIA_PLAYLIST_HOST = 'playlist';
 export const MEDIA_REMOTE_TRACK_HOST = 'remote-track';
 export const MEDIA_REMOTE_ARTWORK_HOST = 'remote-artwork';
 export const MEDIA_GDRIVE_TRACK_HOST = 'gdrive-track';
+export const MEDIA_GDRIVE_ARTWORK_HOST = 'gdrive-artwork';
+
+export function buildGdriveArtworkUrl(accountId: string, fileId: string): string {
+  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_GDRIVE_ARTWORK_HOST}/${encodeURIComponent(accountId)}/${encodeURIComponent(fileId)}`;
+}
 
 export type ArtworkSizeVariant = 'full' | 'thumb';
 export type ProfileMediaKind = 'avatar' | 'background' | 'font';

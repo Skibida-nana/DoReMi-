@@ -6,8 +6,7 @@ import { createDatabaseSnapshotBackup, verifyDatabaseIntegrity } from './integri
 
 const DATABASE = 'library.db';
 const MANIFEST = 'manifest.json';
-const SCHEMA = 11;
-const SUPPORTED_SCHEMAS = new Set([10, 11]);
+const SUPPORTED_SCHEMAS = new Set([10, 11, 12, 13]);
 const MAX_FILES = 10_000;
 const MAX_BYTES = 2 * 1024 ** 3;
 const MAX_MANIFEST_BYTES = 4 * 1024 ** 2;
@@ -150,7 +149,7 @@ function verifyBundle(directory: string): BackupManifest {
   const manifestPath = checkedPath(directory, MANIFEST);
   if (fs.statSync(manifestPath).size > MAX_MANIFEST_BYTES) throw new Error('Backup manifest is too large');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as BackupManifest;
-  if (manifest?.version !== 1 || manifest.schema !== SCHEMA || typeof manifest.appVersion !== 'string' ||
+  if (manifest?.version !== 1 || !SUPPORTED_SCHEMAS.has(manifest.schema) || typeof manifest.appVersion !== 'string' ||
       !manifest.appVersion || typeof manifest.createdAt !== 'string' || !Number.isFinite(Date.parse(manifest.createdAt)) ||
       JSON.stringify(manifest.exclusions) !== JSON.stringify(EXCLUSIONS) ||
       !Array.isArray(manifest.files) || manifest.files.length > MAX_FILES) {
@@ -241,9 +240,10 @@ export class ProfileBackupFixture {
       }
 
       const clean = new Database(path.join(staging, DATABASE), { fileMustExist: true });
+      let schema: number;
       let references: Map<string, string>;
       try {
-        schemaVersion(clean);
+        schema = schemaVersion(clean);
         clean.pragma('journal_mode = DELETE');
         clean.pragma('secure_delete = ON');
         clean.transaction(() => {
@@ -268,7 +268,7 @@ export class ProfileBackupFixture {
         remaining -= entry.bytes;
       }
       const manifest: BackupManifest = {
-        version: 1, appVersion, schema: SCHEMA, createdAt: new Date().toISOString(),
+        version: 1, appVersion, schema, createdAt: new Date().toISOString(),
         exclusions: EXCLUSIONS, files,
       };
       fs.writeFileSync(path.join(staging, MANIFEST), JSON.stringify(manifest), { flag: 'wx', flush: true });

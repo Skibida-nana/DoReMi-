@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { ListMusic, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import type { RepeatMode } from '../../../shared/types/player';
 import { uiStore } from '../stores/ui-store';
@@ -20,7 +21,7 @@ export interface NveSharedControlsProps {
   accentGlowRgb: string;
   primaryButtonBg?: string;
   primaryButtonFg?: string;
-  onOpenQueue?: () => void;
+  onOpenQueue?: (event: MouseEvent<HTMLButtonElement>) => void;
   /** When false in 'full' density, right-cluster utilities (QuickEQ, Fade, Queue) are rendered separately in the bar's right cluster */
   includeUtilities?: boolean;
   testIdPrefix?: string;
@@ -130,7 +131,7 @@ export function NveSharedControls({
       {onOpenQueue && includeUtilities && (
         <button
           type="button"
-          onClick={onOpenQueue}
+          onClick={(e) => onOpenQueue(e)}
           title="Danh sách phát"
           aria-label="Mở hàng đợi phát nhạc"
           data-testid={`${testIdPrefix}-queue`}

@@ -77,6 +77,106 @@ export interface CloudCacheStats {
   pinnedTrackCount: number;
 }
 
+export type CloudDownloadMode = 'offline' | 'export';
+export type CloudDownloadCollisionPolicy = 'rename' | 'skip' | 'replace';
+export type CloudDownloadJobStatus =
+  | 'queued'
+  | 'resolving'
+  | 'downloading'
+  | 'paused'
+  | 'verifying'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'removing'
+  | 'removed';
+
+export interface CloudDownloadJobRecord {
+  jobId: string;
+  trackId: string;
+  sourceId: string;
+  accountId: string;
+  fileId: string;
+  mode: CloudDownloadMode;
+  title: string;
+  artist: string | null;
+  artworkUrl: string | null;
+  destinationDir: string | null;
+  finalPath: string | null;
+  expectedSizeBytes: number | null;
+  downloadedBytes: number;
+  speedBytesPerSec: number | null;
+  status: CloudDownloadJobStatus;
+  collisionPolicy: CloudDownloadCollisionPolicy;
+  importToLocal: boolean;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CloudDownloadPreferences {
+  defaultMode: CloudDownloadMode;
+  offlineStorageDir: string;
+  defaultExportDir: string;
+  askForDestination: boolean;
+  autoImportExportedToLocal: boolean;
+}
+
+export interface CloudStorageBreakdown {
+  offlineMusicBytes: number;
+  tempCacheBytes: number;
+  artworkBytes: number;
+  metadataLyricsBytes: number;
+  waveformBytes: number;
+  offlineStorageDir: string;
+  defaultExportDir: string;
+  freeSpaceBytes: number | null;
+}
+
+export interface StartCloudDownloadInput {
+  trackId: string;
+  mode: CloudDownloadMode;
+  destinationDir?: string | null;
+  collisionPolicy?: CloudDownloadCollisionPolicy;
+  importToLocal?: boolean;
+}
+
+export interface CloudPlaybackDiagnosticEntry {
+  timestamp: string;
+  trackId: string;
+  sourceKind: 'gdrive';
+  transport: 'offline_cache' | 'temp_cache' | 'gdrive_https';
+  route: string;
+  httpStatus: number;
+  requestedRange: string | null;
+  contentType: string | null;
+  contentLength: string | null;
+  contentRange: string | null;
+  cacheHit: boolean;
+  failureCategory:
+    | null
+    | 'auth_required'
+    | 'permission_denied'
+    | 'file_unavailable'
+    | 'invalid_range'
+    | 'network_failure';
+}
+
+export function sanitizeExportFilename(rawName: string, fallbackExt = '.flac'): string {
+  const cleaned = rawName
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '');
+  const base = cleaned || `track${fallbackExt}`;
+  const dotIdx = base.lastIndexOf('.');
+  const stem = dotIdx > 0 ? base.slice(0, dotIdx) : base;
+  const ext = dotIdx > 0 ? base.slice(dotIdx) : fallbackExt;
+  const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+  const safeStem = reserved.test(stem) ? `${stem}_file` : stem;
+  return `${safeStem}${ext}`;
+}
+
 export interface CloudOfflineDownloadProgress {
   trackId: string;
   accountId: string;
@@ -97,6 +197,9 @@ export interface CloudDriveSnapshot {
   cacheStats: CloudCacheStats;
   isScanning: boolean;
   lastScanSummary: string | null;
+  downloadJobs?: CloudDownloadJobRecord[];
+  downloadPreferences?: CloudDownloadPreferences;
+  storageBreakdown?: CloudStorageBreakdown;
 }
 
 export const GDRIVE_TRACK_PREFIX = 'gdrive:';
@@ -126,6 +229,17 @@ export function parseGdriveTrackId(
 
 export function isGdriveTrackId(trackId: string): boolean {
   return parseGdriveTrackId(trackId) !== null;
+}
+
+export function parseGoogleDriveFolderInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.toLowerCase() === 'root') return 'root';
+  const folderMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (folderMatch?.[1]) return folderMatch[1];
+  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (idParamMatch?.[1]) return idParamMatch[1];
+  return trimmed;
 }
 
 export interface CloudDriveFileItem {

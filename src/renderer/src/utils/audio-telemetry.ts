@@ -123,10 +123,10 @@ export function computeSpectrumRingGeometry(
 ) {
   if (variant === 'arc') {
     // Detached external soundwave: sits 30px+ outside the circular progress arc
-    // (progress arc is ~discRadiusPx + 14..24px), with generous 56px peak displacement.
+    // (progress arc is ~discRadiusPx + 14..24px), with generous 84px peak displacement (R19-05).
     return {
       baseRadiusPx: discRadiusPx + 54,
-      maxExtendPx: 56,
+      maxExtendPx: 84,
       startAngle: -Math.PI * 0.55,
       endAngle: Math.PI * 0.55,
     };

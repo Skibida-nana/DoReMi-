@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { AudioWaveform, Check } from 'lucide-react';
+import { AudioWaveform } from 'lucide-react';
 import type { FadeDurationSec } from '../../../shared/types/stage5';
 import { uiStore, useUiState } from '../stores/ui-store';
 import { AnchoredPopover } from './OverlayLayer';
+import { SegmentedControl } from './SegmentedControl';
 import { SettingToggleRow } from './ToggleSwitch';
 
 const FADE_OPTIONS: FadeDurationSec[] = [0.5, 1, 2, 3];
@@ -68,7 +69,7 @@ export function PlaybackTransitionControl({
         role="dialog"
         ariaLabel="Cài đặt Chuyển bài mượt"
         testId="now-playing-fade-popover"
-        className="lp-glass-pill w-[268px] rounded-2xl p-4"
+        className="lp-menu-surface w-[268px] rounded-2xl p-4"
       >
           <SettingToggleRow
             variant="compact"
@@ -84,41 +85,22 @@ export function PlaybackTransitionControl({
             <p className="mb-2 text-[11px] font-medium text-[var(--text-secondary)]">
               Thời lượng chuyển mượt
             </p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {FADE_OPTIONS.map((sec) => {
-                const selected = durationSec === sec;
-                return (
-                  <button
-                    key={sec}
-                    type="button"
-                    data-testid={`fade-duration-${sec}`}
-                    onClick={() =>
-                      uiStore.updateTransitionSettings({
-                        enabled: true,
-                        durationSec: sec,
-                      })
-                    }
-                    style={
-                      selected
-                        ? {
-                            backgroundColor: `rgba(${accentGlowRgb}, 0.22)`,
-                            borderColor: `rgba(${accentGlowRgb}, 0.55)`,
-                            color: accentHex,
-                          }
-                        : undefined
-                    }
-                    className={`flex items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[12px] font-semibold transition ${
-                      selected
-                        ? ''
-                        : 'border-[var(--border-subtle)] bg-[var(--surface-glass-light)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {selected && <Check className="h-3 w-3" />}
-                    {sec}s
-                  </button>
-                );
-              })}
-            </div>
+            <SegmentedControl<`${FadeDurationSec}`>
+              ariaLabel="Thời lượng chuyển mượt"
+              fullWidth
+              value={`${durationSec}`}
+              onChange={(next) =>
+                uiStore.updateTransitionSettings({
+                  enabled: true,
+                  durationSec: Number(next) as FadeDurationSec,
+                })
+              }
+              options={FADE_OPTIONS.map((sec) => ({
+                id: `${sec}` as `${FadeDurationSec}`,
+                label: `${sec}s`,
+                testId: `fade-duration-${sec}`,
+              }))}
+            />
           </div>
 
           <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">

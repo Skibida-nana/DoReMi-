@@ -4,10 +4,19 @@ import {
   type MiniPlayerSnapshot,
 } from '../../../shared/types/mini-player';
 import { getAudioEngine } from './audio-engine';
+import { isGdriveTrackId } from '../../../shared/contracts/cloud-drive';
+import { isRemoteTrackId } from '../../../shared/contracts/connect-api';
+import { cloudStore } from '../stores/cloud-store';
 import { libraryStore } from '../stores/library-store';
 import { playerActions } from '../stores/player-store';
 import { getSleepTimerSnapshot, subscribeSleepTimer } from '../stores/sleep-timer-store';
 import { uiStore } from '../stores/ui-store';
+import {
+  buildWaveformCacheKey,
+  decodeTrackWaveformViaWebAudio,
+  downsampleWaveformBins,
+  sharedWaveformCache,
+} from '../utils/waveform-seek';
 
 function buildMiniPlayerSnapshot(generation: number): MiniPlayerSnapshot {
   const engine = getAudioEngine();
@@ -16,19 +25,32 @@ function buildMiniPlayerSnapshot(generation: number): MiniPlayerSnapshot {
   const ui = uiStore.getSnapshot();
   const sleep = getSleepTimerSnapshot();
   const lib = libraryStore.getSnapshot();
+  const cloudTracks = cloudStore.getTrackRecords();
   const track =
     player.currentTrack ??
-    (player.currentTrackId ? lib.tracks.find((t) => t.id === player.currentTrackId) ?? null : null);
+    (player.currentTrackId
+      ? lib.tracks.find((t) => t.id === player.currentTrackId) ??
+        cloudTracks.find((t) => t.id === player.currentTrackId) ??
+        null
+      : null);
   const miniPrefs = ui.preferences.miniPlayer ?? DEFAULT_MINI_PLAYER_PREFERENCES;
   const userAccent = uiStore.getUserAccentPalette();
-  const activePalette =
-    ui.preferences.dynamicAlbumColors && track?.id
-      ? uiStore.getPaletteForTrack(track.id)
-      : {
-          dominant: userAccent.activeHex,
-          secondary: userAccent.secondaryHex,
-          glowRgb: userAccent.glowRgb,
-        };
+  const activePalette = {
+    dominant: userAccent.activeHex,
+    secondary: userAccent.secondaryHex,
+    glowRgb: userAccent.glowRgb,
+  };
+  const cachedBars = track?.id
+    ? sharedWaveformCache.get(
+        buildWaveformCacheKey(track.id, track.modified_at_ms, track.file_size_bytes),
+      )
+    : undefined;
+  const waveformBars = cachedBars
+    ? downsampleWaveformBins(
+        cachedBars.map((v) => ({ min: -v, max: v, rms: v * 0.7 })),
+        72,
+      )
+    : null;
   const isDarkTheme =
     typeof document !== 'undefined'
       ? document.documentElement.classList.contains('dark')
@@ -76,6 +98,10 @@ function buildMiniPlayerSnapshot(generation: number): MiniPlayerSnapshot {
     alwaysOnTop: miniPrefs.alwaysOnTop,
     visible: false,
     generation,
+    waveformBars,
+    liveEnergy: 0,
+    liveBands: null,
+    pureAudioRequested: Boolean(engine.getNativeAudioSnapshot?.().pureAudioRequested),
   };
 }
 
@@ -134,22 +160,103 @@ export function mountMiniPlayerBridge(): () => void {
   let lastPublishAt = 0;
   let lastTrackId: string | null = null;
   let lastIsPlaying = false;
+  let lastAccentHex = '';
+  let lastTheme = '';
+  let lastSentWaveformKey = '';
   let scheduledTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingAnalysisKey = '';
+  const failedWaveformKeys = new Set<string>();
 
-  const publishNow = () => {
+  const ensureWaveformAnalyzed = () => {
+    const snap = engine.getPlaybackState();
+    const lib = libraryStore.getSnapshot();
+    const track =
+      snap.currentTrack ??
+      (snap.currentTrackId ? lib.tracks.find((t) => t.id === snap.currentTrackId) ?? null : null);
+    if (!track?.id || isRemoteTrackId(track.id) || isGdriveTrackId(track.id)) {
+      return;
+    }
+    const cacheKey = buildWaveformCacheKey(track.id, track.modified_at_ms, track.file_size_bytes);
+    if (
+      sharedWaveformCache.get(cacheKey) ||
+      pendingAnalysisKey === cacheKey ||
+      failedWaveformKeys.has(cacheKey)
+    ) {
+      return;
+    }
+    pendingAnalysisKey = cacheKey;
+    const requestedTrackId = track.id;
+    const requestedFileSize = track.file_size_bytes;
+
+    const finishWithBars = (bars: number[] | null) => {
+      if (pendingAnalysisKey === cacheKey) pendingAnalysisKey = '';
+      if (bars && bars.length > 0) {
+        sharedWaveformCache.set(cacheKey, bars);
+        if (engine.getPlaybackState().currentTrackId === requestedTrackId) {
+          publishNow();
+        }
+      } else {
+        if (failedWaveformKeys.size >= 64) {
+          failedWaveformKeys.clear();
+        }
+        failedWaveformKeys.add(cacheKey);
+      }
+    };
+
+    if (api.analyzeTrackSpectrum) {
+      void api
+        .analyzeTrackSpectrum(requestedTrackId, { fftSize: 2048, channelMode: 'combined' })
+        .then(async (report) => {
+          if (report?.waveformBins?.length) {
+            finishWithBars(downsampleWaveformBins(report.waveformBins, 256));
+            return;
+          }
+          finishWithBars(await decodeTrackWaveformViaWebAudio(requestedTrackId, requestedFileSize));
+        })
+        .catch(async () => {
+          finishWithBars(await decodeTrackWaveformViaWebAudio(requestedTrackId, requestedFileSize));
+        });
+    } else {
+      void decodeTrackWaveformViaWebAudio(requestedTrackId, requestedFileSize).then(finishWithBars);
+    }
+  };
+
+  const publishNow = (includeWaveform = true) => {
     lastPublishAt = Date.now();
     const snap = buildMiniPlayerSnapshot(generation++);
+    const trackChanged = snap.trackId !== lastTrackId;
+    if (trackChanged) {
+      lastSentWaveformKey = '';
+    }
+    const currentWaveformKey = snap.trackId && snap.waveformBars ? `${snap.trackId}:${snap.waveformBars.length}` : '';
+    const hasWaveform = Boolean(currentWaveformKey);
+    const shouldSendWaveform =
+      trackChanged ||
+      (hasWaveform && (includeWaveform || currentWaveformKey !== lastSentWaveformKey));
+    if (shouldSendWaveform) {
+      if (hasWaveform) {
+        lastSentWaveformKey = currentWaveformKey;
+      }
+    } else {
+      delete snap.waveformBars;
+    }
     lastTrackId = snap.trackId;
     lastIsPlaying = snap.isPlaying;
+    lastAccentHex = snap.accentHex;
+    lastTheme = snap.theme;
     void api.miniPlayerPublishState?.(snap);
+    ensureWaveformAnalyzed();
   };
 
   const schedulePublish = () => {
     const snap = engine.getPlaybackState();
+    const userAccent = uiStore.getUserAccentPalette();
+    const theme = uiStore.getEffectiveThemeMode();
     const trackChanged = (snap.currentTrackId ?? null) !== lastTrackId;
     const playChanged = (snap.status === 'playing') !== lastIsPlaying;
+    const themeChanged = userAccent.activeHex !== lastAccentHex || theme !== lastTheme;
     const now = Date.now();
-    if (trackChanged || playChanged || now - lastPublishAt >= 450) {
+    if (trackChanged || playChanged || themeChanged || now - lastPublishAt >= 450) {
       if (scheduledTimer) {
         clearTimeout(scheduledTimer);
         scheduledTimer = null;
@@ -173,7 +280,6 @@ export function mountMiniPlayerBridge(): () => void {
   const unsubAction = api.onMiniPlayerAction((action) => {
     handleMiniPlayerAction(action);
   });
-
   return () => {
     if (scheduledTimer) clearTimeout(scheduledTimer);
     unsubEngine();

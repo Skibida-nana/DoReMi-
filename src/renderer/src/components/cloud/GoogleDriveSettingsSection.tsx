@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Cloud, Download, FolderPlus, HardDrive, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Cloud, Download, FolderOpen, FolderPlus, HardDrive, LogIn, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { parseGoogleDriveFolderInput, type CloudTrackRecord } from '../../../../shared/contracts/cloud-drive';
 import { cloudStore, useCloudDriveSnapshot } from '../../stores/cloud-store';
 import { uiStore } from '../../stores/ui-store';
+import { DownloadDestinationModal } from './DownloadDestinationModal';
+import { DownloadManagerModal } from './DownloadManagerModal';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KiB`;
@@ -14,6 +17,8 @@ export function GoogleDriveSettingsSection() {
   const [folderIdInput, setFolderIdInput] = useState('');
   const [folderNameInput, setFolderNameInput] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [downloadTarget, setDownloadTarget] = useState<CloudTrackRecord | null>(null);
+  const [showDownloads, setShowDownloads] = useState(false);
 
   const activeAccount =
     cloud.accounts.find((a) => a.accountId === cloud.activeAccountId) ?? cloud.accounts[0] ?? null;
@@ -121,7 +126,7 @@ export function GoogleDriveSettingsSection() {
               data-testid="gdrive-folder-id-input"
               value={folderIdInput}
               onChange={(e) => setFolderIdInput(e.target.value)}
-              placeholder="Folder ID (hoặc root)"
+              placeholder="Dán link thư mục Google Drive hoặc Folder ID (hoặc root)"
               className="lp-surface-input h-9 min-w-[200px] flex-1 rounded-xl px-3 text-[12.5px]"
             />
             <input
@@ -137,10 +142,11 @@ export function GoogleDriveSettingsSection() {
               disabled={!folderIdInput.trim() || busy !== null}
               onClick={() =>
                 void runAction('add-folder', async () => {
+                  const normalizedFolderId = parseGoogleDriveFolderInput(folderIdInput);
                   await cloudStore.addFolder(
                     activeAccount.accountId,
-                    folderIdInput.trim(),
-                    folderNameInput.trim() || folderIdInput.trim(),
+                    normalizedFolderId,
+                    folderNameInput.trim() || normalizedFolderId,
                   );
                   setFolderIdInput('');
                   setFolderNameInput('');
@@ -207,19 +213,25 @@ export function GoogleDriveSettingsSection() {
                     {t.isPinnedOffline ? (
                       <button
                         type="button"
-                        onClick={() => void runAction(`unpin-${t.trackId}`, () => cloudStore.removeOffline(t.trackId))}
+                        onClick={() =>
+                          void runAction(
+                            `unpin-${t.trackId}`,
+                            () => cloudStore.removeOffline(t.trackId),
+                            `Đã xóa bản tải xuống của "${t.title}".`,
+                          )
+                        }
                         className="lp-btn-ghost shrink-0 rounded-lg px-2 py-1 text-[11px] text-amber-300"
                       >
-                        Gỡ Offline
+                        Xóa bản tải xuống
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => void runAction(`pin-${t.trackId}`, () => cloudStore.downloadOffline(t.trackId))}
+                        onClick={() => setDownloadTarget(t)}
                         className="lp-btn-ghost inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px]"
                       >
                         <Download className="h-3 w-3" />
-                        <span>Tải Offline</span>
+                        <span>Tải xuống</span>
                       </button>
                     )}
                   </div>
@@ -266,8 +278,109 @@ export function GoogleDriveSettingsSection() {
           >
             Xóa cache tạm
           </button>
+          <button
+            type="button"
+            data-testid="gdrive-open-downloads-btn"
+            onClick={() => setShowDownloads(true)}
+            className="lp-btn-ghost inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-glass)] px-2.5 text-[11.5px]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Quản lý tải xuống</span>
+          </button>
         </div>
       </div>
+
+      {/* Storage & Downloads Settings */}
+      <div
+        data-testid="storage-and-downloads-settings"
+        className="space-y-3 border-t border-[var(--border-subtle)] pt-3 text-[12px]"
+      >
+        <div className="font-semibold text-[var(--text-primary)]">Lưu trữ và tải xuống</div>
+        <div className="grid gap-2.5 md:grid-cols-2">
+          <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3">
+            <div className="text-[11.5px] text-[var(--text-muted)]">Thư mục lưu nhạc offline của NỐT</div>
+            <div className="truncate font-mono text-[11px] text-[var(--text-primary)]">
+              {cloud.downloadPreferences?.offlineStorageDir ?? 'Mặc định (AppData)'}
+            </div>
+            <button
+              type="button"
+              data-testid="migrate-offline-storage-btn"
+              disabled={busy !== null}
+              onClick={() =>
+                void runAction('migrate-offline', async () => {
+                  const res = await cloudStore.pickDestinationFolder('Chọn thư mục mới cho nhạc offline NỐT');
+                  if (!res.canceled && res.folderPath) {
+                    await cloudStore.migrateOfflineStorage(res.folderPath);
+                    uiStore.showToast('Đã di chuyển thư mục lưu trữ offline an toàn.');
+                  }
+                })
+              }
+              className="lp-btn-ghost inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-glass)] px-2.5 text-[11px]"
+            >
+              <FolderOpen className="h-3 w-3" />
+              <span>Đổi &amp; di chuyển thư mục offline</span>
+            </button>
+          </div>
+
+          <div className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] p-3">
+            <div className="text-[11.5px] text-[var(--text-muted)]">Thư mục mặc định khi tải file nhạc gốc</div>
+            <div className="truncate font-mono text-[11px] text-[var(--text-primary)]">
+              {cloud.downloadPreferences?.defaultExportDir ?? 'Music/NOT Downloads'}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="change-export-dir-btn"
+                disabled={busy !== null}
+                onClick={() =>
+                  void runAction('change-export-dir', async () => {
+                    const res = await cloudStore.pickDestinationFolder('Chọn thư mục mặc định cho file nhạc gốc');
+                    if (!res.canceled && res.folderPath) {
+                      await cloudStore.updateDownloadPreferences({ defaultExportDir: res.folderPath });
+                      uiStore.showToast('Đã cập nhật thư mục tải file gốc.');
+                    }
+                  })
+                }
+                className="lp-btn-ghost inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-glass)] px-2.5 text-[11px]"
+              >
+                <FolderOpen className="h-3 w-3" />
+                <span>Chọn thư mục</span>
+              </button>
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={cloud.downloadPreferences?.askForDestination ?? true}
+                  onChange={(e) =>
+                    void cloudStore.updateDownloadPreferences({ askForDestination: e.target.checked })
+                  }
+                />
+                <span>Hỏi mỗi lần tải</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {cloud.storageBreakdown && (
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+            <span>Nhạc offline: <strong>{formatBytes(cloud.storageBreakdown.offlineMusicBytes)}</strong></span>
+            <span>Cache stream: <strong>{formatBytes(cloud.storageBreakdown.tempCacheBytes)}</strong></span>
+            <span>Artwork: <strong>{formatBytes(cloud.storageBreakdown.artworkBytes)}</strong></span>
+            <span>Lyrics/Meta: <strong>{formatBytes(cloud.storageBreakdown.metadataLyricsBytes)}</strong></span>
+            {cloud.storageBreakdown.freeSpaceBytes !== null && (
+              <span>Trống trên ổ đĩa: <strong>{formatBytes(cloud.storageBreakdown.freeSpaceBytes)}</strong></span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {downloadTarget && (
+        <DownloadDestinationModal
+          track={downloadTarget}
+          onClose={() => setDownloadTarget(null)}
+          onStarted={() => setShowDownloads(true)}
+        />
+      )}
+      {showDownloads && <DownloadManagerModal onClose={() => setShowDownloads(false)} />}
     </section>
   );
 }

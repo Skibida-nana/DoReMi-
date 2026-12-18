@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type {
@@ -6,7 +7,10 @@ import type {
   CloudProviderAdapter,
   CloudTrackRecord,
 } from '../../../shared/contracts/cloud-drive';
-import { makeGdriveTrackId } from '../../../shared/contracts/cloud-drive';
+import { makeGdriveTrackId, parseGdriveTrackId } from '../../../shared/contracts/cloud-drive';
+import type { ResolvedTrackLyrics } from '../../../shared/types/track';
+import { scanMoovContainer } from '../alac-decoder';
+import { parseLrcContent } from '../../../shared/utils/lyrics-parser';
 
 const SUPPORTED_CLOUD_AUDIO_EXTS = new Set([
   '.flac',
@@ -26,6 +30,7 @@ const SUPPORTED_CLOUD_AUDIO_EXTS = new Set([
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
+const SIDECAR_COVER_NAMES = new Set(['cover.jpg', 'cover.jpeg', 'cover.png', 'folder.jpg', 'folder.jpeg', 'folder.png', 'front.jpg', 'front.png']);
 
 function isSupportedAudioFile(item: CloudDriveFileItem): boolean {
   if (item.mimeType === FOLDER_MIME || item.mimeType === SHORTCUT_MIME) return false;
@@ -38,13 +43,73 @@ function inferContainerFromName(name: string): string | null {
   return ext || null;
 }
 
+function normalizeSidecarName(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 export class CloudLibraryService {
   private readonly db: Database.Database;
   private readonly provider: CloudProviderAdapter;
+  private readonly artworkCacheDir: string | null;
+  private readonly lyricsCacheDir: string | null;
+  private readonly artworkMemCache = new Map<string, { buffer: Buffer; mimeType: string }>();
+  private readonly lyricsMemCache = new Map<string, string>();
+  private readonly sidecarCoverByFolder = new Map<string, string>();
+  private readonly scannedFiles = new Map<string, { parentId: string; name: string }>();
+  private readonly sidecarLyricsByTrackBase = new Map<string, { fileId: string; format: 'lrc' | 'txt' }>();
 
-  constructor(options: { db: Database.Database; provider: CloudProviderAdapter }) {
+  constructor(options: {
+    db: Database.Database;
+    provider: CloudProviderAdapter;
+    userDataDir?: string;
+  }) {
     this.db = options.db;
     this.provider = options.provider;
+    this.artworkCacheDir = options.userDataDir
+      ? path.join(options.userDataDir, 'cloud-cache', 'artwork')
+      : null;
+    this.lyricsCacheDir = options.userDataDir
+      ? path.join(options.userDataDir, 'cloud-cache', 'lyrics')
+      : null;
+  }
+
+  private safeKey(accountId: string, fileId: string): string {
+    return `${accountId}_${fileId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  }
+
+  private storeArtworkCache(accountId: string, fileId: string, buffer: Buffer, mimeType: string): void {
+    const key = this.safeKey(accountId, fileId);
+    if (this.artworkMemCache.size >= 128) {
+      const oldest = this.artworkMemCache.keys().next().value;
+      if (oldest) this.artworkMemCache.delete(oldest);
+    }
+    this.artworkMemCache.set(key, { buffer, mimeType });
+    if (this.artworkCacheDir) {
+      try {
+        fs.mkdirSync(this.artworkCacheDir, { recursive: true });
+        fs.writeFileSync(path.join(this.artworkCacheDir, `${key}.bin`), buffer);
+        fs.writeFileSync(path.join(this.artworkCacheDir, `${key}.mime`), mimeType, 'utf8');
+      } catch {
+        // non-fatal disk cache write failure
+      }
+    }
+  }
+
+  private storeLyricsCache(accountId: string, fileId: string, rawText: string): void {
+    const key = this.safeKey(accountId, fileId);
+    if (this.lyricsMemCache.size >= 256) {
+      const oldest = this.lyricsMemCache.keys().next().value;
+      if (oldest) this.lyricsMemCache.delete(oldest);
+    }
+    this.lyricsMemCache.set(key, rawText);
+    if (this.lyricsCacheDir) {
+      try {
+        fs.mkdirSync(this.lyricsCacheDir, { recursive: true });
+        fs.writeFileSync(path.join(this.lyricsCacheDir, `${key}.txt`), rawText, 'utf8');
+      } catch {
+        // non-fatal
+      }
+    }
   }
 
   addFolder(accountId: string, folderId: string, folderName: string): CloudFolderRecord {
@@ -191,6 +256,32 @@ export class CloudLibraryService {
     }));
   }
 
+  private async readRange(accountId: string, fileId: string, start: number, size: number) {
+    const response = await this.provider.fetchMediaRange(accountId, fileId, `bytes=${start}-${start + size - 1}`);
+    const { body } = response;
+    if (response.status !== 206 && !(response.status === 200 && start === 0)) {
+      if (!Buffer.isBuffer(body)) await body.cancel();
+      return { buffer: Buffer.alloc(0), headers: response.headers };
+    }
+    if (Buffer.isBuffer(body)) return { buffer: body.subarray(0, size), headers: response.headers };
+    const reader = body.getReader();
+    const parts: Buffer[] = [];
+    let remaining = size;
+    try {
+      while (remaining > 0) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = Buffer.from(value.subarray(0, remaining));
+        parts.push(part);
+        remaining -= part.length;
+      }
+      if (remaining === 0) await reader.cancel();
+    } finally {
+      reader.releaseLock();
+    }
+    return { buffer: Buffer.concat(parts), headers: response.headers };
+  }
+
   private async extractBoundedMetadata(
     accountId: string,
     file: CloudDriveFileItem,
@@ -230,42 +321,91 @@ export class CloudLibraryService {
     };
 
     try {
-      const rangeResp = await this.provider.fetchMediaRange(accountId, file.id, 'bytes=0-262143');
-      if (rangeResp.status === 200 || rangeResp.status === 206) {
-        let headBuf: Buffer;
-        if (Buffer.isBuffer(rangeResp.body)) {
-          headBuf = rangeResp.body;
-        } else {
-          const reader = rangeResp.body.getReader();
-          const parts: Buffer[] = [];
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (value) parts.push(Buffer.from(value));
+      const headBuf = (await this.readRange(accountId, file.id, 0, 262144)).buffer;
+      if (headBuf.length > 0) {
+        const mm = await import('music-metadata');
+        let parsed = await mm.parseBuffer(
+          headBuf,
+          { mimeType: file.mimeType, size: file.sizeBytes ?? undefined },
+          { duration: true },
+        );
+        // For MP4/ALAC/M4A where moov atom sits at file tail, perform one bounded tail read if needed
+        if (
+          (!parsed.format.duration || !parsed.format.codec) &&
+          (container === 'm4a' || container === 'mp4' || container === 'alac') &&
+          file.sizeBytes &&
+          file.sizeBytes > 262144
+        ) {
+          const tailStart = Math.max(0, file.sizeBytes - 262144);
+          const tailBuf = (await this.readRange(accountId, file.id, tailStart, 262144)).buffer;
+          if (tailBuf.length > 0) {
+            try {
+              const tailParsed = await mm.parseBuffer(
+                tailBuf,
+                { mimeType: file.mimeType, size: file.sizeBytes },
+                { duration: true },
+              );
+              if (tailParsed.common.title || tailParsed.format.duration) {
+                parsed = tailParsed;
+              }
+            } catch {
+              // keep head parse
+            }
           }
-          headBuf = Buffer.concat(parts);
         }
-        if (headBuf.length > 0) {
-          const mm = await import('music-metadata');
-          const parsed = await mm.parseBuffer(
-            headBuf,
-            { mimeType: file.mimeType, size: file.sizeBytes ?? undefined },
-            { duration: true, skipCovers: true },
-          );
-          if (parsed.common.title) result.title = parsed.common.title;
-          if (parsed.common.artist) result.artist = parsed.common.artist;
-          if (parsed.common.album) result.album = parsed.common.album;
-          if (parsed.common.albumartist) result.albumArtist = parsed.common.albumartist;
-          if (parsed.common.track?.no) result.trackNumber = parsed.common.track.no;
-          if (parsed.common.disk?.no) result.discNumber = parsed.common.disk.no;
-          if (parsed.common.genre?.[0]) result.genre = parsed.common.genre[0];
-          if (parsed.common.year) result.releaseYear = parsed.common.year;
-          if (parsed.format.duration) result.durationMs = Math.round(parsed.format.duration * 1000);
-          if (parsed.format.codec) result.codec = parsed.format.codec.toLowerCase();
-          if (parsed.format.container) result.container = parsed.format.container.toLowerCase();
-          if (parsed.format.sampleRate) result.sampleRateHz = parsed.format.sampleRate;
-          if (parsed.format.bitsPerSample) result.bitDepth = parsed.format.bitsPerSample;
-          if (parsed.format.numberOfChannels) result.channels = parsed.format.numberOfChannels;
+        if (!result.codec && (container === 'm4a' || container === 'mp4' || container === 'alac')) {
+          const moovHead = scanMoovContainer(headBuf, 0, headBuf.length);
+          if (moovHead && moovHead.codec !== 'unknown') {
+            result.codec = moovHead.codec.toUpperCase();
+            result.sampleRateHz = result.sampleRateHz ?? (moovHead.sampleRateHz || null);
+            result.bitDepth = result.bitDepth ?? (moovHead.bitDepth || null);
+            result.channels = result.channels ?? (moovHead.channels || null);
+          } else if (file.sizeBytes && file.sizeBytes > 262144) {
+            const tailStart = Math.max(0, file.sizeBytes - 262144);
+            const tailBuf = (await this.readRange(accountId, file.id, tailStart, 262144)).buffer;
+            if (tailBuf.length > 0) {
+              const moovTail = scanMoovContainer(tailBuf, 0, tailBuf.length);
+              if (moovTail && moovTail.codec !== 'unknown') {
+                result.codec = moovTail.codec.toUpperCase();
+                result.sampleRateHz = result.sampleRateHz ?? (moovTail.sampleRateHz || null);
+                result.bitDepth = result.bitDepth ?? (moovTail.bitDepth || null);
+                result.channels = result.channels ?? (moovTail.channels || null);
+              }
+            }
+          }
+        }
+        if (parsed.common.title) result.title = parsed.common.title;
+        if (parsed.common.artist) result.artist = parsed.common.artist;
+        if (parsed.common.album) result.album = parsed.common.album;
+        if (parsed.common.albumartist) result.albumArtist = parsed.common.albumartist;
+        if (parsed.common.track?.no) result.trackNumber = parsed.common.track.no;
+        if (parsed.common.disk?.no) result.discNumber = parsed.common.disk.no;
+        if (parsed.common.genre?.[0]) result.genre = parsed.common.genre[0];
+        if (parsed.common.year) result.releaseYear = parsed.common.year;
+        if (parsed.format.duration) result.durationMs = Math.round(parsed.format.duration * 1000);
+        if (parsed.format.codec) result.codec = parsed.format.codec.toLowerCase();
+        if (parsed.format.container) result.container = parsed.format.container.toLowerCase();
+        if (parsed.format.sampleRate) result.sampleRateHz = parsed.format.sampleRate;
+        if (parsed.format.bitsPerSample) result.bitDepth = parsed.format.bitsPerSample;
+        if (parsed.format.numberOfChannels) result.channels = parsed.format.numberOfChannels;
+
+        const pic = parsed.common.picture?.[0];
+        if (pic?.data && pic.data.length > 0) {
+          this.storeArtworkCache(accountId, file.id, Buffer.from(pic.data), pic.format || 'image/jpeg');
+        }
+        const rawLyrics = parsed.common.lyrics?.[0];
+        const lyricText =
+          typeof rawLyrics === 'string'
+            ? rawLyrics
+            : rawLyrics?.text?.trim() || rawLyrics?.syncText?.flatMap(({ timestamp, text }) => {
+                if (rawLyrics.timeStampFormat === mm.TimestampFormat.mpegFrameNumber) return [text];
+                if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp < 0) return [];
+                const cs = Math.floor(timestamp / 10);
+                const pad = (n: number) => String(n).padStart(2, '0');
+                return [`[${pad(Math.floor(cs / 6000))}:${pad(Math.floor(cs / 100) % 60)}.${pad(cs % 100)}]${text}`];
+              }).join('\n') || '';
+        if (lyricText.trim().length > 0) {
+          this.storeLyricsCache(accountId, file.id, lyricText);
         }
       }
     } catch {
@@ -309,6 +449,20 @@ export class CloudLibraryService {
               }
               continue;
             }
+            const lowerName = item.name.toLowerCase();
+            if (SIDECAR_COVER_NAMES.has(lowerName) && !this.sidecarCoverByFolder.has(`${accountId}:${currentFolderId}`)) {
+              this.sidecarCoverByFolder.set(`${accountId}:${currentFolderId}`, item.id);
+              continue;
+            }
+            if (lowerName.endsWith('.lrc') || lowerName.endsWith('.txt')) {
+              const base = path.basename(lowerName, path.extname(lowerName));
+              const fmt: 'lrc' | 'txt' = lowerName.endsWith('.lrc') ? 'lrc' : 'txt';
+              const key = `${accountId}:${currentFolderId}:${normalizeSidecarName(base)}`;
+              if (fmt === 'lrc' || !this.sidecarLyricsByTrackBase.has(key)) {
+                this.sidecarLyricsByTrackBase.set(key, { fileId: item.id, format: fmt });
+              }
+              continue;
+            }
             // Shortcuts: do not expand shortcut folders outside selected application boundary
             if (item.mimeType === SHORTCUT_MIME) {
               continue;
@@ -317,6 +471,7 @@ export class CloudLibraryService {
 
             discoveredFileIds.add(item.id);
             const trackId = makeGdriveTrackId(accountId, item.id);
+            this.scannedFiles.set(trackId, { parentId: currentFolderId, name: item.name });
             const existing = this.db
               .prepare('SELECT revision_id FROM cloud_tracks WHERE track_id = ?')
               .get(trackId) as { revision_id: string | null } | undefined;
@@ -444,6 +599,7 @@ export class CloudLibraryService {
         for (const change of page.changes) {
           const trackId = makeGdriveTrackId(accountId, change.fileId);
           if (change.removed || change.file?.trashed) {
+            this.scannedFiles.delete(trackId);
             const res = this.db
               .prepare("UPDATE cloud_tracks SET status = 'trashed', updated_at = ? WHERE track_id = ?")
               .run(new Date().toISOString(), trackId);
@@ -453,6 +609,8 @@ export class CloudLibraryService {
               .prepare('SELECT folder_id FROM cloud_tracks WHERE track_id = ?')
               .get(trackId) as { folder_id: string } | undefined;
             if (existing) {
+              const parentId = change.file.parents?.[0] ?? this.scannedFiles.get(trackId)?.parentId;
+              if (parentId) this.scannedFiles.set(trackId, { parentId, name: change.file.name });
               const title = path.basename(change.file.name, path.extname(change.file.name)) || change.file.name;
               this.db
                 .prepare(
@@ -490,5 +648,147 @@ export class CloudLibraryService {
       }
       throw err;
     }
+  }
+
+  private async recoverEmbeddedMetadata(accountId: string, fileId: string): Promise<void> {
+    try {
+      const file = await this.provider.getFileMetadata(accountId, fileId);
+      if (file.id === fileId && !file.trashed) await this.extractBoundedMetadata(accountId, file);
+    } catch {
+      // The provider may be offline when a previously indexed track is opened.
+    }
+  }
+
+  async getCloudArtworkData(
+    accountId: string,
+    fileId: string,
+  ): Promise<{ buffer: Buffer; mimeType: string } | null> {
+    const key = this.safeKey(accountId, fileId);
+    const mem = this.artworkMemCache.get(key);
+    if (mem) return mem;
+
+    if (this.artworkCacheDir) {
+      const binPath = path.join(this.artworkCacheDir, `${key}.bin`);
+      const mimePath = path.join(this.artworkCacheDir, `${key}.mime`);
+      if (fs.existsSync(binPath)) {
+        try {
+          const buffer = fs.readFileSync(binPath);
+          const mimeType = fs.existsSync(mimePath) ? fs.readFileSync(mimePath, 'utf8').trim() : 'image/jpeg';
+          this.artworkMemCache.set(key, { buffer, mimeType });
+          return { buffer, mimeType };
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    // Check folder sidecar cover if indexed
+    const row = this.db
+      .prepare('SELECT folder_id FROM cloud_tracks WHERE account_id = ? AND file_id = ?')
+      .get(accountId, fileId) as { folder_id: string } | undefined;
+    const scanned = this.scannedFiles.get(makeGdriveTrackId(accountId, fileId));
+    const sidecarFileId = row && scanned ? this.sidecarCoverByFolder.get(`${accountId}:${scanned.parentId}`) : undefined;
+    if (sidecarFileId) {
+      try {
+        const { buffer, headers } = await this.readRange(accountId, sidecarFileId, 0, 1048576);
+        if (buffer.length > 0) {
+          const mimeType = headers['content-type'] || 'image/jpeg';
+          this.storeArtworkCache(accountId, fileId, buffer, mimeType);
+          return { buffer, mimeType };
+        }
+      } catch {
+        // ignore sidecar fetch failure
+      }
+    }
+    if (row) await this.recoverEmbeddedMetadata(accountId, fileId);
+    return this.artworkMemCache.get(key) ?? null;
+  }
+
+  async getCloudTrackLyrics(trackId: string): Promise<ResolvedTrackLyrics> {
+    const empty: ResolvedTrackLyrics = {
+      trackId,
+      source: 'none',
+      format: 'none',
+      rawContent: '',
+      timedLines: [],
+      plainLines: [],
+      hasCustomLyrics: false,
+      sidecarPath: null,
+    };
+    const parsedId = parseGdriveTrackId(trackId);
+    if (!parsedId) return empty;
+    const { accountId, fileId } = parsedId;
+    const key = this.safeKey(accountId, fileId);
+
+    const buildFromRaw = (raw: string, source: 'sidecar' | 'embedded'): ResolvedTrackLyrics => {
+      const cleaned = raw.replace(/^\uFEFF/, '');
+      const lrc = parseLrcContent(cleaned);
+      if (lrc.lines.length > 0) {
+        return {
+          trackId,
+          source,
+          format: 'lrc',
+          rawContent: cleaned,
+          timedLines: lrc.lines.map((l) => ({ timeSec: l.timeSec, text: l.text })),
+          plainLines: lrc.lines.map((l) => l.text),
+          hasCustomLyrics: false,
+          sidecarPath: null,
+        };
+      }
+      const plainLines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      return {
+        trackId,
+        source,
+        format: plainLines.length > 0 ? 'txt' : 'none',
+        rawContent: cleaned,
+        timedLines: [],
+        plainLines,
+        hasCustomLyrics: false,
+        sidecarPath: null,
+      };
+    };
+
+    // Sidecars are indexed within the actual scanned parent, including nested folders.
+    const row = this.db
+      .prepare('SELECT title FROM cloud_tracks WHERE track_id = ?')
+      .get(trackId) as { title: string } | undefined;
+    const scanned = this.scannedFiles.get(trackId);
+    if (row && scanned) {
+      const stem = path.basename(scanned.name, path.extname(scanned.name));
+      const matches = [stem, row.title].map(name => this.sidecarLyricsByTrackBase.get(
+        `${accountId}:${scanned.parentId}:${normalizeSidecarName(name)}`,
+      ));
+      const sidecar = matches.find(item => item?.format === 'lrc') ?? matches.find(item => item);
+      if (sidecar) {
+        try {
+          const { buffer } = await this.readRange(accountId, sidecar.fileId, 0, 262144);
+          const text = buffer.toString('utf8');
+          if (text.trim()) return buildFromRaw(text, 'sidecar');
+        } catch {
+          // fallback to embedded
+        }
+      }
+    }
+
+    // 2. Check cached embedded lyrics
+    const mem = this.lyricsMemCache.get(key);
+    if (mem) return buildFromRaw(mem, 'embedded');
+    if (this.lyricsCacheDir) {
+      const txtPath = path.join(this.lyricsCacheDir, `${key}.txt`);
+      if (fs.existsSync(txtPath)) {
+        try {
+          const raw = fs.readFileSync(txtPath, 'utf8');
+          if (raw.trim().length > 0) {
+            this.lyricsMemCache.set(key, raw);
+            return buildFromRaw(raw, 'embedded');
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (row) await this.recoverEmbeddedMetadata(accountId, fileId);
+    const recovered = this.lyricsMemCache.get(key);
+    return recovered ? buildFromRaw(recovered, 'embedded') : empty;
   }
 }

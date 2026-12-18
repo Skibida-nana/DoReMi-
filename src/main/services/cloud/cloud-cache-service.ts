@@ -6,6 +6,7 @@ import type {
   CloudCacheStats,
   CloudOfflineDownloadProgress,
   CloudProviderAdapter,
+  CloudStorageBreakdown,
 } from '../../../shared/contracts/cloud-drive';
 import { makeGdriveTrackId } from '../../../shared/contracts/cloud-drive';
 
@@ -15,9 +16,24 @@ function makeCacheKey(accountId: string, fileId: string, revisionId: string | nu
   return `${accountId}:${fileId}:${revisionId ?? 'default'}`;
 }
 
+async function moveFileSafe(srcPath: string, destPath: string): Promise<void> {
+  try {
+    await fs.promises.rename(srcPath, destPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'EXDEV') {
+      await fs.promises.copyFile(srcPath, destPath);
+      await fs.promises.unlink(srcPath);
+      return;
+    }
+    throw err;
+  }
+}
+
 export class CloudCacheService {
   private readonly db: Database.Database;
   private readonly cacheRoot: string;
+  private offlineRoot: string;
   private maxTempCacheBytes: number;
   private readonly activeTrackKeys = new Set<string>();
   private readonly activeDownloads = new Map<string, AbortController>();
@@ -25,11 +41,25 @@ export class CloudCacheService {
   constructor(options: {
     db: Database.Database;
     userDataDir: string;
+    offlineRoot?: string;
     maxTempCacheBytes?: number;
   }) {
     this.db = options.db;
     this.cacheRoot = path.resolve(options.userDataDir, 'cloud-cache');
+    this.offlineRoot = options.offlineRoot ? path.resolve(options.offlineRoot) : this.cacheRoot;
     this.maxTempCacheBytes = options.maxTempCacheBytes ?? DEFAULT_CLOUD_TEMP_CACHE_BYTES;
+  }
+
+  getTempCacheRoot(): string {
+    return this.cacheRoot;
+  }
+
+  getOfflineRoot(): string {
+    return this.offlineRoot;
+  }
+
+  setOfflineRoot(dir: string): void {
+    this.offlineRoot = path.resolve(dir);
   }
 
   getMaxTempCacheBytes(): number {
@@ -51,8 +81,9 @@ export class CloudCacheService {
 
   private getSafeAccountDir(accountId: string, kind: 'temp' | 'offline'): string {
     const safeAcc = accountId.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const target = path.resolve(this.cacheRoot, safeAcc, kind);
-    if (!target.startsWith(this.cacheRoot + path.sep)) {
+    const baseRoot = kind === 'offline' ? this.offlineRoot : this.cacheRoot;
+    const target = path.resolve(baseRoot, safeAcc, kind);
+    if (!target.startsWith(baseRoot + path.sep)) {
       throw new Error('Đường dẫn cache không hợp lệ.');
     }
     return target;
@@ -60,7 +91,10 @@ export class CloudCacheService {
 
   private isInsideCacheRoot(candidatePath: string): boolean {
     const resolved = path.resolve(candidatePath);
-    return resolved.startsWith(this.cacheRoot + path.sep);
+    return (
+      resolved.startsWith(this.cacheRoot + path.sep) ||
+      resolved.startsWith(this.offlineRoot + path.sep)
+    );
   }
 
   getCompleteCachedFile(
@@ -352,12 +386,211 @@ export class CloudCacheService {
     let deleted = false;
     for (const row of rows) {
       if (this.isInsideCacheRoot(row.local_path) && fs.existsSync(row.local_path)) {
-        fs.unlinkSync(row.local_path);
+        try {
+          fs.unlinkSync(row.local_path);
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException)?.code;
+          if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES') {
+            throw new Error('Tệp nhạc đang được mở để phát. Vui lòng tạm dừng hoặc chuyển bài rồi thử xóa lại.');
+          }
+          if (code !== 'ENOENT') {
+            throw err;
+          }
+        }
       }
       this.db.prepare('DELETE FROM cloud_cache_entries WHERE cache_key = ?').run(row.cache_key);
       deleted = true;
     }
     return deleted;
+  }
+
+  async registerOfflineFile(input: {
+    accountId: string;
+    fileId: string;
+    revisionId: string | null;
+    localPath: string;
+    sizeBytes: number;
+    expectedSizeBytes?: number | null;
+    md5Checksum?: string | null;
+  }): Promise<void> {
+    const now = new Date().toISOString();
+    const cacheKey = makeCacheKey(input.accountId, input.fileId, input.revisionId);
+    const oldRows = this.db
+      .prepare('SELECT cache_key, local_path FROM cloud_cache_entries WHERE account_id = ? AND file_id = ? AND cache_key != ?')
+      .all(input.accountId, input.fileId, cacheKey) as Array<{ cache_key: string; local_path: string }>;
+    for (const old of oldRows) {
+      if (this.isInsideCacheRoot(old.local_path) && fs.existsSync(old.local_path)) {
+        await fs.promises.unlink(old.local_path).catch(() => {});
+      }
+      this.db.prepare('DELETE FROM cloud_cache_entries WHERE cache_key = ?').run(old.cache_key);
+    }
+
+    this.db
+      .prepare(
+        `INSERT INTO cloud_cache_entries (
+           cache_key, account_id, file_id, revision_id, local_path,
+           size_bytes, expected_size_bytes, md5_checksum,
+           is_pinned_offline, is_complete, last_accessed_at, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           local_path = excluded.local_path,
+           size_bytes = excluded.size_bytes,
+           is_pinned_offline = 1,
+           is_complete = 1,
+           last_accessed_at = excluded.last_accessed_at`,
+      )
+      .run(
+        cacheKey,
+        input.accountId,
+        input.fileId,
+        input.revisionId,
+        path.resolve(input.localPath),
+        input.sizeBytes,
+        input.expectedSizeBytes ?? input.sizeBytes,
+        input.md5Checksum ?? null,
+        now,
+        now,
+      );
+  }
+
+  getOfflineTargetPath(accountId: string, fileId: string, revisionId: string | null): string {
+    const dir = this.getSafeAccountDir(accountId, 'offline');
+    const safeFile = `${fileId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${(revisionId ?? 'v1').replace(/[^a-zA-Z0-9_-]/g, '_')}.bin`;
+    return path.join(dir, safeFile);
+  }
+
+  async migrateOfflineStorage(
+    targetDir: string,
+    options?: { deleteOldAfterVerify?: boolean },
+  ): Promise<{ migratedCount: number; totalBytes: number; newRoot: string }> {
+    const resolvedTarget = path.resolve(targetDir);
+    if (resolvedTarget === this.offlineRoot) {
+      return { migratedCount: 0, totalBytes: 0, newRoot: this.offlineRoot };
+    }
+    await fs.promises.mkdir(resolvedTarget, { recursive: true });
+    await fs.promises.access(resolvedTarget, fs.constants.R_OK | fs.constants.W_OK);
+
+    const rows = this.db
+      .prepare(
+        'SELECT cache_key, account_id, file_id, revision_id, local_path, size_bytes FROM cloud_cache_entries WHERE is_pinned_offline = 1 AND is_complete = 1',
+      )
+      .all() as Array<{
+      cache_key: string;
+      account_id: string;
+      file_id: string;
+      revision_id: string | null;
+      local_path: string;
+      size_bytes: number;
+    }>;
+
+    const totalBytes = rows.reduce((sum, r) => sum + (r.size_bytes || 0), 0);
+    if (typeof fs.statfsSync === 'function') {
+      const statfs = fs.statfsSync(resolvedTarget);
+      const freeBytes = Number(statfs.bavail) * Number(statfs.bsize);
+      if (Number.isFinite(freeBytes) && totalBytes > 0 && freeBytes < totalBytes + 32 * 1024 * 1024) {
+        throw new Error('Dung lượng trống tại thư mục đích không đủ để di chuyển nhạc offline.');
+      }
+    }
+
+    const copied: Array<{ cacheKey: string; oldPath: string; newPath: string }> = [];
+    try {
+      for (const row of rows) {
+        if (!fs.existsSync(row.local_path)) {
+          throw new Error(`Thiếu tệp nguồn offline khi di chuyển: ${path.basename(row.local_path)}`);
+        }
+        const safeAcc = row.account_id.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const destAccDir = path.resolve(resolvedTarget, safeAcc, 'offline');
+        await fs.promises.mkdir(destAccDir, { recursive: true });
+        const destPath = path.join(destAccDir, path.basename(row.local_path));
+        const tmpDest = `${destPath}.migrating`;
+        await fs.promises.copyFile(row.local_path, tmpDest);
+        const st = await fs.promises.stat(tmpDest);
+        if (st.size !== row.size_bytes) {
+          await fs.promises.unlink(tmpDest).catch(() => {});
+          throw new Error('Kiểm tra kích thước tệp sao chép thất bại trong quá trình di chuyển.');
+        }
+        await moveFileSafe(tmpDest, destPath);
+        copied.push({ cacheKey: row.cache_key, oldPath: row.local_path, newPath: destPath });
+      }
+
+      const updateStmt = this.db.prepare('UPDATE cloud_cache_entries SET local_path = ? WHERE cache_key = ?');
+      const tx = this.db.transaction(() => {
+        for (const item of copied) {
+          updateStmt.run(item.newPath, item.cacheKey);
+        }
+      });
+      tx();
+
+      this.offlineRoot = resolvedTarget;
+      if (options?.deleteOldAfterVerify !== false) {
+        for (const item of copied) {
+          if (item.oldPath !== item.newPath && fs.existsSync(item.oldPath)) {
+            await fs.promises.unlink(item.oldPath).catch(() => {});
+          }
+        }
+      }
+
+      return { migratedCount: copied.length, totalBytes, newRoot: this.offlineRoot };
+    } catch (err) {
+      // Rollback any copied files at target on failure
+      for (const item of copied) {
+        if (item.oldPath !== item.newPath && fs.existsSync(item.newPath)) {
+          await fs.promises.unlink(item.newPath).catch(() => {});
+        }
+      }
+      throw err;
+    }
+  }
+
+  getStorageBreakdown(defaultExportDir: string): CloudStorageBreakdown {
+    const stats = this.getCacheStats();
+    const dirSize = (dir: string): number => {
+      if (!fs.existsSync(dir)) return 0;
+      let total = 0;
+      try {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            total += dirSize(full);
+          } else if (entry.isFile()) {
+            try {
+              total += fs.statSync(full).size;
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return total;
+    };
+
+    const artworkBytes = dirSize(path.join(this.cacheRoot, 'artwork'));
+    const metadataLyricsBytes = dirSize(path.join(this.cacheRoot, 'lyrics'));
+    let freeSpaceBytes: number | null = null;
+    try {
+      if (typeof fs.statfsSync === 'function') {
+        const target = fs.existsSync(this.offlineRoot) ? this.offlineRoot : this.cacheRoot;
+        if (fs.existsSync(target)) {
+          const st = fs.statfsSync(target);
+          freeSpaceBytes = Number(st.bavail) * Number(st.bsize);
+        }
+      }
+    } catch {
+      freeSpaceBytes = null;
+    }
+
+    return {
+      offlineMusicBytes: stats.offlinePinnedBytes,
+      tempCacheBytes: stats.tempCacheBytes,
+      artworkBytes,
+      metadataLyricsBytes,
+      waveformBytes: 0,
+      offlineStorageDir: this.offlineRoot,
+      defaultExportDir,
+      freeSpaceBytes,
+    };
   }
 
   purgeAccountCache(accountId: string): void {

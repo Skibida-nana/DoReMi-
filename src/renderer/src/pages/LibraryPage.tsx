@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   AlertTriangle,
   CheckSquare,
   Disc3,
+  Download,
   FilePlus2,
   FolderPlus,
   Heart,
@@ -32,7 +33,11 @@ import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
 import { AlbumCoverflow } from '../components/AlbumCoverflow';
 import { LibraryBackToTopButton } from '../components/LibraryBackToTopButton';
 import { LibraryFoldersTab } from '../components/LibraryFoldersTab';
-import { LibrarySourcePicker } from '../components/LibrarySourcePicker';
+import { LibrarySourceHub } from '../components/LibrarySourceHub';
+import { DownloadDestinationModal } from '../components/cloud/DownloadDestinationModal';
+import { DownloadManagerModal } from '../components/cloud/DownloadManagerModal';
+import { isGdriveTrackId } from '../../../shared/contracts/cloud-drive';
+import { cloudStore, useCloudDriveSnapshot } from '../stores/cloud-store';
 import { CustomSelect } from '../components/CustomSelect';
 import { LibraryTrackMenu } from '../components/LibraryTrackMenu';
 import { trackLibrarySource, type LibrarySourceId } from '../../../shared/contracts/library-source';
@@ -108,12 +113,11 @@ function availabilityChipInfo(track: PrototypeTrack): { label: string; className
 
 export function LibraryPage() {
   const { librarySourceId } = useUiState();
-  const { source, sources } = useLibrarySource(librarySourceId);
-  const sourcePicker = <LibrarySourcePicker sources={sources} value={source.id} />;
-  return <LocalLibraryPage sourceId={source.id} sourcePicker={sourcePicker} />;
+  const { source } = useLibrarySource(librarySourceId);
+  return <LocalLibraryPage sourceId={source.id} />;
 }
 
-function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceId; sourcePicker: ReactNode }) {
+function LocalLibraryPage({ sourceId }: { sourceId: LibrarySourceId }) {
   const ui = useUiState();
   const library = useLibraryState();
   const connect = useConnectState();
@@ -156,6 +160,8 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
   const [confirmDeletePlaylistId, setConfirmDeletePlaylistId] = useState<string | null>(null);
   const [showManageMenu, setShowManageMenu] = useState(false);
   const [showFilterBar, setShowFilterBar] = useState(false);
+  const [downloadTargetTrackId, setDownloadTargetTrackId] = useState<string | null>(null);
+  const [showDownloadManager, setShowDownloadManager] = useState(false);
   const [analyzerTrack, setAnalyzerTrack] = useState<{
     id: string;
     title: string;
@@ -169,12 +175,13 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
 
   const pageRootRef = useRef<HTMLDivElement | null>(null);
   const trackListContainerRef = useRef<HTMLDivElement | null>(null);
+  const cloud = useCloudDriveSnapshot();
 
   const allTracks = useMemo(() => {
     const unified = uiStore.getUnifiedTracks();
     if (sourceId === 'all') return unified;
     return unified.filter((t) => (t.sourceId ?? (t.source === 'remote' ? trackLibrarySource(t.id) : 'local')) === sourceId);
-  }, [library.tracks, connect.unifiedRemoteTracks, sourceId]);
+  }, [library.tracks, connect.unifiedRemoteTracks, cloud.tracks, sourceId]);
   const playableTrackCount = useMemo(
     () => allTracks.filter((t) => t.status === 'available').length,
     [allTracks],
@@ -184,7 +191,7 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
     if (sourceId === 'all') return albums;
     const activeAlbumIds = new Set(allTracks.map((t) => t.albumId));
     return albums.filter((a) => activeAlbumIds.has(a.id));
-  }, [library.tracks, connect.unifiedRemoteTracks, sourceId, allTracks]);
+  }, [library.tracks, connect.unifiedRemoteTracks, cloud.tracks, sourceId, allTracks]);
   const favoriteSet = useMemo(() => uiStore.getFavoriteIdSet(), [ui.favoriteIds]);
 
   const issueTracksCount = useMemo(
@@ -567,10 +574,7 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
       {/* Header + Collection-First Primary Actions */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--text-muted)] uppercase">
-            Bộ sưu tập âm nhạc
-          </p>
-          <h1 data-browse-heading tabIndex={-1} className="font-display mt-1 text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+          <h1 data-browse-heading tabIndex={-1} className="not-type-page-title text-[var(--text-primary)]">
             Thư viện nhạc
           </h1>
         </div>
@@ -581,7 +585,6 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
               Đang đồng bộ nguồn...
             </span>
           )}
-          {sourcePicker}
 
           <button
             type="button"
@@ -722,6 +725,12 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
           )}
         </div>
       </div>
+
+      {/* Source Hub (Local, Google Drive, NỐT Server, All Sources & Download Manager) */}
+      <LibrarySourceHub
+        activeSourceId={sourceId}
+        onOpenDownloadManager={() => setShowDownloadManager(true)}
+      />
 
       {/* Live Scan Progress / Scan Report Banner */}
       {library.isScanning && library.scanProgress && (
@@ -1377,6 +1386,61 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
                         />
                       </button>
 
+                      {isGdriveTrackId(track.id) && (() => {
+                        const cloudTrack = cloud.tracks.find((c) => c.trackId === track.id);
+                        if (!cloudTrack) return null;
+                        if (cloudTrack.isPinnedOffline) {
+                          return (
+                            <button
+                              type="button"
+                              data-testid={`library-remove-offline-${track.id}`}
+                              onClick={() =>
+                                void cloudStore.removeOffline(track.id)
+                                  .then(() => uiStore.showToast(`Đã xóa bản tải xuống của "${track.title}".`))
+                                  .catch((err) =>
+                                    uiStore.showToast(
+                                      err instanceof Error ? err.message : 'Không thể xóa bản tải xuống.',
+                                    ),
+                                  )
+                              }
+                              title="Xóa bản tải xuống"
+                              aria-label={`Xóa bản tải xuống ${track.title}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-full text-amber-400 transition hover:bg-[var(--surface-hover)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          );
+                        }
+                        return (
+                          <button
+                            type="button"
+                            data-testid={`library-download-track-${track.id}`}
+                            onClick={() => {
+                              const prefs = cloud.downloadPreferences;
+                              if (prefs && !prefs.askForDestination && prefs.defaultMode === 'offline') {
+                                void cloudStore
+                                  .startDownload({ trackId: track.id, mode: 'offline' })
+                                  .then(() =>
+                                    uiStore.showToast(`Đang tải offline "${track.title}"...`),
+                                  )
+                                  .catch((err) =>
+                                    uiStore.showToast(
+                                      err instanceof Error ? err.message : 'Không thể tải xuống.',
+                                    ),
+                                  );
+                              } else {
+                                setDownloadTargetTrackId(track.id);
+                              }
+                            }}
+                            title="Tải xuống"
+                            aria-label={`Tải xuống ${track.title}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })()}
+
                       <button
                         type="button"
                         onClick={() =>
@@ -1820,6 +1884,22 @@ function LocalLibraryPage({ sourceId, sourcePicker }: { sourceId: LibrarySourceI
         reducedMotion={Boolean(ui.preferences.reducedMotion)}
         contentKey={`${ui.libraryTab}:${filteredTracks.length}:${query}`}
       />
+
+      {downloadTargetTrackId && (() => {
+        const targetTrack = cloud.tracks.find((c) => c.trackId === downloadTargetTrackId);
+        if (!targetTrack) return null;
+        return (
+          <DownloadDestinationModal
+            track={targetTrack}
+            onClose={() => setDownloadTargetTrackId(null)}
+            onStarted={() => setShowDownloadManager(true)}
+          />
+        );
+      })()}
+
+      {showDownloadManager && (
+        <DownloadManagerModal onClose={() => setShowDownloadManager(false)} />
+      )}
     </div>
   );
 }

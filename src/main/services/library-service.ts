@@ -77,6 +77,8 @@ export interface LibraryServiceOptions {
   exclusionRepo?: ExclusionRepository;
   /** Optional IRO dynamic background concurrency provider (1..4) */
   getBackgroundConcurrency?: () => number;
+  /** Optional predicate to exclude app-managed cloud offline/cache directories from local scan */
+  isManagedCloudPath?: (filePath: string) => boolean;
 }
 
 interface PreparedTrackPayload {
@@ -112,6 +114,7 @@ export class LibraryService {
   private readonly exclusionRepo?: ExclusionRepository;
   private readonly getBackgroundConcurrency?: () => number;
   private activeScanAbort: AbortController | null = null;
+  private readonly isManagedCloudPath?: (filePath: string) => boolean;
   private revisionCounter = 1;
   private readonly deltaListeners = new Set<(event: LibraryDeltaEvent) => void>();
 
@@ -125,6 +128,7 @@ export class LibraryService {
     this.metadataOverrideRepo = options.metadataOverrideRepo;
     this.exclusionRepo = options.exclusionRepo;
     this.getBackgroundConcurrency = options.getBackgroundConcurrency;
+    this.isManagedCloudPath = options.isManagedCloudPath;
   }
 
   getSnapshot(): LibrarySnapshot {
@@ -636,7 +640,13 @@ export class LibraryService {
       signal?: AbortSignal;
     },
   ): Promise<ImportSummary> {
-    if (filePaths.length === 0) {
+    const filteredPaths = filePaths.filter((rawPath) => {
+      const resolved = path.resolve(rawPath);
+      if (/[\\/]cloud-cache([\\/]|$)/i.test(resolved)) return false;
+      if (this.isManagedCloudPath?.(resolved)) return false;
+      return true;
+    });
+    if (filteredPaths.length === 0) {
       return createEmptySummary(true);
     }
 
@@ -652,7 +662,7 @@ export class LibraryService {
     const errors: ImportErrorItem[] = [];
     const payloads: PreparedTrackPayload[] = [];
     const seenNormalized = new Set<string>();
-    const total = filePaths.length;
+    const total = filteredPaths.length;
     let excludedSkippedCount = 0;
     let duplicateSkippedCount = 0;
 
@@ -672,7 +682,7 @@ export class LibraryService {
         break;
       }
 
-      const slice = filePaths.slice(start, start + CONCURRENCY);
+      const slice = filteredPaths.slice(start, start + CONCURRENCY);
       const batchPayloads = await Promise.all(
         slice.map(async (rawPath, offset) => {
           const idx = start + offset;

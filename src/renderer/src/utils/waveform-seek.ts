@@ -1,3 +1,5 @@
+import { buildTrackMediaUrl } from '../../../shared/contracts/media-protocol';
+
 export interface RawWaveformBin {
   min: number;
   max: number;
@@ -50,6 +52,91 @@ export class BoundedWaveformCache {
 }
 
 export const sharedWaveformCache = new BoundedWaveformCache(MAX_WAVEFORM_CACHE_ENTRIES);
+
+const MAX_WEBAUDIO_DECODE_BYTES = 150 * 1024 * 1024;
+const inflightWebAudioWaveforms = new Map<string, Promise<number[] | null>>();
+
+export function extractTimeDomainWaveformBins(
+  channelData: Float32Array,
+  targetBins = 256,
+): RawWaveformBin[] {
+  const len = channelData.length;
+  if (len === 0 || targetBins <= 0) return [];
+  const count = Math.min(targetBins, len);
+  const step = len / count;
+  const bins: RawWaveformBin[] = new Array(count);
+
+  for (let i = 0; i < count; i += 1) {
+    const start = Math.floor(i * step);
+    const end = Math.max(start + 1, Math.min(len, Math.floor((i + 1) * step)));
+    const stride = Math.max(1, Math.floor((end - start) / 64));
+    let min = 1;
+    let max = -1;
+    let sumSq = 0;
+    let samples = 0;
+    for (let j = start; j < end; j += stride) {
+      const s = channelData[j] ?? 0;
+      if (s < min) min = s;
+      if (s > max) max = s;
+      sumSq += s * s;
+      samples += 1;
+    }
+    if (samples === 0) {
+      bins[i] = { min: 0, max: 0, rms: 0 };
+    } else {
+      bins[i] = { min, max, rms: Math.sqrt(sumSq / samples) };
+    }
+  }
+  return bins;
+}
+
+export async function decodeTrackWaveformViaWebAudio(
+  trackId: string,
+  fileSizeBytes?: number | null,
+): Promise<number[] | null> {
+  if (!trackId || typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return null;
+  }
+  if (fileSizeBytes && fileSizeBytes > MAX_WEBAUDIO_DECODE_BYTES) {
+    return null;
+  }
+  const existing = inflightWebAudioWaveforms.get(trackId);
+  if (existing) return existing;
+
+  const task = (async (): Promise<number[] | null> => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    let ctx: AudioContext | null = null;
+    try {
+      const url = buildTrackMediaUrl(trackId);
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const arr = await resp.arrayBuffer();
+      if (arr.byteLength === 0 || arr.byteLength > MAX_WEBAUDIO_DECODE_BYTES) {
+        return null;
+      }
+      ctx = new AudioCtx();
+      const decoded = await ctx.decodeAudioData(arr);
+      const channel = decoded.getChannelData(0);
+      const rawBins = extractTimeDomainWaveformBins(channel, 256);
+      if (rawBins.length === 0) return null;
+      return downsampleWaveformBins(rawBins, 256);
+    } catch {
+      return null;
+    } finally {
+      if (ctx) {
+        void ctx.close().catch(() => {});
+      }
+      inflightWebAudioWaveforms.delete(trackId);
+    }
+  })();
+
+  inflightWebAudioWaveforms.set(trackId, task);
+  return task;
+}
 
 export function computeAdaptiveWaveformBarCount(widthPx: number): number {
   if (!Number.isFinite(widthPx) || widthPx <= 0) return 84;

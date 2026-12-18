@@ -27,6 +27,9 @@ import {
 } from '../src/renderer/src/utils/focus-radial-layout';
 import { resolveSynchronizedAccentPalette } from '../src/renderer/src/utils/theme-presets';
 import { PlaybackQueueController } from '../src/renderer/src/player/playback-queue';
+import { parseGoogleDriveFolderInput } from '../src/shared/contracts/cloud-drive';
+import { buildGdriveArtworkUrl } from '../src/shared/contracts/media-protocol';
+import { unifiedLibrarySources } from '../src/shared/contracts/library-source';
 import {
   applyExplicitModeSelection,
   createAuthoritativePresentationState,
@@ -548,4 +551,99 @@ test('FIX2 Hybrid Waveform Seek Bar & Symmetric Mirrored Orbital Soundwave', () 
     'utf8',
   );
   assert.ok(wfSrc.includes('if (isRemoteTrack'));
+});
+
+test('UNIFIED-FIX3: Desktop Mini Player waveform + theme sync, Orbital contrast, Cloud Drive playability/artwork/lyrics, and source-based library', () => {
+  // 1. Desktop Mini Player waveform & cross-window accent sync
+  const dmpSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'components', 'DesktopMiniPlayerApp.tsx'),
+    'utf8',
+  );
+  assert.ok(dmpSrc.includes('<HybridWaveformSeekBar'));
+  assert.ok(dmpSrc.includes('--user-accent'));
+  const bridgeSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'player', 'mini-player-bridge.ts'),
+    'utf8',
+  );
+  assert.ok(bridgeSrc.includes('getUserAccentPalette'));
+  assert.ok(bridgeSrc.includes('waveformBars'));
+
+  // 2. Orbital lyrics contrast & right-side soundwave attenuation
+  const orbLyricsSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'components', 'OrbitalMinimalLyrics.tsx'),
+    'utf8',
+  );
+  assert.ok(orbLyricsSrc.includes('var(--text-primary)'));
+  const npSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'pages', 'NowPlayingPage.tsx'),
+    'utf8',
+  );
+  assert.ok(npSrc.includes('isOrbitalLyricsOpen'));
+  assert.ok(npSrc.includes('getCloudTrackLyrics'));
+
+  // 3. Google Drive playability, artwork URL, and native-skip wiring
+  assert.equal(buildGdriveArtworkUrl('acc-1', 'file-1'), 'lossless-media://gdrive-artwork/acc-1/file-1');
+  const cloudStoreSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'stores', 'cloud-store.ts'),
+    'utf8',
+  );
+  assert.ok(cloudStoreSrc.includes('buildGdriveArtworkUrl'));
+  const playerStoreSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'stores', 'player-store.ts'),
+    'utf8',
+  );
+  assert.ok(playerStoreSrc.includes('parseGdriveTrackId'));
+  assert.ok(playerStoreSrc.includes('cloudStore.getTrackRecords()'));
+  const engineSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'player', 'audio-engine.ts'),
+    'utf8',
+  );
+  assert.ok(engineSrc.includes('!parseGdriveTrackId(track.id)'));
+
+  // 4. Source-based library classification (local vs online, transport separation without track duplication)
+  const sources = unifiedLibrarySources(
+    {
+      status: 'connected',
+      activeHost: {
+        hostId: 'host-1',
+        displayName: 'Home PC',
+      } as unknown as NonNullable<import('../src/shared/types/connect').ConnectClientSnapshot['activeHost']>,
+      activeTransport: 'remote-https',
+      activeEndpointDisplay: 'https://demo.trycloudflare.com',
+      rememberedHosts: [],
+      discoveredHosts: [],
+      summary: null,
+      isDiscovering: false,
+      lastError: null,
+      lastErrorCode: null,
+      reconnectAttempt: 0,
+      enrollment: {
+        status: 'idle',
+      },
+    },
+    { gdriveAvailable: true },
+  );
+  assert.equal(sources.find((s) => s.id === 'local')?.category, 'local');
+  assert.equal(sources.find((s) => s.id === 'gdrive')?.category, 'online');
+  assert.equal(sources.find((s) => s.id === 'gdrive')?.activeTransport, 'gdrive_https');
+  assert.equal(sources.find((s) => s.id === 'connect:host-1')?.activeTransport, 'tunnel');
+
+  const libPageSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'pages', 'LibraryPage.tsx'),
+    'utf8',
+  );
+  assert.ok(libPageSrc.includes('cloud.tracks'));
+
+  // 5. Easy Google Connect folder URL / ID parsing
+  assert.equal(
+    parseGoogleDriveFolderInput('https://drive.google.com/drive/folders/1AbCdEfG_123?usp=sharing'),
+    '1AbCdEfG_123',
+  );
+  assert.equal(
+    parseGoogleDriveFolderInput('https://drive.google.com/drive/u/0/folders/1XyZ_99'),
+    '1XyZ_99',
+  );
+  assert.equal(parseGoogleDriveFolderInput('https://drive.google.com/open?id=1OpenId_77'), '1OpenId_77');
+  assert.equal(parseGoogleDriveFolderInput('ROOT'), 'root');
+  assert.equal(parseGoogleDriveFolderInput('raw-folder-id'), 'raw-folder-id');
 });

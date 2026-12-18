@@ -24,6 +24,9 @@ import { normalizeTrackPath } from '../src/main/services/path-utils';
 function resolveFfmpegBin(): string {
   const candidates = [
     process.env.FFMPEG_PATH,
+    process.env.DOREMI_REAL_FFMPEG_DIR
+      ? path.join(process.env.DOREMI_REAL_FFMPEG_DIR, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+      : undefined,
     path.join(os.tmpdir(), 'not-final-audit-ffmpeg', 'ffmpeg-9.1-essentials_build', 'bin', 'ffmpeg.exe'),
     'ffmpeg',
   ].filter(Boolean) as string[];

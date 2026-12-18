@@ -103,6 +103,7 @@ export function computeAnchoredPopoverPosition(input: {
   align?: 'start' | 'end' | 'center';
   offsetPx?: number;
   edgePaddingPx?: number;
+  bottomSafePaddingPx?: number;
 }): AnchoredPopoverPosition {
   const {
     anchor,
@@ -114,12 +115,14 @@ export function computeAnchoredPopoverPosition(input: {
     align = 'end',
     offsetPx = 8,
     edgePaddingPx = 12,
+    bottomSafePaddingPx = edgePaddingPx,
   } = input;
 
   const vw = Math.max(320, viewportWidth);
   const vh = Math.max(240, viewportHeight);
+  const bottomEdge = Math.max(edgePaddingPx, bottomSafePaddingPx);
   const w = Math.min(Math.max(40, panelWidth), vw - edgePaddingPx * 2);
-  const h = Math.min(Math.max(32, panelHeight), vh - edgePaddingPx * 2);
+  const h = Math.min(Math.max(32, panelHeight), vh - edgePaddingPx - bottomEdge);
 
   let rawLeft: number;
   if (align === 'start') {
@@ -131,7 +134,7 @@ export function computeAnchoredPopoverPosition(input: {
   }
   const left = Math.round(Math.max(edgePaddingPx, Math.min(vw - w - edgePaddingPx, rawLeft)));
 
-  const spaceBelow = vh - anchor.bottom - offsetPx - edgePaddingPx;
+  const spaceBelow = vh - anchor.bottom - offsetPx - bottomEdge;
   const spaceAbove = anchor.top - offsetPx - edgePaddingPx;
   let actualPlacement: 'top' | 'bottom' = placement;
   if (placement === 'bottom' && spaceBelow < h && spaceAbove > spaceBelow) {
@@ -142,7 +145,7 @@ export function computeAnchoredPopoverPosition(input: {
 
   const rawTop =
     actualPlacement === 'top' ? anchor.top - h - offsetPx : anchor.bottom + offsetPx;
-  const top = Math.round(Math.max(edgePaddingPx, Math.min(vh - h - edgePaddingPx, rawTop)));
+  const top = Math.round(Math.max(edgePaddingPx, Math.min(vh - h - bottomEdge, rawTop)));
 
   return { top, left, actualPlacement };
 }
@@ -199,6 +202,12 @@ export function AnchoredPopover({
       if (!anchorEl || !panelEl) return;
       const aRect = anchorEl.getBoundingClientRect();
       const pRect = panelEl.getBoundingClientRect();
+      const floatingBar = document.querySelector('[aria-label="Trình phát thu gọn"]');
+      const barTop = floatingBar ? floatingBar.getBoundingClientRect().top : window.innerHeight;
+      const bottomSafePaddingPx =
+        floatingBar && barTop < window.innerHeight && !anchorEl.closest('[aria-label="Trình phát thu gọn"]')
+          ? Math.max(12, Math.round(window.innerHeight - barTop + 10))
+          : 12;
       const pos = computeAnchoredPopoverPosition({
         anchor: {
           top: aRect.top,
@@ -215,6 +224,7 @@ export function AnchoredPopover({
         placement,
         align,
         offsetPx,
+        bottomSafePaddingPx,
       });
       setCoords({ top: pos.top, left: pos.left, ready: true });
     };
@@ -241,9 +251,13 @@ export function AnchoredPopover({
       return;
     }
     const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node | null;
+      const target = event.target as HTMLElement | null;
       if (!target) return;
-      if (anchorRef.current?.contains(target) || panelRef.current?.contains(target)) {
+      if (
+        anchorRef.current?.contains(target) ||
+        panelRef.current?.contains(target) ||
+        target.closest('[role="listbox"]')
+      ) {
         return;
       }
       onClose();
@@ -252,7 +266,32 @@ export function AnchoredPopover({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         onClose();
+        anchorRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (role === 'menu' && panelRef.current) {
+        const items = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'),
+        );
+        if (items.length === 0) return;
+        const activeIdx = items.indexOf(document.activeElement as HTMLElement);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          const next = items[(activeIdx + 1) % items.length];
+          next?.focus();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          const prev = items[(activeIdx - 1 + items.length) % items.length];
+          prev?.focus();
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          items[0]?.focus();
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          items[items.length - 1]?.focus();
+        }
       }
     };
     window.addEventListener('mousedown', onPointerDown, true);
