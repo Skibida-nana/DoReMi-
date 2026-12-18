@@ -109,8 +109,14 @@ test('RC5 Brand Assets: SVG masters, raster PNGs (16..1024), multi-res ICOs, and
   assert.equal(trayIco.readUInt16LE(4), 5, 'build/tray.ico must embed 5 resolutions (16..48)');
 
   const pkg = JSON.parse(read('package.json')) as { name: string; version: string };
+  const lock = JSON.parse(read('package-lock.json')) as {
+    version: string;
+    packages?: Record<string, { version?: string }>;
+  };
   assert.equal(pkg.name, 'lossless-player');
-  assert.equal(pkg.version, '1.0.0');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/, 'package.json version must be valid SemVer');
+  assert.equal(lock.version, pkg.version, 'package-lock.json root version must match package.json');
+  assert.equal(lock.packages?.['']?.version, pkg.version, 'package-lock.json packages[""].version must match package.json');
   assert.match(read('src/main/index.ts'), /app\.setAppUserModelId\(/);
   assert.match(read('src/main/index.ts'), /'com\.notmusic\.desktop'/);
 });
