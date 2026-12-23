@@ -99,6 +99,56 @@ function toLinearChannel(channel255: number): number {
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
+export interface AdaptiveLightingProfile {
+  washOpacity: number;
+  washFilterCss: string;
+  scrimCss: string;
+  vignetteCss: string;
+  exposureLevel: 'bright' | 'balanced' | 'dark';
+}
+
+/**
+ * Computes layered cinematic lighting tokens from artwork luminance so bright
+ * covers are gently damped, dark covers retain edge separation, and Light Theme
+ * preserves clean readability.
+ */
+export function computeAdaptiveLightingProfile(
+  theme: Pick<AdaptiveArtworkTheme, 'midToneRgb' | 'palette'>,
+  isLight: boolean,
+): AdaptiveLightingProfile {
+  const lum = computeRelativeLuminance(theme.midToneRgb);
+  const exposureLevel: AdaptiveLightingProfile['exposureLevel'] =
+    lum > 0.48 ? 'bright' : lum < 0.18 ? 'dark' : 'balanced';
+
+  if (isLight) {
+    const washOpacity = exposureLevel === 'bright' ? 0.56 : 0.66;
+    return {
+      washOpacity,
+      washFilterCss: 'blur(12px) saturate(1.08) brightness(0.96)',
+      scrimCss:
+        'linear-gradient(115deg, rgba(244,246,250,0.62) 0%, rgba(244,246,250,0.44) 55%, rgba(244,246,250,0.28) 100%)',
+      vignetteCss:
+        'radial-gradient(circle at 75% 28%, transparent 28%, rgba(226,230,240,0.34) 100%)',
+      exposureLevel,
+    };
+  }
+
+  // Dark Theme: deeper, calmer cinematic atmosphere (-20% exposure vs IPX-01)
+  const washOpacity = exposureLevel === 'bright' ? 0.42 : exposureLevel === 'dark' ? 0.62 : 0.52;
+  const brightness = exposureLevel === 'bright' ? 0.72 : exposureLevel === 'dark' ? 0.88 : 0.78;
+  const leftScrimAlpha = exposureLevel === 'bright' ? 0.82 : 0.74;
+  const rightScrimAlpha = exposureLevel === 'bright' ? 0.56 : 0.42;
+
+  return {
+    washOpacity,
+    washFilterCss: `blur(14px) saturate(1.08) brightness(${brightness})`,
+    scrimCss: `linear-gradient(115deg, rgba(8,10,15,${leftScrimAlpha}) 0%, rgba(10,12,18,0.58) 48%, rgba(8,10,15,${rightScrimAlpha}) 100%)`,
+    vignetteCss:
+      'radial-gradient(circle at 76% 28%, rgba(8,10,15,0.08) 18%, rgba(6,8,12,0.56) 72%, rgba(4,5,9,0.78) 100%)',
+    exposureLevel,
+  };
+}
+
 export function computeRelativeLuminance(rgb: RgbColor): number {
   return (
     0.2126 * toLinearChannel(rgb.r) +

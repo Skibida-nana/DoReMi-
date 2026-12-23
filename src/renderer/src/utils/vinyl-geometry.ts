@@ -81,6 +81,13 @@ const TONEARM_SWAP_ANGLE_DEG = -26;
 export const TONEARM_BASE_NEEDLE_X = 793;
 export const TONEARM_BASE_NEEDLE_Y = 636;
 
+// Eclipse (Upper-Right Focus Vinyl) lower-right visible pivot (r = 430.2 > 418 disc rim)
+// Points up-left onto the visible lower-left playable grooves (r ~ 233..202 inside [182, 392])
+export const ECLIPSE_TONEARM_PIVOT_X = 645;
+export const ECLIPSE_TONEARM_PIVOT_Y = 905;
+export const ECLIPSE_TONEARM_BASE_NEEDLE_X = 335;
+export const ECLIPSE_TONEARM_BASE_NEEDLE_Y = 665;
+
 export function rotatePoint2D(
   px: number,
   py: number,
@@ -156,6 +163,67 @@ export function computeVinylTonearmGeometry(options: {
     pivotY: TONEARM_PIVOT_Y,
     baseNeedleX: TONEARM_BASE_NEEDLE_X,
     baseNeedleY: TONEARM_BASE_NEEDLE_Y,
+    angleDeg,
+    needleX: tip.x,
+    needleY: tip.y,
+    needleRadiusFromCenter,
+    isNeedleOnGrooves,
+  };
+}
+
+/**
+ * Computes independent lower-right visible tonearm geometry for Upper-Right Eclipse Focus Vinyl
+ * so the gimbal pivot, arm shaft, headshell, and stylus all remain inside the visible viewport.
+ */
+export function computeEclipseTonearmGeometry(options: {
+  isPlaying: boolean;
+  isSwappingOff: boolean;
+  progressRatio?: number;
+  forceOnGroove?: boolean;
+}): VinylTonearmGeometry {
+  const safeRatio =
+    typeof options.progressRatio === 'number' && Number.isFinite(options.progressRatio)
+      ? Math.max(0, Math.min(1, options.progressRatio))
+      : 0;
+
+  let angleDeg: number;
+  if (options.isSwappingOff) {
+    angleDeg = -28;
+  } else if (options.isPlaying || options.forceOnGroove) {
+    angleDeg = -2 + safeRatio * 10;
+  } else {
+    angleDeg = -20;
+  }
+
+  const tip = rotatePoint2D(
+    ECLIPSE_TONEARM_BASE_NEEDLE_X,
+    ECLIPSE_TONEARM_BASE_NEEDLE_Y,
+    ECLIPSE_TONEARM_PIVOT_X,
+    ECLIPSE_TONEARM_PIVOT_Y,
+    angleDeg,
+  );
+
+  const needleRadiusFromCenter = Math.hypot(tip.x - VINYL_CENTER_X, tip.y - VINYL_CENTER_Y);
+  const isNeedleOnGrooves =
+    needleRadiusFromCenter >= VINYL_GROOVE_INNER_RADIUS &&
+    needleRadiusFromCenter <= VINYL_GROOVE_OUTER_RADIUS;
+
+  return {
+    viewBoxWidth: VINYL_VIEWBOX_WIDTH,
+    viewBoxHeight: VINYL_VIEWBOX_HEIGHT,
+    cx: VINYL_CENTER_X,
+    cy: VINYL_CENTER_Y,
+    ringRadius: VINYL_RING_RADIUS,
+    deckRadius: VINYL_DECK_RADIUS,
+    platterRadius: VINYL_PLATTER_RADIUS,
+    discRadius: VINYL_DISC_RADIUS,
+    labelRadius: VINYL_LABEL_RADIUS,
+    grooveInnerRadius: VINYL_GROOVE_INNER_RADIUS,
+    grooveOuterRadius: VINYL_GROOVE_OUTER_RADIUS,
+    pivotX: ECLIPSE_TONEARM_PIVOT_X,
+    pivotY: ECLIPSE_TONEARM_PIVOT_Y,
+    baseNeedleX: ECLIPSE_TONEARM_BASE_NEEDLE_X,
+    baseNeedleY: ECLIPSE_TONEARM_BASE_NEEDLE_Y,
     angleDeg,
     needleX: tip.x,
     needleY: tip.y,

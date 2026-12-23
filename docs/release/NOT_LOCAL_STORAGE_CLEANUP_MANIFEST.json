@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-10T20:02:03+07:00",
+  "verdict": "CLEANUP_COMPLETE_WITH_RETAINED_DATA",
+  "workspace": "g:\\Source code DoReMi",
+  "branch": "feature/nrc-windows-native-core",
+  "driveSummary": {
+    "C": { "beforeFreeGB": 37.09, "afterFreeGB": 37.19, "freedGB": 0.10 },
+    "D": { "beforeFreeGB": 467.93, "afterFreeGB": 467.93, "freedGB": 0.00 },
+    "G": { "beforeFreeGB": 296.42, "afterFreeGB": 336.85, "freedGB": 40.43 },
+    "totalFreedGB": 40.53,
+    "recycleBinBytes": 0
+  },
+  "preservedVersions": {
+    "firstVersion": {
+      "version": "1.0.0",
+      "releaseDate": "2026-12-03",
+      "path": "g:\\Source code DoReMi\\release\\v1.0.0",
+      "sizeMB": 813.88,
+      "status": "PROTECTED"
+    },
+    "finalVersionCandidate": {
+      "version": "1.1.0-not-uxr-fix1-stable-candidate",
+      "releaseDate": "2026-12-10",
+      "path": "g:\\Source code DoReMi\\release\\v1.1.0-not-uxr-fix1-stable-candidate",
+      "notExeSha256": "AC81AAC99641AC9E399578589A5B9084C2905A822B7B49817BA8BA79184CDE58",
+      "sizeMB": 823.04,
+      "status": "PROTECTED"
+    }
+  },
+  "deleted": [
+    {
+      "path": "g:\\Source code DoReMi\\release\\{v1.0.0-rc.1..v1.0.0-rc.9-not-final-uat, phase-6.1-win-unpacked, v1.1.0-not-stable-candidate, v1.1.0-not-uxr-stable-candidate}",
+      "count": 29,
+      "category": "Old releases",
+      "classification": "SAFE_TO_DELETE",
+      "method": "direct_delete",
+      "regenerable": true
+    },
+    {
+      "path": "g:\\Source code DoReMi\\qa\\packaged\\*",
+      "count": 26,
+      "category": "Electron builds",
+      "sizeMB": 10784.33,
+      "classification": "SAFE_TO_DELETE",
+      "method": "direct_delete",
+      "regenerable": true
+    },
+    {
+      "path": "g:\\Source code DoReMi\\qa\\experiments\\nrc14-tauri\\src-tauri\\target",
+      "category": "Rust build artifacts",
+      "sizeMB": 6565.92,
+      "classification": "REGENERABLE",
+      "method": "direct_delete",
+      "regenerable": true
+    },
+    {
+      "path": "g:\\Source code DoReMi\\native\\target\\{release,x86_64-pc-windows-msvc,nrc03-fixtures,iro-backend,nali-backend,nrc02,flycheck0,tmp}",
+      "category": "Rust build artifacts",
+      "sizeMB": 616.46,
+      "classification": "REGENERABLE",
+      "method": "direct_delete",
+      "regenerable": true
+    },
+    {
+      "path": "g:\\Source code DoReMi\\backups",
+      "category": "Duplicate archives",
+      "sizeMB": 284.87,
+      "note": "2 NTFS node_modules junctions unlinked safely prior to directory removal",
+      "classification": "SAFE_TO_DELETE",
+      "method": "unlink_junctions_then_direct_delete",
+      "regenerable": true
+    },
+    {
+      "path": "C:\\Users\\Admin\\AppData\\Local\\lossless-player-updater",
+      "category": "Temporary files",
+      "sizeMB": 133.37,
+      "classification": "SAFE_TO_DELETE",
+      "method": "direct_delete",
+      "regenerable": true
+    }
+  ],
+  "retainedReviewRequired": [
+    {
+      "path": "g:\\Source code DoReMi\\native\\target\\debug",
+      "remainingSizeMB": 816.29,
+      "reason": "Access denied on futures_macro-bf731fe31c83899a.dll (file locked by external process)"
+    },
+    {
+      "path": "C:\\Users\\Admin\\AppData\\Local\\com.losslessplayer.nrc14.tauri*",
+      "sizeMB": 586.00,
+      "reason": "Conservative CLEAN-04 AppData retention"
+    },
+    {
+      "path": "G:\\Source%20code%20DoReMi\\docs\\phase-5.1",
+      "sizeMB": 0.03,
+      "reason": "8 markdown files with SHA-256 differing from main workspace"
+    },
+    {
+      "path": "G:\\test\\DoReMi",
+      "reason": "Early DoReMi build (2026-11-25) retained for manual review"
+    }
+  ],
+  "verification": {
+    "npmRunLint": "PASS",
+    "npmRunSmokeElectron": "PASS",
+    "npmRunCodecsVerify": "PASS",
+    "gitStatusLineCount": 174,
+    "physicalUat": "NOT_RUN"
+  }
+}

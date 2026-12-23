@@ -178,13 +178,13 @@ test('NowPlayingPage mounts V5 Left-Text/Right-Artwork orientation, removes lega
 
 test('FIX4 Focus detached external soundwave, Orbital enlarged lane, borderless Back, and Adaptive Waveform contrast', () => {
   const arcGeom = computeSpectrumRingGeometry('arc', 260);
-  assert.equal(arcGeom.baseRadiusPx, 314);
-  assert.ok(arcGeom.endAngle - arcGeom.startAngle > Math.PI);
+  assert.equal(arcGeom.baseRadiusPx, 298);
+  assert.ok(arcGeom.endAngle - arcGeom.startAngle >= Math.PI * 2 - 0.01);
   assert.ok(arcGeom.maxExtendPx >= 50);
 
   const orbitalGeom = computeSpectrumRingGeometry('orbital', 200);
-  assert.equal(orbitalGeom.baseRadiusPx, Math.round(200 * 1.14 + 14));
-  assert.equal(orbitalGeom.maxExtendPx, 54);
+  assert.equal(orbitalGeom.baseRadiusPx, Math.round(200 * 1.05 + 6));
+  assert.ok(orbitalGeom.maxExtendPx >= 48);
   assert.equal(orbitalGeom.endAngle - orbitalGeom.startAngle, Math.PI * 2);
 
   // Adaptive waveform contrast >= 3.0 on both dark and light backgrounds
@@ -490,12 +490,12 @@ test('FIX8 Predictive Auto Continue, Queue scrollability, Light Theme artwork re
   );
   assert.ok(npSrc.includes('flex min-h-0 flex-1 flex-col overflow-hidden'));
 
-  // 3. Light Theme artwork recovery & Orbital Dual Audio-Reactive Visualizer
-  assert.ok(npSrc.includes("isLight ? 'opacity-[0.88]' : 'opacity-[0.84]'"));
+  // 3. Cinematic Adaptive Lighting & Orbital Dual Audio-Reactive Visualizer
+  assert.ok(npSrc.includes('computeAdaptiveLightingProfile'));
   assert.ok(npSrc.includes('testId="orbital-horizontal-soundwave"'));
   assert.ok(npSrc.includes('testId="orbital-360-spectrum"'));
   const orbitalRing = computeSpectrumRingGeometry('orbital', 240);
-  assert.ok(orbitalRing.maxExtendPx >= 54);
+  assert.ok(orbitalRing.maxExtendPx >= 48);
 });
 
 test('FIX2 Hybrid Waveform Seek Bar & Symmetric Mirrored Orbital Soundwave', () => {

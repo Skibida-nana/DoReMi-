@@ -1,0 +1,75 @@
+{
+  "productName": "NỐT",
+  "appId": "com.losslessplayer.desktop",
+  "appUserModelId": "com.notmusic.desktop",
+  "version": "1.2.0",
+  "channel": "stable",
+  "status": "READY_FOR_FINAL_PRODUCT_OWNER_PHYSICAL_UAT",
+  "signing": "UNSIGNED_BUILD",
+  "branch": "feature/not-v1.2.0-unified-iur",
+  "baseCommitSha": "c25de130ddc0a3a08bf4bbbb6ae33b1da3833ad8",
+  "baselineReference": "R19 (G:\\NOT_WINDOWS_V1.2.0_UNIFIED) + ECU19 + IUR-01..15 + IUR-R02-FIX1 + FSR-01..18",
+  "runtime": {
+    "electron": "45.4.1",
+    "electronUpdater": "^6.8.11",
+    "rustNativeCore": "nrc04/addon.node + nrc15b-analyzer-worker.js",
+    "ffmpegVerifiedWith": "D:\\ffmpeg-2026-11-23-git-05c674c913-full_build\\bin\\ffmpeg.exe"
+  },
+  "artifactsDir": "release/v1.2.0-not-final-stable-candidate",
+  "artifacts": {
+    "setupExe": {
+      "file": "NOT-1.2.0-x64-setup.exe",
+      "bytes": 135937305,
+      "sha256": "a5815cc8671e7c4c92a713240de5ae54b78142c175e5069588239844a2492b10",
+      "sha512Base64": "k3/SmFo1tSCTDxWPdRxzjl5/9X/pkfCMPCLi5yn6ZJSRfyliak5I5ApVNj4/gY66+Cj+OlTPS7BpzfCh3xqA3Q=="
+    },
+    "setupBlockmap": {
+      "file": "NOT-1.2.0-x64-setup.exe.blockmap",
+      "bytes": 143391,
+      "sha256": "96294937c884a500726ace26ed81e0ec8883799b6802f322768af2875b5f9553"
+    },
+    "latestYml": {
+      "file": "latest.yml",
+      "bytes": 343,
+      "sha256": "afb895bbcf1718710a36459554371b5f13b076938a78a12e6c083431f8a9cc10"
+    },
+    "portableExe": {
+      "file": "NOT-1.2.0-x64-portable.exe",
+      "bytes": 123255376,
+      "sha256": "18fdfd5a88b47291b9e9cb8eb4cfc1bac776da8a55e8009079ba60638af6cf1a"
+    },
+    "portableZip": {
+      "file": "NOT-1.2.0-x64-portable.zip",
+      "bytes": 171581285,
+      "sha256": "edf028e6627c6947def443db43fa083a1e1679dca9bd4915af49b9f7eaaec5e3"
+    },
+    "unpackedExe": {
+      "file": "win-unpacked/NOT.exe",
+      "bytes": 249978368,
+      "sha256": "e32ce88968c3c83ef9b1b4173a8b9ceaf1543d9a8a4679d79b13397f450b552e"
+    },
+    "appAsar": {
+      "file": "win-unpacked/resources/app.asar",
+      "bytes": 25242293,
+      "sha256": "4e9792f802806487c646202a896663eb1b1b532990133feb3c6e5fb18ec03f3a"
+    },
+    "nrc04Addon": {
+      "file": "win-unpacked/resources/nrc04/addon.node",
+      "bytes": 1368576,
+      "sha256": "19457c867fcd2c2de1d0763f6c81afa93cf6ef61d11247454e9a336a548bc83d"
+    },
+    "launcher": {
+      "file": "Launch-NOT-FINAL-UAT.cmd",
+      "bytes": 87,
+      "sha256": "9793616fcafe22fb8373e64452c6896309ce695e99cff5e956a044300258a6b2"
+    }
+  },
+  "verification": {
+    "electronFullRegression": "481 PASS / 0 FAIL / 14 SKIP (495 tests, 21.65s)",
+    "rustCargoTest": "PASS (locked)",
+    "backupSafetyElectron": "3/3 PASS (tests/phase73-backup-safety.test.ts)",
+    "iurUpdateSystemElectron": "11/11 PASS (tests/iur-update-system.test.ts)",
+    "releasePreflightSmoke": "PASS (682 ms packaged smoke)",
+    "liveGithubDeltaReference": "dev.4 -> dev.5: 5,806,837 B (95.73% savings); dev.1 -> dev.5: 6,259,867 B (95.39% savings)"
+  }
+}

@@ -11,6 +11,8 @@ export const DEFAULT_NVE_PREFERENCES: NveListeningPreferences = {
   spectrumVisible: true,
   spectrumIntensity: 0.75,
   spectrumStyle: 'bars',
+  vinylSurfaceStyle: 'picture',
+  tonearmVisible: true,
 };
 
 export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
@@ -49,6 +51,16 @@ export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
       candidate.spectrumStyle === 'bars'
         ? candidate.spectrumStyle
         : DEFAULT_NVE_PREFERENCES.spectrumStyle,
+    vinylSurfaceStyle:
+      candidate.vinylSurfaceStyle === 'classic' ||
+      candidate.vinylSurfaceStyle === 'picture' ||
+      candidate.vinylSurfaceStyle === 'artistic'
+        ? candidate.vinylSurfaceStyle
+        : DEFAULT_NVE_PREFERENCES.vinylSurfaceStyle,
+    tonearmVisible:
+      typeof candidate.tonearmVisible === 'boolean'
+        ? candidate.tonearmVisible
+        : DEFAULT_NVE_PREFERENCES.tonearmVisible,
   };
 }
 

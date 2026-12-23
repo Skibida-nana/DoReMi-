@@ -1,5 +1,11 @@
 # FILE_INDEX.md — Bản đồ điều hướng Source Code DoReMi
 
+- **IPX-01 FIX2 (Artistic Composition & Physical Vinyl)** `computeEclipseTonearmGeometry` (`vinyl-geometry.ts`) & `VinylTurntable.tsx` đặt pivot cần kim Eclipse ở `(645, 905)`; `NveSpectrumCanvas.tsx` & `audio-telemetry.ts` vẽ phổ 360° quanh đĩa Focus; `Sidebar.tsx` ẩn tuyệt đối khi ở Now Playing (chỉ mở qua `Alt+M`); `adaptive-rotation.ts` & `index.css` khôi phục 33⅓ RPM (`1.8s`). [RCA](../docs/design/IPX01_FIX2_ROOT_CAUSE_ANALYSIS.md) · [Báo cáo](../docs/release/IPX01_FIX2_IMPLEMENTATION_REPORT.md)
+
+- **IPX-01 FIX1 (Adaptive Cinematic Playback)** `src/renderer/src/utils/adaptive-rotation.ts` điều khiển tốc độ quay chậm thích ứng (`52–115s/vòng`); `computeAdaptiveLightingProfile` (`adaptive-artwork.ts`) điều phối ánh sáng điện ảnh; `computeEclipseFocusArcGeometry` (`circular-progress.ts`) & `adaptive-geometry.ts` quản lý bố cục Eclipse trên-phải và Orbital 2.1 mở rộng. [Thiết kế](../docs/design/IPX01_FIX1_DESIGN_RESEARCH.md) · [Báo cáo](../docs/release/IPX01_FIX1_IMPLEMENTATION_REPORT.md)
+
+- **IPX-01 (Immersive Playback 2.0)** `src/renderer/src/utils/adaptive-geometry.ts` sở hữu `AdaptiveGeometryModel` thống nhất cho Focus Vinyl 2.0 & Orbital 2.0; `src/renderer/src/utils/radial-waveform.ts` & `use-track-waveform.ts` phục vụ Radial Waveform Seekbar; `VinylTurntable.tsx` hỗ trợ `Picture`/`Artistic`/`Classic` surface & `orbital-circle` presentation; `NowPlayingPage.tsx` điều phối trạng thái và Pure View; `tests/ipx01-immersive-playback-2.0.test.ts` & `scripts/ipx01/visual-qa.cjs` kiểm chứng. [Báo cáo & UAT](../docs/release/IPX01_UAT_REPORT_AND_CHECKLIST.md)
+
 - **NRC-03/04** native/crates/not-audio giữ decoder và PCM ring; native/crates/not-windows/src/audio giữ WASAPI và thiết bị. src/main/native/audio-*.ts giữ giao thức, IPC, controller và Utility Process. scripts/nrc03 và scripts/nrc04 tái lập benchmark và gói thử nghiệm. [Hợp đồng](../docs/native-core/NRC_03_04_NATIVE_AUDIO_CONTRACT.md)
 
 - **NRC-01.1/NRC-02** `scripts/nrc01/run-physical-benchmark.ps1` export desktop/owner evidence. `native/` giữ hai crate và toolchain pin. `src/main/native/` giữ typed bridge/worker và entry experimental, `scripts/nrc02/` giữ build/benchmark verification. [Hồ sơ](../docs/native-core/NRC_02_FINAL_REPORT.md)

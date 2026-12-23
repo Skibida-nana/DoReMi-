@@ -87,6 +87,8 @@ export type NveListeningMode = 'standard' | 'focus' | 'orbital';
 
 export type NveSpectrumStyle = 'bars' | 'fluid' | 'hybrid';
 
+export type VinylSurfaceStyle = 'classic' | 'picture' | 'artistic';
+
 export interface NveListeningPreferences {
   lastListeningMode: NveListeningMode;
   /** Feature gate for Orbital Vinyl until NVE-IMP-04 production layout is ready */
@@ -99,6 +101,10 @@ export interface NveListeningPreferences {
   spectrumIntensity: number;
   /** Visual rendering style for audio-reactive spectrum */
   spectrumStyle?: NveSpectrumStyle;
+  /** Focus Vinyl 2.0 disc surface artwork presentation */
+  vinylSurfaceStyle?: VinylSurfaceStyle;
+  /** Whether the dynamic tonearm is shown in Focus Vinyl / Standard Vinyl */
+  tonearmVisible?: boolean;
 }
 
 export interface PersonalizationPreferences {

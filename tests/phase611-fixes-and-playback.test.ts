@@ -713,7 +713,8 @@ test('Phase 6.1.1 IMP-05 & IMP-06: Instant Sidebar auto-hide contract & Library 
     'utf8',
   );
   assert.match(sidebarSrc, /suppressInitialEdgeHoverRef/);
-  assert.match(sidebarSrc, /w-\[10px\]/);
+  // IPX-01 FIX2-07: accidental 10px left-edge hover hotspot removed so Sidebar never obscures Now Playing
+  assert.equal(sidebarSrc.includes('focus-sidebar-edge-trigger'), false);
   assert.match(sidebarSrc, /useState<boolean>\(!isOverlayAutoHide\)/);
 
   // IMP-06: Play Random button next to Create Playlist

@@ -122,19 +122,18 @@ export function computeSpectrumRingGeometry(
   discRadiusPx: number,
 ) {
   if (variant === 'arc') {
-    // Detached external soundwave: sits 30px+ outside the circular progress arc
-    // (progress arc is ~discRadiusPx + 14..24px), with generous 84px peak displacement (R19-05).
+    // IPX-01 FIX2: Full 360° spectrum around Focus Vinyl disc (cropped naturally by viewport)
     return {
-      baseRadiusPx: discRadiusPx + 54,
-      maxExtendPx: 84,
-      startAngle: -Math.PI * 0.55,
-      endAngle: Math.PI * 0.55,
+      baseRadiusPx: discRadiusPx + 38,
+      maxExtendPx: 56,
+      startAngle: -Math.PI / 2,
+      endAngle: Math.PI * 1.5,
     };
   }
-  // Orbital: dedicated outer lane for enlarged record + expressive Fluid Wave (15-26% radius deformation)
+  // Orbital 2.2: expanded central disc with tighter, cohesive 360° Fluid Wave lane
   return {
-    baseRadiusPx: Math.round(discRadiusPx * 1.14 + 14),
-    maxExtendPx: Math.max(54, Math.round(discRadiusPx * 0.24)),
+    baseRadiusPx: Math.round(discRadiusPx * 1.05 + 6),
+    maxExtendPx: Math.max(48, Math.round(discRadiusPx * 0.21)),
     startAngle: -Math.PI / 2,
     endAngle: Math.PI * 1.5,
   };

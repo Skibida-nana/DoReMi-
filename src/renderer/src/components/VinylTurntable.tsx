@@ -2,8 +2,10 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { DEFAULT_DOREMI_ARTWORK_URL } from '../assets/default-artwork';
@@ -15,13 +17,21 @@ import {
   computeAdaptiveFocusArcGeometry,
   computeAdaptiveHitStrokeWidth,
   computeCircularProgressArc,
+  computeEclipseFocusArcGeometry,
   pointerToSvgAdaptiveArcRatio,
   pointerToSvgCircularRatio,
   stepCircularDrag,
   type CircularDragState,
 } from '../utils/circular-progress';
+import { computeSpinPlaybackRate } from '../utils/adaptive-rotation';
 import { formatDurationSeconds } from '../utils/formatters';
 import {
+  computeKeyboardSeekTime,
+  computeRadialWaveformSegments,
+} from '../utils/radial-waveform';
+import {
+  ECLIPSE_TONEARM_PIVOT_X,
+  ECLIPSE_TONEARM_PIVOT_Y,
   TONEARM_PIVOT_X,
   TONEARM_PIVOT_Y,
   TONEARM_SWAP_LIFT_SCALE,
@@ -33,12 +43,13 @@ import {
   VINYL_RING_RADIUS,
   VINYL_VIEWBOX_HEIGHT,
   VINYL_VIEWBOX_WIDTH,
+  computeEclipseTonearmGeometry,
   computeVinylTonearmGeometry,
 } from '../utils/vinyl-geometry';
 import type { PhysicalVinylPhase } from '../utils/vinyl-swap-controller';
 
 import type { PlaybackActivity } from '../../../shared/types/player';
-import type { UiQualityPreset } from '../../../shared/types/stage5';
+import type { UiQualityPreset, VinylSurfaceStyle } from '../../../shared/types/stage5';
 
 export type StoryboardFrameNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -77,12 +88,23 @@ interface VinylTurntableProps {
   /** Focus Adaptive Arc screen radius (px) & viewport vinyl center (px) for clipping math */
   focusArcRadiusPx?: number;
   focusArcViewportCenter?: { x: number; y: number };
+  viewportWidth?: number;
   viewportHeight?: number;
+  /** Adaptive rotation duration in seconds per revolution (45..120s) */
+  spinDurationSec?: number;
   progressTransitionMs?: number;
   /** Phase 4.3C: True during the single paint frame immediately following foreground resume */
   suppressResumeTransitions?: boolean;
   /** Resets active circular drag safely when active track or display mode switches */
   seekResetKey?: string;
+  /** Focus Vinyl 2.0 disc artwork style ('classic' | 'picture' | 'artistic') */
+  vinylSurfaceStyle?: VinylSurfaceStyle;
+  /** 'vinyl' for Standard/Focus, 'orbital-circle' for Orbital 2.0 Full Artwork Circle */
+  presentationMode?: 'vinyl' | 'orbital-circle';
+  /** Controls visibility of the dynamic tonearm */
+  showTonearm?: boolean;
+  /** Real whole-track waveform bars [0.12..1] for Focus Radial Waveform Seekbar */
+  waveformBars?: readonly number[] | null;
   onSeek?: (timeSec: number) => void;
 }
 
@@ -159,10 +181,16 @@ export const VinylTurntable = memo(function VinylTurntable({
   stageScale = 1,
   focusArcRadiusPx,
   focusArcViewportCenter,
+  viewportWidth = 1366,
   viewportHeight = 768,
+  spinDurationSec = 84,
   progressTransitionMs = 500,
   suppressResumeTransitions = false,
   seekResetKey = '',
+  vinylSurfaceStyle = 'classic',
+  presentationMode = 'vinyl',
+  showTonearm = true,
+  waveformBars = null,
   onSeek,
 }: VinylTurntableProps) {
   const effectivePhase = normalizePhase(swapPhase, storyboardFrame);
@@ -179,11 +207,18 @@ export const VinylTurntable = memo(function VinylTurntable({
   const arcSvgRef = useRef<SVGSVGElement | null>(null);
   const dragStateRef = useRef<CircularDragState | null>(null);
   const arcDraggingRef = useRef(false);
+  const lastSeekDispatchedAtRef = useRef(0);
   const [isDraggingRing, setIsDraggingRing] = useState(false);
   const [dragPreviewRatio, setDragPreviewRatio] = useState<number | null>(null);
+  const [hoverArcRatio, setHoverArcRatio] = useState<number | null>(null);
 
   const isLight = themeMode === 'light';
   const isPowerSaver = qualityPreset === 'power-saver';
+  const isOrbitalCircle = presentationMode === 'orbital-circle';
+  const effectiveSurfaceStyle: VinylSurfaceStyle = isOrbitalCircle
+    ? 'picture'
+    : vinylSurfaceStyle;
+  const shouldRenderTonearm = showTonearm && !isOrbitalCircle;
 
   const isTonearmSwappingOff =
     effectivePhase === 'tonearm-lift' ||
@@ -461,16 +496,59 @@ export const VinylTurntable = memo(function VinylTurntable({
   const focusArcRadiusSvg = focusArcRadiusPx
     ? focusArcRadiusPx / safeStageScale
     : ringRadius;
-  const adaptiveArc = computeAdaptiveFocusArcGeometry({
-    centerXSvg: ringCenter,
-    centerYSvg: ringCenter,
-    radiusSvg: focusArcRadiusSvg,
-    centerViewportX: focusArcViewportCenter?.x ?? 70,
-    centerViewportY: focusArcViewportCenter?.y ?? viewportHeight * 0.5,
-    arcRadiusPx: focusArcRadiusPx ?? ringRadius * safeStageScale,
-    viewportHeight,
-    progressRatio: effectiveRatio,
-  });
+  const isEclipseUpperRight = Boolean(
+    focusArcViewportCenter && focusArcViewportCenter.x > viewportWidth * 0.55,
+  );
+  const activeTonearm = isEclipseUpperRight
+    ? computeEclipseTonearmGeometry({
+        isPlaying: tonearmSeated,
+        isSwappingOff: isTonearmSwappingOff,
+        progressRatio: effectiveRatio,
+        forceOnGroove: Boolean(storyboardFrame),
+      })
+    : tonearm;
+  const activePivotX = isEclipseUpperRight ? ECLIPSE_TONEARM_PIVOT_X : TONEARM_PIVOT_X;
+  const activePivotY = isEclipseUpperRight ? ECLIPSE_TONEARM_PIVOT_Y : TONEARM_PIVOT_Y;
+  const adaptiveArc = isEclipseUpperRight
+    ? computeEclipseFocusArcGeometry({
+        centerXSvg: ringCenter,
+        centerYSvg: ringCenter,
+        radiusSvg: focusArcRadiusSvg,
+        centerViewportX: focusArcViewportCenter?.x ?? viewportWidth * 0.82,
+        centerViewportY: focusArcViewportCenter?.y ?? viewportHeight * 0.25,
+        arcRadiusPx: focusArcRadiusPx ?? ringRadius * safeStageScale,
+        viewportWidth,
+        viewportHeight,
+        progressRatio: effectiveRatio,
+      })
+    : computeAdaptiveFocusArcGeometry({
+        centerXSvg: ringCenter,
+        centerYSvg: ringCenter,
+        radiusSvg: focusArcRadiusSvg,
+        centerViewportX: focusArcViewportCenter?.x ?? 70,
+        centerViewportY: focusArcViewportCenter?.y ?? viewportHeight * 0.5,
+        arcRadiusPx: focusArcRadiusPx ?? ringRadius * safeStageScale,
+        viewportHeight,
+        progressRatio: effectiveRatio,
+      });
+
+  // Smoothly update Web Animations API playbackRate without resetting rotor angle
+  useEffect(() => {
+    const rotorEl = rotorRef.current;
+    if (!rotorEl || typeof rotorEl.getAnimations !== 'function') return;
+    const rate = computeSpinPlaybackRate(spinDurationSec);
+    for (const anim of rotorEl.getAnimations()) {
+      try {
+        if (typeof anim.updatePlaybackRate === 'function') {
+          anim.updatePlaybackRate(rate);
+        } else {
+          anim.playbackRate = rate;
+        }
+      } catch {
+        // Ignore unsupported synthetic animation objects in tests
+      }
+    }
+  }, [spinDurationSec, shouldSpin]);
 
   const adaptiveHitStrokeWidth = computeAdaptiveHitStrokeWidth(safeStageScale);
   const adaptiveTrackStrokeWidth = Math.max(1.3, 2 / Math.sqrt(safeStageScale));
@@ -481,11 +559,51 @@ export const VinylTurntable = memo(function VinylTurntable({
     ? Math.max(4.4, 6.8 / Math.sqrt(safeStageScale))
     : Math.max(3.6, 5.2 / Math.sqrt(safeStageScale));
 
+  const radialWaveformSegments = useMemo(() => {
+    if (!isArcPresentation || !waveformBars || waveformBars.length === 0) {
+      return [];
+    }
+    return computeRadialWaveformSegments({
+      bars: waveformBars,
+      centerX: ringCenter,
+      centerY: ringCenter,
+      radiusSvg: focusArcRadiusSvg,
+      startAngleDeg: adaptiveArc.startAngleDeg,
+      endAngleDeg: adaptiveArc.endAngleDeg,
+      targetBarCount: isPowerSaver ? 44 : 68,
+      minBarLengthSvg: Math.max(2.5, 4 / Math.sqrt(safeStageScale)),
+      maxBarLengthSvg: Math.max(10, 17 / Math.sqrt(safeStageScale)),
+    });
+  }, [
+    isArcPresentation,
+    waveformBars,
+    ringCenter,
+    focusArcRadiusSvg,
+    adaptiveArc.startAngleDeg,
+    adaptiveArc.endAngleDeg,
+    isPowerSaver,
+    safeStageScale,
+  ]);
+  const hasRadialWaveform = radialWaveformSegments.length > 0;
+
+  const dispatchThrottledSeek = useCallback(
+    (nextTimeSec: number, force = false) => {
+      if (!onSeek || durationSec <= 0) return;
+      const now = performance.now();
+      if (force || now - lastSeekDispatchedAtRef.current >= 48) {
+        lastSeekDispatchedAtRef.current = now;
+        onSeek(nextTimeSec);
+      }
+    },
+    [onSeek, durationSec],
+  );
+
   const clearRingDrag = useCallback(() => {
     dragStateRef.current = null;
     arcDraggingRef.current = false;
     setIsDraggingRing(false);
     setDragPreviewRatio(null);
+    setHoverArcRatio(null);
   }, []);
 
   // Safely cancel dragging when switching tracks, switching Standard<->Focus, or losing focus
@@ -597,21 +715,28 @@ export const VinylTurntable = memo(function VinylTurntable({
       arcDraggingRef.current = true;
       setIsDraggingRing(true);
       setDragPreviewRatio(ratio);
-      onSeek(ratio * durationSec);
+      dispatchThrottledSeek(ratio * durationSec, true);
     }
   };
 
   const handleArcPointerMove = (event: ReactPointerEvent<SVGPathElement>) => {
-    if (!isArcPresentation || !arcDraggingRef.current || !onSeek || durationSec <= 0) return;
+    if (!isArcPresentation || durationSec <= 0) return;
     const ratio = computeArcRatioFromPointerEvent(event);
-    if (ratio !== null) {
+    if (ratio === null) return;
+    if (arcDraggingRef.current) {
       setDragPreviewRatio(ratio);
-      onSeek(ratio * durationSec);
+      dispatchThrottledSeek(ratio * durationSec, false);
+    } else {
+      setHoverArcRatio(ratio);
     }
   };
 
   const handleArcPointerUp = (event: ReactPointerEvent<SVGPathElement>) => {
     if (!arcDraggingRef.current) return;
+    const ratio = computeArcRatioFromPointerEvent(event);
+    if (ratio !== null && durationSec > 0) {
+      dispatchThrottledSeek(ratio * durationSec, true);
+    }
     try {
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
@@ -622,14 +747,34 @@ export const VinylTurntable = memo(function VinylTurntable({
     clearRingDrag();
   };
 
+  const handleArcKeyDown = (event: ReactKeyboardEvent<SVGSVGElement>) => {
+    if (!isArcPresentation || !onSeek || durationSec <= 0) return;
+    const nextTime = computeKeyboardSeekTime({
+      key: event.key,
+      shiftKey: event.shiftKey,
+      currentTimeSec: dragPreviewRatio !== null ? dragPreviewRatio * durationSec : currentTimeSec,
+      durationSec,
+    });
+    if (nextTime !== null) {
+      event.preventDefault();
+      dispatchThrottledSeek(nextTime, true);
+    }
+  };
+
   const previewTimeSec =
-    dragPreviewRatio !== null && durationSec > 0 ? dragPreviewRatio * durationSec : currentTimeSec;
+    dragPreviewRatio !== null
+      ? dragPreviewRatio * durationSec
+      : hoverArcRatio !== null && isArcPresentation
+        ? hoverArcRatio * durationSec
+        : currentTimeSec;
   const activeHandleX = isArcPresentation ? adaptiveArc.handleXSvg : arc.handleX;
   const activeHandleY = isArcPresentation ? adaptiveArc.handleYSvg : arc.handleY;
-  const focusTooltipX = Math.max(
-    ringCenter + (isArcPresentation ? focusArcRadiusSvg * 0.16 : ringRadius * 0.14),
-    Math.min(ringCanvasSize - 72, activeHandleX + (isArcPresentation ? 24 / safeStageScale : 0)),
-  );
+  const focusTooltipX = isEclipseUpperRight
+    ? Math.max(36, activeHandleX - 38 / safeStageScale)
+    : Math.max(
+        ringCenter + (isArcPresentation ? focusArcRadiusSvg * 0.16 : ringRadius * 0.14),
+        Math.min(ringCanvasSize - 72, activeHandleX + (isArcPresentation ? 24 / safeStageScale : 0)),
+      );
   const focusTooltipY = Math.max(56, Math.min(ringCanvasSize - 42, activeHandleY - 22 / safeStageScale));
   const progressFadeCss =
     !suppressResumeTransitions && !reducedMotion && progressTransitionMs > 0
@@ -645,9 +790,9 @@ export const VinylTurntable = memo(function VinylTurntable({
       data-playing={shouldSpin ? 'true' : 'false'}
       data-progress-presentation={progressPresentation}
       data-actual-disc-diameter={String(Math.round(discDiameter * safeStageScale))}
-      data-tonearm-angle={tonearm.angleDeg.toFixed(1)}
-      data-needle-on-grooves={tonearm.isNeedleOnGrooves ? 'true' : 'false'}
-      data-needle-radius={String(Math.round(tonearm.needleRadiusFromCenter))}
+      data-tonearm-angle={activeTonearm.angleDeg.toFixed(1)}
+      data-needle-on-grooves={activeTonearm.isNeedleOnGrooves ? 'true' : 'false'}
+      data-needle-radius={String(Math.round(activeTonearm.needleRadiusFromCenter))}
       className="lp-resume-snap-target relative flex shrink-0 select-none items-center justify-start"
       style={{
         width: `${stageWidth}px`,
@@ -766,7 +911,7 @@ export const VinylTurntable = memo(function VinylTurntable({
           </svg>
         )}
 
-        {/* Layer 0B: Focus Vinyl Adaptive Progress Arc (maps full 0..100% duration strictly along visible right curve) */}
+        {/* Layer 0B: Focus Vinyl Adaptive Progress Arc / Radial Waveform Seekbar */}
         {showProgressRing && (
           <svg
             ref={arcSvgRef}
@@ -774,10 +919,13 @@ export const VinylTurntable = memo(function VinylTurntable({
             data-arc-start-deg={adaptiveArc.startAngleDeg.toFixed(1)}
             data-arc-end-deg={adaptiveArc.endAngleDeg.toFixed(1)}
             data-arc-sweep-deg={adaptiveArc.sweepAngleDeg.toFixed(1)}
+            data-radial-waveform={hasRadialWaveform ? 'true' : 'false'}
             viewBox={`0 0 ${ringCanvasSize} ${ringCanvasSize}`}
             width={ringCanvasSize}
             height={ringCanvasSize}
-            className="pointer-events-none absolute inset-0 overflow-visible"
+            tabIndex={isArcPresentation && onSeek && durationSec > 0 ? 0 : -1}
+            onKeyDown={handleArcKeyDown}
+            className="pointer-events-none absolute inset-0 overflow-visible focus-visible:outline-none"
             style={{
               zIndex: 31,
               opacity: isArcPresentation ? 1 : 0,
@@ -785,33 +933,66 @@ export const VinylTurntable = memo(function VinylTurntable({
             }}
             aria-hidden={!isArcPresentation}
             role="slider"
-            aria-label="Cung tiến độ Focus Vinyl (0% đến 100%)"
+            aria-label="Thanh waveform vòng cung Focus Vinyl"
             aria-valuemin={0}
             aria-valuemax={Math.round(durationSec)}
             aria-valuenow={Math.round(previewTimeSec)}
           >
-            <path
-              data-testid="vinyl-adaptive-progress-track"
-              d={adaptiveArc.trackPathD}
-              fill="none"
-              stroke="var(--np-ring-track)"
-              strokeWidth={adaptiveTrackStrokeWidth}
-              strokeLinecap="round"
-            />
+            {hasRadialWaveform ? (
+              <g data-testid="vinyl-radial-waveform-bars">
+                {radialWaveformSegments.map((seg) => {
+                  const isPlayed = seg.ratio <= effectiveRatio;
+                  const isHoverPreview =
+                    hoverArcRatio !== null &&
+                    ((seg.ratio > effectiveRatio && seg.ratio <= hoverArcRatio) ||
+                      (seg.ratio < effectiveRatio && seg.ratio >= hoverArcRatio));
+                  return (
+                    <line
+                      key={seg.index}
+                      x1={seg.x1}
+                      y1={seg.y1}
+                      x2={seg.x2}
+                      y2={seg.y2}
+                      stroke={
+                        isPlayed
+                          ? accentColor
+                          : isHoverPreview
+                            ? accentColor
+                            : 'var(--np-ring-track)'
+                      }
+                      strokeOpacity={isPlayed ? 0.94 : isHoverPreview ? 0.55 : 0.72}
+                      strokeWidth={Math.max(1.8, 2.4 / Math.sqrt(safeStageScale))}
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+              </g>
+            ) : (
+              <>
+                <path
+                  data-testid="vinyl-adaptive-progress-track"
+                  d={adaptiveArc.trackPathD}
+                  fill="none"
+                  stroke="var(--np-ring-track)"
+                  strokeWidth={adaptiveTrackStrokeWidth}
+                  strokeLinecap="round"
+                />
 
-            <path
-              data-testid="vinyl-adaptive-progress-arc"
-              d={adaptiveArc.trackPathD}
-              fill="none"
-              stroke={accentColor}
-              strokeWidth={adaptiveActiveStrokeWidth}
-              strokeLinecap="round"
-              strokeDasharray={adaptiveArc.arcLengthSvg}
-              strokeDashoffset={adaptiveArc.dashOffsetSvg}
-              style={{
-                transition: progressGeometryTransition('stroke-dashoffset 180ms linear'),
-              }}
-            />
+                <path
+                  data-testid="vinyl-adaptive-progress-arc"
+                  d={adaptiveArc.trackPathD}
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={adaptiveActiveStrokeWidth}
+                  strokeLinecap="round"
+                  strokeDasharray={adaptiveArc.arcLengthSvg}
+                  strokeDashoffset={adaptiveArc.dashOffsetSvg}
+                  style={{
+                    transition: progressGeometryTransition('stroke-dashoffset 180ms linear'),
+                  }}
+                />
+              </>
+            )}
 
             <circle
               data-testid="vinyl-adaptive-progress-handle"
@@ -842,14 +1023,17 @@ export const VinylTurntable = memo(function VinylTurntable({
                 onPointerMove={handleArcPointerMove}
                 onPointerUp={handleArcPointerUp}
                 onPointerCancel={handleArcPointerUp}
+                onPointerLeave={() => {
+                  if (!arcDraggingRef.current) setHoverArcRatio(null);
+                }}
                 onLostPointerCapture={clearRingDrag}
               />
             )}
           </svg>
         )}
 
-        {/* Dragging Timestamp Readout Badge (stays safely visible in both Standard & Focus modes) */}
-        {showProgressRing && isDraggingRing && (
+        {/* Dragging or Hovering Timestamp Readout Badge */}
+        {showProgressRing && (isDraggingRing || (isArcPresentation && hoverArcRatio !== null)) && (
           <div
             data-testid="vinyl-circular-seek-tooltip"
             className="lp-glass-pill font-mono-tabular pointer-events-none absolute z-35 -translate-x-1/2 rounded-full px-3 py-1 text-[11.5px] font-semibold text-[var(--text-primary)]"
@@ -870,38 +1054,44 @@ export const VinylTurntable = memo(function VinylTurntable({
           </div>
         )}
 
-        {/* Layer 1: Sculpted Deck Rim */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute rounded-full"
-          style={{
-            width: `${deckDiameter}px`,
-            height: `${deckDiameter}px`,
-            background: isLight
-              ? 'radial-gradient(circle at 32% 28%, #FFFFFF 0%, #EFEFED 66%, #E2E2DE 100%)'
-              : 'radial-gradient(circle at 36% 30%, rgba(44, 48, 59, 0.78) 0%, rgba(20, 22, 29, 0.90) 65%, rgba(10, 12, 16, 0.96) 100%)',
-            border: isLight
-              ? '1px solid rgba(34, 35, 38, 0.08)'
-              : '1px solid rgba(255, 255, 255, 0.07)',
-            boxShadow: isLight
-              ? '0 18px 40px rgba(20, 22, 28, 0.08), inset 0 1px 2px rgba(255, 255, 255, 0.95)'
-              : '0 26px 56px rgba(0, 0, 0, 0.56), 0 8px 20px rgba(0, 0, 0, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.12)',
-          }}
-        />
+        {/* Layer 1: Sculpted Deck Rim (hidden cleanly in Orbital Circle mode) */}
+        {!isOrbitalCircle && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-full"
+            style={{
+              width: `${deckDiameter}px`,
+              height: `${deckDiameter}px`,
+              background: isLight
+                ? 'radial-gradient(circle at 32% 28%, #FFFFFF 0%, #EFEFED 66%, #E2E2DE 100%)'
+                : 'radial-gradient(circle at 36% 30%, rgba(44, 48, 59, 0.78) 0%, rgba(20, 22, 29, 0.90) 65%, rgba(10, 12, 16, 0.96) 100%)',
+              border: isLight
+                ? '1px solid rgba(34, 35, 38, 0.08)'
+                : '1px solid rgba(255, 255, 255, 0.07)',
+              boxShadow: isLight
+                ? '0 18px 40px rgba(20, 22, 28, 0.08), inset 0 1px 2px rgba(255, 255, 255, 0.95)'
+                : '0 26px 56px rgba(0, 0, 0, 0.56), 0 8px 20px rgba(0, 0, 0, 0.36), inset 0 1px 1px rgba(255, 255, 255, 0.12)',
+            }}
+          />
+        )}
 
-        {/* Layer 2: Machined Platter */}
+        {/* Layer 2: Machined Platter (transparent in Orbital Circle mode) */}
         <div
           data-testid="vinyl-platter"
           className="relative z-10 flex shrink-0 items-center justify-center rounded-full"
           style={{
             width: `${platterDiameter}px`,
             height: `${platterDiameter}px`,
-            background: isLight
-              ? 'radial-gradient(circle at 32% 28%, #FAFAF8 0%, #ECECE9 54%, #DFDFDB 92%, #EAEAE7 100%)'
-              : `radial-gradient(circle at 32% 28%, #474D5B 0%, #292D37 28%, #181B22 62%, #101218 82%, #353A46 96%, #1B1E26 100%)`,
-            boxShadow: isLight
-              ? 'inset 0 2px 6px rgba(255, 255, 255, 0.9), inset 0 -4px 12px rgba(24, 26, 32, 0.08)'
-              : '0 14px 32px rgba(0, 0, 0, 0.68), inset 0 2px 5px rgba(255, 255, 255, 0.2), inset 0 -8px 18px rgba(0, 0, 0, 0.76)',
+            background: isOrbitalCircle
+              ? 'transparent'
+              : isLight
+                ? 'radial-gradient(circle at 32% 28%, #FAFAF8 0%, #ECECE9 54%, #DFDFDB 92%, #EAEAE7 100%)'
+                : `radial-gradient(circle at 32% 28%, #474D5B 0%, #292D37 28%, #181B22 62%, #101218 82%, #353A46 96%, #1B1E26 100%)`,
+            boxShadow: isOrbitalCircle
+              ? 'none'
+              : isLight
+                ? 'inset 0 2px 6px rgba(255, 255, 255, 0.9), inset 0 -4px 12px rgba(24, 26, 32, 0.08)'
+                : '0 14px 32px rgba(0, 0, 0, 0.68), inset 0 2px 5px rgba(255, 255, 255, 0.2), inset 0 -8px 18px rgba(0, 0, 0, 0.76)',
           }}
         >
           {/* Outer platter chamfer ring */}
@@ -1003,17 +1193,82 @@ export const VinylTurntable = memo(function VinylTurntable({
                   : '1px solid rgba(255, 255, 255, 0.11)',
               }}
             >
-              {/* Layer 4A: Fine pressed LP micro-grooves */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[2.4%] rounded-full"
-                style={{
-                  opacity: isLight ? 0.85 : 0.72,
-                  background: isLight
-                    ? 'repeating-radial-gradient(circle at center, transparent 0px, transparent 1.7px, rgba(30, 34, 42, 0.055) 2.15px, transparent 3px)'
-                    : 'repeating-radial-gradient(circle at center, transparent 0px, transparent 1.7px, rgba(255, 255, 255, 0.055) 2.2px, transparent 3px)',
-                }}
-              />
+              {/* Full Surface Artwork (76% rebalanced diameter in Picture/Artistic to expose 2 vinyl groove bands; 100% in Orbital Circle) */}
+              {(effectiveSurfaceStyle === 'picture' || effectiveSurfaceStyle === 'artistic') && (
+                <div
+                  data-testid="vinyl-full-surface-artwork"
+                  data-surface-style={isOrbitalCircle ? 'orbital-circle' : effectiveSurfaceStyle}
+                  data-artwork-ratio={isOrbitalCircle ? '1.00' : '0.76'}
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full"
+                  style={{
+                    width: isOrbitalCircle ? '100%' : '76%',
+                    height: isOrbitalCircle ? '100%' : '76%',
+                    boxShadow: isOrbitalCircle
+                      ? 'none'
+                      : '0 0 0 1px rgba(255,255,255,0.06), inset 0 0 28px rgba(8,10,14,0.62)',
+                  }}
+                >
+                  <img
+                    src={coverUrl}
+                    alt={albumTitle}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset.fallbackApplied !== '1') {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = DEFAULT_DOREMI_ARTWORK_URL;
+                      }
+                    }}
+                    className="h-full w-full object-cover"
+                    style={{
+                      opacity: effectiveSurfaceStyle === 'artistic' ? 0.62 : 0.96,
+                      filter: isLight ? 'brightness(0.95) contrast(1.02)' : 'brightness(0.86) contrast(1.04)',
+                      mixBlendMode: effectiveSurfaceStyle === 'artistic' ? 'luminosity' : 'normal',
+                    }}
+                  />
+                  {effectiveSurfaceStyle === 'artistic' && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full"
+                      style={{
+                        background: `radial-gradient(circle at 38% 35%, rgba(${glowRgb}, 0.28) 0%, rgba(${glowRgb}, 0.12) 55%, rgba(8, 10, 15, 0.50) 100%)`,
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* Layer 4A: Two distinct concentric matte vinyl groove bands (outer 88..100%, inner 76..88%) */}
+              {!isOrbitalCircle && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[2%] rounded-full"
+                    style={{
+                      opacity:
+                        effectiveSurfaceStyle === 'picture'
+                          ? 0.58
+                          : effectiveSurfaceStyle === 'artistic'
+                            ? 0.68
+                            : isLight
+                              ? 0.85
+                              : 0.72,
+                      background: isLight
+                        ? 'repeating-radial-gradient(circle at center, transparent 0px, transparent 1.7px, rgba(30, 34, 42, 0.065) 2.15px, transparent 3px)'
+                        : 'repeating-radial-gradient(circle at center, transparent 0px, transparent 1.7px, rgba(255, 255, 255, 0.05) 2.2px, transparent 3px)',
+                    }}
+                  />
+                  {/* Concentric groove band separator at ~88% diameter (inset 6%) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[6%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(30, 34, 42, 0.10)'
+                        : '1px solid rgba(255, 255, 255, 0.075)',
+                    }}
+                  />
+                </>
+              )}
 
               {/* Layer 4A-bis: Anisotropic-like studio light sheen & disc thickness rim */}
               <div
@@ -1058,57 +1313,73 @@ export const VinylTurntable = memo(function VinylTurntable({
                 }}
               />
 
-              {/* Layer 5: Circular Album Artwork Center Label (rotates WITH vinyl) */}
-              <div
-                data-testid="vinyl-artwork-label"
-                className="relative overflow-hidden rounded-full"
-                style={{
-                  width: `${labelDiameter}px`,
-                  height: `${labelDiameter}px`,
-                  border: isLight ? '2.5px solid #222326' : '2.5px solid #090A0D',
-                  boxShadow: isLight
-                    ? '0 0 0 2px rgba(255,255,255,0.75), 0 4px 14px rgba(20,22,28,0.18)'
-                    : '0 0 0 2px rgba(255,255,255,0.14), 0 4px 14px rgba(0,0,0,0.75)',
-                }}
-              >
-                <img
-                  src={coverUrl}
-                  alt={albumTitle}
-                  onError={(e) => {
-                    const img = e.currentTarget;
-                    if (img.dataset.fallbackApplied !== '1') {
-                      img.dataset.fallbackApplied = '1';
-                      img.src = DEFAULT_DOREMI_ARTWORK_URL;
-                    }
-                  }}
-                  className="h-full w-full scale-[1.08] object-cover"
-                />
-                {/* Pressed paper label ridge & subtle studio highlight */}
+              {/* Layer 5: Circular Album Artwork Center Label (Classic Vinyl) or Subtle Spindle (Picture/Artistic) */}
+              {!isOrbitalCircle && effectiveSurfaceStyle === 'classic' ? (
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-[6%] rounded-full border border-white/18"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full"
+                  data-testid="vinyl-artwork-label"
+                  className="relative overflow-hidden rounded-full"
                   style={{
-                    background:
-                      'radial-gradient(circle at 30% 24%, rgba(255,255,255,0.2) 0%, transparent 52%, rgba(0,0,0,0.3) 100%)',
+                    width: `${labelDiameter}px`,
+                    height: `${labelDiameter}px`,
+                    border: isLight ? '2.5px solid #222326' : '2.5px solid #090A0D',
+                    boxShadow: isLight
+                      ? '0 0 0 2px rgba(255,255,255,0.75), 0 4px 14px rgba(20,22,28,0.18)'
+                      : '0 0 0 2px rgba(255,255,255,0.14), 0 4px 14px rgba(0,0,0,0.75)',
                   }}
-                />
-                {/* Layer 6: Center Spindle Hole & Machined Pin */}
-                <div className="pointer-events-none absolute top-1/2 left-1/2 flex h-[15%] w-[15%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/45 bg-[#12141A] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
-                  <div className="h-[52%] w-[52%] rounded-full bg-gradient-to-br from-[#F4F6FA] via-[#A4ACBC] to-[#4E5563]" />
+                >
+                  <img
+                    src={coverUrl}
+                    alt={albumTitle}
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset.fallbackApplied !== '1') {
+                        img.dataset.fallbackApplied = '1';
+                        img.src = DEFAULT_DOREMI_ARTWORK_URL;
+                      }
+                    }}
+                    className="h-full w-full scale-[1.08] object-cover"
+                  />
+                  {/* Pressed paper label ridge & subtle studio highlight */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[6%] rounded-full border border-white/18"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 30% 24%, rgba(255,255,255,0.2) 0%, transparent 52%, rgba(0,0,0,0.3) 100%)',
+                    }}
+                  />
+                  {/* Layer 6: Center Spindle Hole & Machined Pin */}
+                  <div className="pointer-events-none absolute top-1/2 left-1/2 flex h-[15%] w-[15%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/45 bg-[#12141A] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
+                    <div className="h-[52%] w-[52%] rounded-full bg-gradient-to-br from-[#F4F6FA] via-[#A4ACBC] to-[#4E5563]" />
+                  </div>
                 </div>
-              </div>
+              ) : !isOrbitalCircle ? (
+                <div
+                  data-testid="vinyl-artwork-label"
+                  className="pointer-events-none relative flex items-center justify-center rounded-full"
+                  style={{
+                    width: `${Math.round(labelDiameter * 0.28)}px`,
+                    height: `${Math.round(labelDiameter * 0.28)}px`,
+                    border: '1.5px solid rgba(255,255,255,0.28)',
+                    background: 'rgba(14, 16, 22, 0.55)',
+                    backdropFilter: 'blur(4px)',
+                  }}
+                >
+                  <div className="h-[46%] w-[46%] rounded-full bg-gradient-to-br from-[#F4F6FA] via-[#A4ACBC] to-[#4E5563]" />
+                </div>
+              ) : null}
             </div>
 
-            {/* Layer 8B: Stationary Studio Specular Reflection Across Moving Grooves */}
+            {/* Layer 8B: Restrained Stationary Studio Specular Reflection (-25% intensity for cinematic matte depth) */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 rounded-full"
               style={{
-                opacity: isLight ? 0.65 : 0.5,
+                opacity: isOrbitalCircle ? 0.18 : isLight ? 0.38 : 0.28,
                 mixBlendMode: isLight ? 'normal' : 'screen',
                 background: isLight
                   ? `conic-gradient(from 16deg,
@@ -1146,13 +1417,14 @@ export const VinylTurntable = memo(function VinylTurntable({
         (r = 341..257 inside [182, 392]), parks cleanly outside the ring when paused,
         and never overlaps the center artwork or right Track Title!
       */}
-      <svg
-        data-testid="vinyl-tonearm"
-        aria-hidden="true"
-        viewBox={`0 0 ${VINYL_VIEWBOX_WIDTH} ${VINYL_VIEWBOX_HEIGHT}`}
-        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-        style={{ zIndex: 28 }}
-      >
+      {shouldRenderTonearm && (
+        <svg
+          data-testid="vinyl-tonearm"
+          aria-hidden="true"
+          viewBox={`0 0 ${VINYL_VIEWBOX_WIDTH} ${VINYL_VIEWBOX_HEIGHT}`}
+          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          style={{ zIndex: 28 }}
+        >
         <defs>
           <linearGradient id="doremiArmShaftDark" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#7C6850" />
@@ -1178,35 +1450,33 @@ export const VinylTurntable = memo(function VinylTurntable({
           </radialGradient>
         </defs>
 
-        {/* Stationary Gimbal Mounting Plate at Top-Entering Pivot (768, 24) */}
+        {/* Stationary Gimbal Mounting Plate */}
         <g>
-          {/* Soft ambient shadow disc beneath mounting plate */}
           <circle
-            cx={TONEARM_PIVOT_X + 3}
-            cy={TONEARM_PIVOT_Y + 8}
+            cx={activePivotX + 3}
+            cy={activePivotY + 8}
             r="56"
             fill={isLight ? 'rgba(20,22,28,0.12)' : 'rgba(0,0,0,0.48)'}
           />
           <circle
-            cx={TONEARM_PIVOT_X}
-            cy={TONEARM_PIVOT_Y}
+            cx={activePivotX}
+            cy={activePivotY}
             r="54"
             fill={isLight ? 'url(#doremiPivotBaseLight)' : 'url(#doremiPivotBaseDark)'}
             stroke={isLight ? 'rgba(34,35,38,0.16)' : 'rgba(255,255,255,0.16)'}
             strokeWidth="2.2"
           />
           <circle
-            cx={TONEARM_PIVOT_X}
-            cy={TONEARM_PIVOT_Y}
+            cx={activePivotX}
+            cy={activePivotY}
             r="38"
             fill={isLight ? '#24272E' : '#151820'}
             stroke={isLight ? 'rgba(255,255,255,0.28)' : 'rgba(193,161,124,0.44)'}
             strokeWidth="2"
           />
-          {/* Subtle anti-skate knob */}
           <circle
-            cx={TONEARM_PIVOT_X + 42}
-            cy={TONEARM_PIVOT_Y - 26}
+            cx={activePivotX + (isEclipseUpperRight ? -42 : 42)}
+            cy={activePivotY + (isEclipseUpperRight ? 26 : -26)}
             r="9"
             fill={isLight ? '#383C45' : '#232732'}
             stroke={isLight ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.2)'}
@@ -1214,148 +1484,221 @@ export const VinylTurntable = memo(function VinylTurntable({
           />
         </g>
 
-        {/* Articulated Rotating Arm Assembly Pivoting Strictly Around (768, 24) */}
+        {/* Articulated Rotating Arm Assembly */}
         <g
           data-testid="vinyl-tonearm-assembly"
           style={{
-            transformOrigin: `${TONEARM_PIVOT_X}px ${TONEARM_PIVOT_Y}px`,
-            transform: `rotate(${tonearm.angleDeg}deg) scale(${tonearmLiftScale})`,
+            transformOrigin: `${activePivotX}px ${activePivotY}px`,
+            transform: `rotate(${activeTonearm.angleDeg}deg) scale(${tonearmLiftScale})`,
             transition:
               suppressResumeTransitions || reducedMotion
                 ? 'none'
                 : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          {/* Rear Counterweight Cylinder above Pivot */}
-          <rect
-            x={TONEARM_PIVOT_X - 18}
-            y={TONEARM_PIVOT_Y - 82}
-            width="36"
-            height="42"
-            rx="9"
-            fill={isLight ? '#2D3038' : '#262A34'}
-            stroke={isLight ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.2)'}
-            strokeWidth="1.8"
-          />
-          <line
-            x1={TONEARM_PIVOT_X - 14}
-            y1={TONEARM_PIVOT_Y - 70}
-            x2={TONEARM_PIVOT_X + 14}
-            y2={TONEARM_PIVOT_Y - 70}
-            stroke={isLight ? 'rgba(220,224,232,0.7)' : 'rgba(193,161,124,0.65)'}
-            strokeWidth="2.4"
-          />
-
-          {/* Gimbal Yoke Bridge */}
-          <rect
-            x={TONEARM_PIVOT_X - 20}
-            y={TONEARM_PIVOT_Y - 20}
-            width="40"
-            height="40"
-            rx="10"
-            fill={isLight ? '#323640' : '#2A2F3B'}
-            stroke={isLight ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.2)'}
-            strokeWidth="1.8"
-          />
-
-          {/* Soft Platter Cast Shadow under Tonearm Shaft & Headshell */}
-          <path
-            d={`M ${TONEARM_PIVOT_X + 12} ${TONEARM_PIVOT_Y + 18}
-                C ${TONEARM_PIVOT_X + 24} ${TONEARM_PIVOT_Y + 215},
-                  ${TONEARM_PIVOT_X + 94} ${TONEARM_PIVOT_Y + 388},
-                  ${TONEARM_PIVOT_X + 68} ${TONEARM_PIVOT_Y + 536}
-                L 820 618`}
-            fill="none"
-            stroke={isLight ? 'rgba(20,22,28,0.14)' : 'rgba(0,0,0,0.46)'}
-            strokeWidth="22"
-            strokeLinecap="round"
-          />
-
-          {/* Top-Entering Precision S-Curve Metallic Tonearm Shaft reaching directly onto Playable Grooves */}
-          <path
-            d={`M ${TONEARM_PIVOT_X} ${TONEARM_PIVOT_Y}
-                C ${TONEARM_PIVOT_X + 12} ${TONEARM_PIVOT_Y + 195},
-                  ${TONEARM_PIVOT_X + 82} ${TONEARM_PIVOT_Y + 368},
-                  ${TONEARM_PIVOT_X + 56} ${TONEARM_PIVOT_Y + 516}
-                L 808 595`}
-            fill="none"
-            stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
-            strokeWidth="16"
-            strokeLinecap="round"
-          />
-          {/* Crisp Specular Highlight along Arm Tube */}
-          <path
-            d={`M ${TONEARM_PIVOT_X - 3.5} ${TONEARM_PIVOT_Y + 14}
-                C ${TONEARM_PIVOT_X + 9} ${TONEARM_PIVOT_Y + 195},
-                  ${TONEARM_PIVOT_X + 79} ${TONEARM_PIVOT_Y + 366},
-                  ${TONEARM_PIVOT_X + 53} ${TONEARM_PIVOT_Y + 512}
-                L 805.5 591`}
-            fill="none"
-            stroke="rgba(255,255,255,0.48)"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-          />
-
-          {/* Gimbal Pivot Bearing Cap */}
-          <circle
-            cx={TONEARM_PIVOT_X}
-            cy={TONEARM_PIVOT_Y}
-            r="15"
-            fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
-          />
-          <circle cx={TONEARM_PIVOT_X} cy={TONEARM_PIVOT_Y} r="6" fill="#12141A" />
-
-          {/*
-            Angled Headshell, Cartridge & Stylus Tip:
-            Group translated to (808, 595) and rotated +20deg so the stylus tip
-            at local (0, 44) lands EXACTLY at (793, 636) = TONEARM_BASE_NEEDLE_X/Y!
-          */}
-          <g transform="translate(808, 595) rotate(20)">
-            {/* Locking Collar */}
-            <rect
-              x="-8"
-              y="-14"
-              width="16"
-              height="14"
-              rx="3"
-              fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
-            />
-            {/* Perforated Audiophile Headshell Body */}
-            <rect
-              x="-16"
-              y="-2"
-              width="32"
-              height="54"
-              rx="6"
-              fill={isLight ? '#23262E' : '#1E222B'}
-              stroke={isLight ? '#8F95A0' : 'url(#doremiArmShaftDark)'}
-              strokeWidth="2.4"
-            />
-            {/* Headshell acoustic slots */}
-            <rect x="-9" y="8" width="18" height="5" rx="2" fill="rgba(255,255,255,0.22)" />
-            <rect x="-9" y="18" width="18" height="5" rx="2" fill="rgba(255,255,255,0.18)" />
-            <rect x="-9" y="28" width="18" height="5" rx="2" fill="rgba(255,255,255,0.14)" />
-
-            {/* Finger Lift Lever */}
-            <path
-              d="M 16 10 C 30 10, 35 20, 38 30"
-              fill="none"
-              stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-
-            {/* Precision Stylus Cartridge Tip at local (0, 44) -> world (810, 650) */}
-            <circle
-              data-testid="vinyl-stylus-tip"
-              cx="0"
-              cy="44"
-              r="4.2"
-              fill={accentColor}
-            />
-          </g>
+          {isEclipseUpperRight ? (
+            <>
+              {/* Eclipse Lower-Right Counterweight */}
+              <rect
+                x={ECLIPSE_TONEARM_PIVOT_X - 18}
+                y={ECLIPSE_TONEARM_PIVOT_Y + 40}
+                width="36"
+                height="40"
+                rx="9"
+                fill={isLight ? '#2D3038' : '#262A34'}
+                stroke={isLight ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.2)'}
+                strokeWidth="1.8"
+              />
+              {/* Gimbal Yoke */}
+              <rect
+                x={ECLIPSE_TONEARM_PIVOT_X - 20}
+                y={ECLIPSE_TONEARM_PIVOT_Y - 20}
+                width="40"
+                height="40"
+                rx="10"
+                fill={isLight ? '#323640' : '#2A2F3B'}
+                stroke={isLight ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.2)'}
+                strokeWidth="1.8"
+              />
+              {/* Cast Shadow */}
+              <path
+                d={`M ${ECLIPSE_TONEARM_PIVOT_X - 8} ${ECLIPSE_TONEARM_PIVOT_Y - 14}
+                    C ${ECLIPSE_TONEARM_PIVOT_X - 58} ${ECLIPSE_TONEARM_PIVOT_Y - 110},
+                      ${ECLIPSE_TONEARM_PIVOT_X - 170} ${ECLIPSE_TONEARM_PIVOT_Y - 175},
+                      374 704`}
+                fill="none"
+                stroke={isLight ? 'rgba(20,22,28,0.14)' : 'rgba(0,0,0,0.46)'}
+                strokeWidth="22"
+                strokeLinecap="round"
+              />
+              {/* S-Curve Metallic Arm Shaft pointing up-left onto playable grooves */}
+              <path
+                d={`M ${ECLIPSE_TONEARM_PIVOT_X} ${ECLIPSE_TONEARM_PIVOT_Y}
+                    C ${ECLIPSE_TONEARM_PIVOT_X - 50} ${ECLIPSE_TONEARM_PIVOT_Y - 96},
+                      ${ECLIPSE_TONEARM_PIVOT_X - 162} ${ECLIPSE_TONEARM_PIVOT_Y - 162},
+                      366 696`}
+                fill="none"
+                stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                strokeWidth="16"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${ECLIPSE_TONEARM_PIVOT_X - 4} ${ECLIPSE_TONEARM_PIVOT_Y - 12}
+                    C ${ECLIPSE_TONEARM_PIVOT_X - 52} ${ECLIPSE_TONEARM_PIVOT_Y - 102},
+                      ${ECLIPSE_TONEARM_PIVOT_X - 162} ${ECLIPSE_TONEARM_PIVOT_Y - 166},
+                      364 693`}
+                fill="none"
+                stroke="rgba(255,255,255,0.44)"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={ECLIPSE_TONEARM_PIVOT_X}
+                cy={ECLIPSE_TONEARM_PIVOT_Y}
+                r="15"
+                fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+              />
+              <circle cx={ECLIPSE_TONEARM_PIVOT_X} cy={ECLIPSE_TONEARM_PIVOT_Y} r="6" fill="#12141A" />
+              {/* Headshell rotated +135deg so local (0, 44) lands at (335, 665) */}
+              <g transform="translate(366, 696) rotate(135)">
+                <rect
+                  x="-8"
+                  y="-14"
+                  width="16"
+                  height="14"
+                  rx="3"
+                  fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                />
+                <rect
+                  x="-16"
+                  y="-2"
+                  width="32"
+                  height="54"
+                  rx="6"
+                  fill={isLight ? '#23262E' : '#1E222B'}
+                  stroke={isLight ? '#8F95A0' : 'url(#doremiArmShaftDark)'}
+                  strokeWidth="2.4"
+                />
+                <rect x="-9" y="8" width="18" height="5" rx="2" fill="rgba(255,255,255,0.22)" />
+                <rect x="-9" y="18" width="18" height="5" rx="2" fill="rgba(255,255,255,0.18)" />
+                <rect x="-9" y="28" width="18" height="5" rx="2" fill="rgba(255,255,255,0.14)" />
+                <path
+                  d="M 16 10 C 30 10, 35 20, 38 30"
+                  fill="none"
+                  stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <circle data-testid="vinyl-stylus-tip" cx="0" cy="44" r="4.2" fill={accentColor} />
+              </g>
+            </>
+          ) : (
+            <>
+              {/* Standard Top-Entering Counterweight & Shaft */}
+              <rect
+                x={TONEARM_PIVOT_X - 18}
+                y={TONEARM_PIVOT_Y - 82}
+                width="36"
+                height="42"
+                rx="9"
+                fill={isLight ? '#2D3038' : '#262A34'}
+                stroke={isLight ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.2)'}
+                strokeWidth="1.8"
+              />
+              <line
+                x1={TONEARM_PIVOT_X - 14}
+                y1={TONEARM_PIVOT_Y - 70}
+                x2={TONEARM_PIVOT_X + 14}
+                y2={TONEARM_PIVOT_Y - 70}
+                stroke={isLight ? 'rgba(220,224,232,0.7)' : 'rgba(193,161,124,0.65)'}
+                strokeWidth="2.4"
+              />
+              <rect
+                x={TONEARM_PIVOT_X - 20}
+                y={TONEARM_PIVOT_Y - 20}
+                width="40"
+                height="40"
+                rx="10"
+                fill={isLight ? '#323640' : '#2A2F3B'}
+                stroke={isLight ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.2)'}
+                strokeWidth="1.8"
+              />
+              <path
+                d={`M ${TONEARM_PIVOT_X + 12} ${TONEARM_PIVOT_Y + 18}
+                    C ${TONEARM_PIVOT_X + 24} ${TONEARM_PIVOT_Y + 215},
+                      ${TONEARM_PIVOT_X + 94} ${TONEARM_PIVOT_Y + 388},
+                      ${TONEARM_PIVOT_X + 68} ${TONEARM_PIVOT_Y + 536}
+                    L 820 618`}
+                fill="none"
+                stroke={isLight ? 'rgba(20,22,28,0.14)' : 'rgba(0,0,0,0.46)'}
+                strokeWidth="22"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${TONEARM_PIVOT_X} ${TONEARM_PIVOT_Y}
+                    C ${TONEARM_PIVOT_X + 12} ${TONEARM_PIVOT_Y + 195},
+                      ${TONEARM_PIVOT_X + 82} ${TONEARM_PIVOT_Y + 368},
+                      ${TONEARM_PIVOT_X + 56} ${TONEARM_PIVOT_Y + 516}
+                    L 808 595`}
+                fill="none"
+                stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                strokeWidth="16"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${TONEARM_PIVOT_X - 3.5} ${TONEARM_PIVOT_Y + 14}
+                    C ${TONEARM_PIVOT_X + 9} ${TONEARM_PIVOT_Y + 195},
+                      ${TONEARM_PIVOT_X + 79} ${TONEARM_PIVOT_Y + 366},
+                      ${TONEARM_PIVOT_X + 53} ${TONEARM_PIVOT_Y + 512}
+                    L 805.5 591`}
+                fill="none"
+                stroke="rgba(255,255,255,0.48)"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={TONEARM_PIVOT_X}
+                cy={TONEARM_PIVOT_Y}
+                r="15"
+                fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+              />
+              <circle cx={TONEARM_PIVOT_X} cy={TONEARM_PIVOT_Y} r="6" fill="#12141A" />
+              <g transform="translate(808, 595) rotate(20)">
+                <rect
+                  x="-8"
+                  y="-14"
+                  width="16"
+                  height="14"
+                  rx="3"
+                  fill={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                />
+                <rect
+                  x="-16"
+                  y="-2"
+                  width="32"
+                  height="54"
+                  rx="6"
+                  fill={isLight ? '#23262E' : '#1E222B'}
+                  stroke={isLight ? '#8F95A0' : 'url(#doremiArmShaftDark)'}
+                  strokeWidth="2.4"
+                />
+                <rect x="-9" y="8" width="18" height="5" rx="2" fill="rgba(255,255,255,0.22)" />
+                <rect x="-9" y="18" width="18" height="5" rx="2" fill="rgba(255,255,255,0.18)" />
+                <rect x="-9" y="28" width="18" height="5" rx="2" fill="rgba(255,255,255,0.14)" />
+                <path
+                  d="M 16 10 C 30 10, 35 20, 38 30"
+                  fill="none"
+                  stroke={isLight ? 'url(#doremiArmShaftLight)' : 'url(#doremiArmShaftDark)'}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <circle data-testid="vinyl-stylus-tip" cx="0" cy="44" r="4.2" fill={accentColor} />
+              </g>
+            </>
+          )}
         </g>
       </svg>
+      )}
     </div>
   );
 });

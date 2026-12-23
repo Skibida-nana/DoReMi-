@@ -47,9 +47,10 @@ test('R19-03: Now Playing transport bar uses balanced 3-zone grid architecture',
 });
 
 test('R19-05: Focus Vinyl external arc spectrum has increased density, visual weight, and safe radial clearance', () => {
+  // IPX-01 FIX2-05: Focus Vinyl spectrum upgraded to full 360° around disc (180 + 38 = 218)
   const ring = computeSpectrumRingGeometry('arc', 180);
-  assert.equal(ring.baseRadiusPx, 234);
-  assert.equal(ring.maxExtendPx, 84);
+  assert.equal(ring.baseRadiusPx, 218);
+  assert.equal(ring.maxExtendPx, 56);
 
   const placement = computeUnifiedVinylPlacement({
     viewportWidth: 1280,
@@ -76,5 +77,5 @@ test('R19-05: Focus Vinyl external arc spectrum has increased density, visual we
 
   const canvasSrc = readSrc('src/renderer/src/components/NveSpectrumCanvas.tsx');
   assert.match(canvasSrc, /\b260\b/);
-  assert.match(canvasSrc, /lineWidth\s*=\s*isOrbital\s*\?\s*2\.4\s*:\s*2\.8/);
+  assert.match(canvasSrc, /lineWidth\s*=\s*isOrbital\s*\?\s*2\.4\s*:\s*2\.5/);
 });

@@ -186,15 +186,15 @@ export function NveSpectrumCanvas({
             t0 = mirrored.t0;
             t1 = mirrored.t1;
           } else {
-            // For 360° Orbital, fold spectrum symmetrically so 12 o'clock has zero seam
+            // Fold spectrum symmetrically for 360° rings ('orbital' and 'arc' Focus 360°) so 12 o'clock has zero seam
             const half = Math.max(1, props.barCount / 2);
-            const normPos =
-              variant === 'orbital'
-                ? i <= half
-                  ? i / half
-                  : (props.barCount - i) / half
-                : i / Math.max(1, props.barCount - 1);
-            const span = 1 / Math.max(1, variant === 'orbital' ? half : props.barCount);
+            const isFullRing = variant === 'orbital' || variant === 'arc';
+            const normPos = isFullRing
+              ? i <= half
+                ? i / half
+                : (props.barCount - i) / half
+              : i / Math.max(1, props.barCount - 1);
+            const span = 1 / Math.max(1, isFullRing ? half : props.barCount);
             t0 = Math.max(0, normPos);
             t1 = Math.min(1, normPos + span);
           }
@@ -238,6 +238,8 @@ export function NveSpectrumCanvas({
       }
 
       const ringGeom = computeSpectrumRingGeometry(variant, props.radiusPx);
+      const effectiveStartAngle = ringGeom.startAngle;
+      const effectiveEndAngle = ringGeom.endAngle;
       frameCount += 1;
       if (sample.available) readOkCount += 1;
 
@@ -353,17 +355,17 @@ export function NveSpectrumCanvas({
 
         if (drawBars) {
           const barAlphaScale = props.styleMode === 'hybrid' ? 0.52 : 1;
-          ctx.lineWidth = isOrbital ? 2.4 : 2.8;
+          ctx.lineWidth = isOrbital ? 2.4 : 2.5;
           for (let i = 0; i < props.barCount; i += 1) {
-            const t = isOrbital ? i / props.barCount : i / Math.max(1, props.barCount - 1);
-            const angle = ringGeom.startAngle + t * (ringGeom.endAngle - ringGeom.startAngle);
+            const t = i / props.barCount;
+            const angle = effectiveStartAngle + t * (effectiveEndAngle - effectiveStartAngle);
             const mag = smoothed[i] ?? 0;
             const len = 3 + mag * maxExtend;
             const x1 = props.centerX + Math.cos(angle) * baseR;
             const y1 = props.centerY + Math.sin(angle) * baseR;
             const x2 = props.centerX + Math.cos(angle) * (baseR + len);
             const y2 = props.centerY + Math.sin(angle) * (baseR + len);
-            ctx.globalAlpha = (0.38 + mag * 0.6) * barAlphaScale;
+            ctx.globalAlpha = (isOrbital ? 0.36 + mag * 0.56 : 0.28 + mag * 0.54) * barAlphaScale;
             ctx.beginPath();
             ctx.moveTo(x1, y1);
             ctx.lineTo(x2, y2);
@@ -374,8 +376,8 @@ export function NveSpectrumCanvas({
         if (drawFluid) {
           const pts: Array<{ x: number; y: number }> = [];
           for (let i = 0; i < props.barCount; i += 1) {
-            const t = isOrbital ? i / props.barCount : i / Math.max(1, props.barCount - 1);
-            const angle = ringGeom.startAngle + t * (ringGeom.endAngle - ringGeom.startAngle);
+            const t = i / props.barCount;
+            const angle = effectiveStartAngle + t * (effectiveEndAngle - effectiveStartAngle);
             const mag = smoothed[i] ?? 0;
             const r = baseR + 4 + mag * maxExtend;
             pts.push({

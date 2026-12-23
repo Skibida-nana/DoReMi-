@@ -83,10 +83,12 @@ import {
 import { uiStore, useUiState } from '../stores/ui-store';
 import {
   buildFallbackAdaptiveTheme,
+  computeAdaptiveLightingProfile,
   getCachedAdaptiveArtworkTheme,
   resolveAdaptiveArtworkTheme,
   type AdaptiveArtworkTheme,
 } from '../utils/adaptive-artwork';
+import { resolveAdaptiveSpinDurationSec } from '../utils/adaptive-rotation';
 import { resolveAdaptiveWaveformColor } from '../utils/audio-telemetry';
 import {
   useForegroundResumeState,
@@ -94,11 +96,11 @@ import {
 } from '../utils/animation-policy';
 import { FALLBACK_DOREMI_PALETTE } from '../utils/dynamic-color';
 import {
-  computeFocusRadialLayout,
-  computeOrbitalLyricsRegionLayout,
-  computeUnifiedVinylPlacement,
-} from '../utils/focus-radial-layout';
+  computeAdaptiveGeometry,
+  type AdaptiveLayoutState,
+} from '../utils/adaptive-geometry';
 import { DEFAULT_NVE_PREFERENCES } from '../utils/presentation-lifecycle';
+import { useTrackWaveform } from '../utils/use-track-waveform';
 import {
   formatDurationSeconds,
   formatFileSize,
@@ -164,6 +166,24 @@ const LiveVinylTurntable = memo(function LiveVinylTurntable({
       currentTimeSec={currentTimeSec}
       durationSec={durationSec}
     />
+  );
+});
+
+const LiveFocusTimeReadout = memo(function LiveFocusTimeReadout({
+  hasTrack,
+  durationSec,
+}: {
+  hasTrack: boolean;
+  durationSec: number;
+}) {
+  const rawTime = usePlaybackTimeSeconds();
+  const currentTimeSec = hasTrack ? rawTime : 0;
+  return (
+    <>
+      <span data-testid="focus-current-time">{formatDurationSeconds(currentTimeSec)}</span>
+      <span className="opacity-45">/</span>
+      <span className="opacity-75">{formatDurationSeconds(durationSec)}</span>
+    </>
   );
 });
 
@@ -301,6 +321,8 @@ export function NowPlayingPage() {
   const controlsVisible = nvePrefs?.controlsVisible !== false;
   const spectrumIntensity = nvePrefs?.spectrumIntensity ?? 0.75;
   const activeSpectrumStyle = nvePrefs?.spectrumStyle ?? (isOrbitalMode ? 'fluid' : 'bars');
+  const vinylSurfaceStyle = nvePrefs?.vinylSurfaceStyle ?? 'picture';
+  const tonearmVisible = nvePrefs?.tonearmVisible !== false;
   const audioLabSettings = uiStore.getAudioLabSettings();
   const spectrumEnabled = audioLabSettings.spectrumEnabled !== false;
   const pureAudioRequested = spectrumEnabled && playerActions.getAnalyserBinCount() === 0;
@@ -853,20 +875,35 @@ export function NowPlayingPage() {
       setFocusIdleHidden(false);
       return;
     }
-    let timer = setTimeout(() => setFocusIdleHidden(true), 3600);
+    const hasFocusInsideControls = () => {
+      if (typeof document === 'undefined') return false;
+      const activeEl = document.activeElement as HTMLElement | null;
+      return Boolean(activeEl && activeEl.closest('[data-testid="focus-group-playback-interaction"]'));
+    };
+    let timer = setTimeout(() => {
+      if (!hasFocusInsideControls()) {
+        setFocusIdleHidden(true);
+      }
+    }, 3600);
     const resetIdle = () => {
       setFocusIdleHidden(false);
       clearTimeout(timer);
-      timer = setTimeout(() => setFocusIdleHidden(true), 3600);
+      timer = setTimeout(() => {
+        if (!hasFocusInsideControls()) {
+          setFocusIdleHidden(true);
+        }
+      }, 3600);
     };
     window.addEventListener('pointermove', resetIdle, { passive: true });
     window.addEventListener('pointerdown', resetIdle, { passive: true });
     window.addEventListener('keydown', resetIdle);
+    window.addEventListener('focusin', resetIdle);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('pointermove', resetIdle);
       window.removeEventListener('pointerdown', resetIdle);
       window.removeEventListener('keydown', resetIdle);
+      window.removeEventListener('focusin', resetIdle);
     };
   }, [isFocusMode, isActuallyPlaying, isMoreOpen, isQueuePopoverOpen, isLyricsModalOpen, isMetadataModalOpen]);
 
@@ -884,17 +921,83 @@ export function NowPlayingPage() {
     adaptiveTheme.focusAccentHex,
   ]);
 
-  const placement = useMemo(
+  const hasMultilineLyrics = useMemo(
+    () => lyricGroups.some((grp) => grp.lines.length > 1),
+    [lyricGroups],
+  );
+
+  const isRemoteTrack = Boolean(
+    activeTrackId.startsWith('remote::') || activeTrackId.startsWith('gdrive::'),
+  );
+  const focusWaveformBars = useTrackWaveform({
+    trackId: activeTrackId,
+    modifiedAtMs: localTrack?.modified_at_ms,
+    fileSizeBytes: localTrack?.file_size_bytes,
+    isRemoteTrack,
+    hasTrack: Boolean(localTrack) && isFocusMode,
+  });
+
+  const adaptiveLayoutState: AdaptiveLayoutState = !controlsVisible
+    ? 'pure-view'
+    : isQueuePopoverOpen
+      ? 'queue'
+      : isOrbitalMode
+        ? isOrbitalLyricsOpen
+          ? 'lyrics'
+          : 'immersive'
+        : isFocusMode
+          ? isLrcLyrics
+            ? 'lyrics'
+            : 'immersive'
+          : 'interaction';
+
+  const adaptiveGeo = useMemo(
     () =>
-      computeUnifiedVinylPlacement({
+      computeAdaptiveGeometry({
         viewportWidth: viewport.width,
         viewportHeight: viewport.height,
-        isFocusMode,
+        devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
         mode: ui.nowPlayingMode,
+        layoutState: adaptiveLayoutState,
+        hasLyrics: isLrcLyrics,
+        isPlaying: isActuallyPlaying,
+        isSwappingOff: swapSnapshot.phase !== 'idle',
+        progressRatio:
+          activeDurationSec > 0 ? Math.max(0, Math.min(1, playback.currentTimeSeconds / activeDurationSec)) : 0,
+        keepTonearmOnGroove: isTonearmEngaged,
+        tonearmVisible,
+        spectrumVisible,
+        pureAudioRequested,
         isOrbitalLyricsOpen: isOrbitalMode && isOrbitalLyricsOpen,
+        isQueueOpen: isQueuePopoverOpen,
+        measuredTitleHeightPx,
+        hasMultilineLyrics,
       }),
-    [viewport.width, viewport.height, isFocusMode, ui.nowPlayingMode, isOrbitalMode, isOrbitalLyricsOpen],
+    [
+      viewport.width,
+      viewport.height,
+      ui.nowPlayingMode,
+      adaptiveLayoutState,
+      isLrcLyrics,
+      isActuallyPlaying,
+      swapSnapshot.phase,
+      activeDurationSec,
+      playback.currentTimeSeconds,
+      isTonearmEngaged,
+      tonearmVisible,
+      spectrumVisible,
+      pureAudioRequested,
+      isOrbitalMode,
+      isOrbitalLyricsOpen,
+      isQueuePopoverOpen,
+      measuredTitleHeightPx,
+      hasMultilineLyrics,
+    ],
   );
+
+  const placement = adaptiveGeo.placement;
+  const orbitalLyricsRegion = adaptiveGeo.orbitalLyricsRegion;
+  const focusRadial = adaptiveGeo.focusRadial;
 
   // If viewport grows narrow (< 1120px) and user was on inline 3-zone Queue, ensure Queue tab stays reachable
   useEffect(() => {
@@ -902,46 +1005,6 @@ export function NowPlayingPage() {
       uiStore.setNowPlayingRightTab('lyrics');
     }
   }, [placement.hasThreeZoneDesktop, ui.nowPlayingRightTab]);
-
-  const hasMultilineLyrics = useMemo(
-    () => lyricGroups.some((grp) => grp.lines.length > 1),
-    [lyricGroups],
-  );
-
-  const orbitalLyricsRegion = useMemo(
-    () =>
-      computeOrbitalLyricsRegionLayout({
-        viewportWidth: viewport.width,
-        viewportHeight: viewport.height,
-        placement,
-        hasMultilineLyrics,
-      }),
-    [viewport.width, viewport.height, placement, hasMultilineLyrics],
-  );
-
-  const focusRadial = useMemo(
-    () =>
-      computeFocusRadialLayout({
-        viewportWidth: viewport.width,
-        viewportHeight: viewport.height,
-        placement,
-        hasLyrics: isLrcLyrics,
-        measuredTitleHeightPx,
-        hasMultilineLyrics,
-        reserveSpectrumClearance: spectrumVisible && spectrumEnabled && !pureAudioRequested,
-      }),
-    [
-      viewport.width,
-      viewport.height,
-      placement,
-      isLrcLyrics,
-      measuredTitleHeightPx,
-      hasMultilineLyrics,
-      spectrumVisible,
-      spectrumEnabled,
-      pureAudioRequested,
-    ],
-  );
 
   const handleFocusBrowseStateChange = useCallback(
     (next: { trackId: string; viewedIndex: number } | null) => {
@@ -1229,39 +1292,47 @@ export function NowPlayingPage() {
             backgroundColor: 'var(--bg-base)',
           }}
         >
-          {/* Single controlled CSS blur on unblurred artwork so shapes & atmosphere stay recognizable */}
-          {policy.diffuseBackdropEnabled && activeCoverUrl && !themeObj.isFallback ? (
-            <img
-              src={activeCoverUrl}
-              alt=""
-              data-testid={isOutgoingLayer ? undefined : 'focus-artwork-ambient-wash'}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-cover blur-[10px] saturate-[1.16] ${
-                isLight ? 'opacity-[0.88]' : 'opacity-[0.84]'
-              }`}
-              style={{
-                objectPosition: '58% 50%',
-                transform: 'scale(1.05)',
-              }}
-            />
-          ) : (
-            policy.diffuseBackdropEnabled && (
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{ background: themeObj.focusDiffusionGradient }}
-              />
-            )
-          )}
+          {/* Layered Cinematic Artwork Wash (-20% exposure, adaptive luminance damping) */}
+          {(() => {
+            const lighting = computeAdaptiveLightingProfile(themeObj, isLight);
+            return (
+              <>
+                {policy.diffuseBackdropEnabled && activeCoverUrl && !themeObj.isFallback ? (
+                  <img
+                    src={activeCoverUrl}
+                    alt=""
+                    data-testid={isOutgoingLayer ? undefined : 'focus-artwork-ambient-wash'}
+                    data-exposure={lighting.exposureLevel}
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                    style={{
+                      opacity: lighting.washOpacity,
+                      filter: lighting.washFilterCss,
+                      objectPosition: '58% 45%',
+                      transform: 'scale(1.06)',
+                    }}
+                  />
+                ) : (
+                  policy.diffuseBackdropEnabled && (
+                    <div
+                      className="pointer-events-none absolute inset-0"
+                      style={{ background: themeObj.focusDiffusionGradient }}
+                    />
+                  )
+                )}
 
-          {/* Theme-Coherent Contrast Protection Scrim (guarantees crisp Dark/Light foreground contrast) */}
-          <div
-            data-testid={isOutgoingLayer ? undefined : 'focus-contrast-scrim'}
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: isLight
-                ? 'linear-gradient(90deg, rgba(246,247,251,0.16) 0%, rgba(246,247,251,0.32) 52%, rgba(246,247,251,0.44) 100%)'
-                : 'linear-gradient(90deg, rgba(14,16,22,0.14) 0%, rgba(14,16,22,0.38) 48%, rgba(14,16,22,0.54) 100%)',
-            }}
-          />
+                <div
+                  data-testid={isOutgoingLayer ? undefined : 'focus-contrast-scrim'}
+                  className="pointer-events-none absolute inset-0"
+                  style={{ background: lighting.scrimCss }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{ background: lighting.vignetteCss }}
+                />
+              </>
+            );
+          })()}
         </div>
       </div>
     );
@@ -1383,6 +1454,8 @@ export function NowPlayingPage() {
     <div
       data-testid="now-playing-screen"
       data-mode={ui.nowPlayingMode}
+      data-layout-state={adaptiveGeo.layoutState}
+      data-vinyl-surface={isFocusMode ? vinylSurfaceStyle : isOrbitalMode ? 'orbital-circle' : 'classic'}
       data-dynamic-glow={palette.glowRgb}
       data-adaptive-fallback={adaptiveTheme.isFallback ? 'true' : 'false'}
       data-has-blurred-artwork={adaptiveTheme.blurredArtworkUrl ? 'true' : 'false'}
@@ -1465,11 +1538,20 @@ export function NowPlayingPage() {
             stageScale={placement.scale}
             focusArcRadiusPx={placement.focusArcRadiusPx}
             focusArcViewportCenter={{ x: placement.centerX, y: placement.centerY }}
+            viewportWidth={viewport.width}
             viewportHeight={viewport.height}
+            spinDurationSec={resolveAdaptiveSpinDurationSec({
+              durationSec: activeDurationSec,
+              mode: ui.nowPlayingMode,
+            })}
             progressTransitionMs={policy.modeTransitionMs}
             suppressResumeTransitions={shouldSnapResume}
             progressPresentation={isFocusMode ? 'arc' : 'circle'}
             seekResetKey={`${activeTrackId}:${ui.nowPlayingMode}`}
+            vinylSurfaceStyle={isFocusMode ? vinylSurfaceStyle : 'classic'}
+            presentationMode={isOrbitalMode ? 'orbital-circle' : 'vinyl'}
+            showTonearm={!isOrbitalMode && tonearmVisible}
+            waveformBars={isFocusMode ? focusWaveformBars : null}
             themeMode={ui.preferences.themeMode}
             qualityPreset={ui.preferences.uiQualityPreset}
             swapPhase={swapSnapshot.phase}
@@ -1480,7 +1562,7 @@ export function NowPlayingPage() {
             backgroundEffectsPref={ui.preferences.backgroundEffects}
             dynamicAlbumColorsPref={ui.preferences.dynamicAlbumColors}
             isWindowHidden={foregroundResume.isHidden}
-            showProgressRing
+            showProgressRing={!isOrbitalMode}
             durationSec={activeDurationSec}
             onSeek={handleVinylSeek}
           />
@@ -1711,9 +1793,70 @@ export function NowPlayingPage() {
                 <span>Điều khiển phát nhạc</span>
               </span>
               <span className="text-[11px] font-semibold text-[var(--user-accent)]">
-                {controlsVisible ? 'Hiện' : 'Ẩn'}
+                {controlsVisible ? 'Hiện' : 'Ẩn (Pure View)'}
               </span>
             </button>
+            {isFocusMode && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-cycle-vinyl-surface"
+                  onClick={() => {
+                    const order = ['picture', 'artistic', 'classic'] as const;
+                    const nextSurface =
+                      order[(order.indexOf(vinylSurfaceStyle) + 1) % order.length];
+                    const nextNve = {
+                      ...DEFAULT_NVE_PREFERENCES,
+                      ...nvePrefs,
+                      lastListeningMode: ui.nowPlayingMode,
+                      orbitalEnabled: true,
+                      vinylSurfaceStyle: nextSurface,
+                    };
+                    uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                    setIsMoreOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Disc3 className="h-4 w-4 text-[var(--text-secondary)]" />
+                    <span>Kiểu bề mặt đĩa</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--user-accent)]">
+                    {vinylSurfaceStyle === 'picture'
+                      ? 'Picture'
+                      : vinylSurfaceStyle === 'artistic'
+                        ? 'Artistic'
+                        : 'Classic'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="menu-toggle-tonearm"
+                  onClick={() => {
+                    const nextNve = {
+                      ...DEFAULT_NVE_PREFERENCES,
+                      ...nvePrefs,
+                      lastListeningMode: ui.nowPlayingMode,
+                      orbitalEnabled: true,
+                      tonearmVisible: !tonearmVisible,
+                    };
+                    uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+                    setIsMoreOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <SlidersHorizontal className="h-4 w-4 text-[var(--text-secondary)]" />
+                    <span>Cần kim (Tonearm)</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--user-accent)]">
+                    {tonearmVisible ? 'Hiện' : 'Ẩn'}
+                  </span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -2429,19 +2572,14 @@ export function NowPlayingPage() {
             </div>
           </div>
 
-          {/* Thin Synced Horizontal Progress Bar (Audible Scrubbing Preserved) */}
-          <LiveNowPlayingProgressBar
-            variant="focus"
-            hasTrack={Boolean(localTrack)}
-            durationSec={activeDurationSec}
-            accentColor={adaptiveTheme.focusAccentHex}
-            isLight={isLight}
-            isFocusMode={isFocusMode}
-            shouldSnapResume={shouldSnapResume}
-            currentTimeTextColor={'var(--text-secondary)'}
-            mutedTextColor={'var(--text-muted)'}
-            marginTopPx={focusRadial.groupBPlaybackInteraction.controlsToProgressGapPx}
-          />
+          {/* Clean Time Readout (Single Primary Radial Waveform Seekbar on Disc Rim) */}
+          <div
+            data-testid="focus-time-readout"
+            className="font-mono-tabular flex items-center gap-2 text-[12px] text-[var(--text-secondary)]"
+            style={{ marginTop: `${focusRadial.groupBPlaybackInteraction.controlsToProgressGapPx}px` }}
+          >
+            <LiveFocusTimeReadout hasTrack={Boolean(localTrack)} durationSec={activeDurationSec} />
+          </div>
         </div>
 
         {/* GROUP C: Interactive 7/9-Line Curved Lyrics (Hidden completely when absent/plain) */}
@@ -2553,7 +2691,7 @@ export function NowPlayingPage() {
           className="pointer-events-none fixed inset-0 overflow-hidden"
           style={{ zIndex: 25 }}
         >
-          {/* 360-Degree Fluid Wave Spectrum synchronized with Orbital Vinyl assembly */}
+          {/* 360-Degree Fluid Wave Spectrum synchronized with Orbital 2.1 Vinyl assembly */}
           <div
             className="pointer-events-none fixed inset-0"
             style={{
@@ -2729,6 +2867,29 @@ export function NowPlayingPage() {
             )}
           </div>
         </section>
+      )}
+
+      {/* Floating Pure View Restore Pill (when controls are hidden in Focus/Orbital) */}
+      {isImmersiveVinylMode && !controlsVisible && (
+        <div className="pointer-events-auto fixed right-5 bottom-5 z-40">
+          <button
+            type="button"
+            data-testid="btn-exit-pure-view"
+            onClick={() => {
+              const nextNve = {
+                ...DEFAULT_NVE_PREFERENCES,
+                ...nvePrefs,
+                lastListeningMode: ui.nowPlayingMode,
+                orbitalEnabled: true,
+                controlsVisible: true,
+              };
+              uiStore.updatePreferences({ nvePreferences: nextNve }, { debounceIpc: true });
+            }}
+            className="lp-glass-pill rounded-full px-3.5 py-1.5 text-[11.5px] font-medium text-[var(--text-secondary)] opacity-60 transition hover:opacity-100 focus-visible:opacity-100"
+          >
+            Hiện điều khiển
+          </button>
+        </div>
       )}
 
       {/* Floating Playback Error Banner (Never shifts layout) */}

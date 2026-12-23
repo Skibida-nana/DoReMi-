@@ -262,26 +262,7 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Narrow left-edge hover hotspot strictly in Now Playing / Focus Vinyl */}
-      {isOverlayAutoHide && !overlayRevealed && (
-        <div
-          data-testid="focus-sidebar-edge-trigger"
-          aria-hidden="true"
-          onMouseEnter={() => {
-            if (suppressInitialEdgeHoverRef.current) {
-              return;
-            }
-            clearHideTimer();
-            setRevealedSynced(true);
-          }}
-          onMouseLeave={() => {
-            suppressInitialEdgeHoverRef.current = false;
-          }}
-          className="fixed inset-y-0 left-0 z-35 w-[10px] bg-transparent"
-        />
-      )}
-
-      {/* Accessible keyboard reveal skip control when Sidebar overlay is hidden */}
+      {/* Accessible keyboard reveal skip control when Sidebar overlay is hidden (Alt+M only; zero accidental edge-hover) */}
       {isOverlayAutoHide && !overlayRevealed && (
         <button
           type="button"

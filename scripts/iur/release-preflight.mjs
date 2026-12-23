@@ -59,8 +59,15 @@ function main() {
   const setupName = `NOT-${opts.version}-x64-setup.exe`;
   const setupPath = path.join(opts.dir, setupName);
   const blockmapPath = path.join(opts.dir, `${setupName}.blockmap`);
-  const ymlFileName = opts.channel === 'beta' ? 'beta.yml' : opts.channel === 'dev' ? 'dev.yml' : 'latest.yml';
-  const ymlPath = path.join(opts.dir, ymlFileName);
+  let ymlFileName = opts.channel === 'beta' ? 'beta.yml' : opts.channel === 'dev' ? 'dev.yml' : 'latest.yml';
+  let ymlPath = path.join(opts.dir, ymlFileName);
+  if (opts.channel === 'dev' && !fs.existsSync(ymlPath)) {
+    const fallbackLatest = path.join(opts.dir, 'latest.yml');
+    if (fs.existsSync(fallbackLatest)) {
+      ymlFileName = 'latest.yml';
+      ymlPath = fallbackLatest;
+    }
+  }
   const appUpdateYmlPath = path.join(opts.dir, 'win-unpacked', 'resources', 'app-update.yml');
   const nrcAddonPath = path.join(opts.dir, 'win-unpacked', 'resources', 'nrc04', 'addon.node');
   const appAsarPath = path.join(opts.dir, 'win-unpacked', 'resources', 'app.asar');

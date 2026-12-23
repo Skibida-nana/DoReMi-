@@ -150,6 +150,77 @@ export function computeAdaptiveFocusArcGeometry(input: {
 }
 
 /**
+ * Computes an Adaptive Progress Arc along the visible lower-left rim of an
+ * upper-right Eclipse Focus Vinyl disc (`startAngleDeg` ~ 178° sweeping
+ * counter-clockwise down to `endAngleDeg` ~ 98°), mapping 0..100% cleanly.
+ */
+export function computeEclipseFocusArcGeometry(input: {
+  centerXSvg: number;
+  centerYSvg: number;
+  radiusSvg: number;
+  centerViewportX: number;
+  centerViewportY: number;
+  arcRadiusPx: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  progressRatio: number;
+}): AdaptiveFocusArcGeometry {
+  const ratio = clampUnit(input.progressRatio);
+  const rSvg = Math.max(1, input.radiusSvg);
+  const rScreen = Math.max(40, input.arcRadiusPx);
+  const vh = Math.max(360, input.viewportHeight || 768);
+
+  // Upper-left visible rim edge (below top header) down to bottom visible rim edge
+  const minScreenY = Math.max(58, input.centerViewportY + rScreen * 0.08);
+  const maxScreenY = Math.min(vh - 36, input.centerViewportY + rScreen * 0.96);
+
+  const sinTop = Math.max(0.05, Math.min(0.75, (minScreenY - input.centerViewportY) / rScreen));
+  const sinBot = Math.max(sinTop + 0.18, Math.min(0.96, (maxScreenY - input.centerViewportY) / rScreen));
+
+  // Lower-left quadrant in screen coordinates: 180° - asin(sin)
+  const startAngleDeg = 180 - (Math.asin(sinTop) * 180) / Math.PI; // ~174° -> 145°
+  const endAngleDeg = 180 - (Math.asin(sinBot) * 180) / Math.PI; // ~106° -> 96°
+  const sweepAngleDeg = Math.abs(endAngleDeg - startAngleDeg);
+
+  const startRad = (startAngleDeg * Math.PI) / 180;
+  const endRad = (endAngleDeg * Math.PI) / 180;
+  const activeAngleDeg = startAngleDeg + ratio * (endAngleDeg - startAngleDeg);
+  const activeRad = (activeAngleDeg * Math.PI) / 180;
+
+  const startXSvg = input.centerXSvg + rSvg * Math.cos(startRad);
+  const startYSvg = input.centerYSvg + rSvg * Math.sin(startRad);
+  const endXSvg = input.centerXSvg + rSvg * Math.cos(endRad);
+  const endYSvg = input.centerYSvg + rSvg * Math.sin(endRad);
+  const handleXSvg = input.centerXSvg + rSvg * Math.cos(activeRad);
+  const handleYSvg = input.centerYSvg + rSvg * Math.sin(activeRad);
+
+  const arcLengthSvg = rSvg * ((sweepAngleDeg * Math.PI) / 180);
+  const dashOffsetSvg = arcLengthSvg * (1 - ratio);
+  // Counter-clockwise sweepFlag = 0 from ~170° down to ~100°
+  const trackPathD = `M ${startXSvg.toFixed(2)} ${startYSvg.toFixed(2)} A ${rSvg.toFixed(2)} ${rSvg.toFixed(2)} 0 0 0 ${endXSvg.toFixed(2)} ${endYSvg.toFixed(2)}`;
+
+  return {
+    centerXSvg: input.centerXSvg,
+    centerYSvg: input.centerYSvg,
+    radiusSvg: rSvg,
+    startAngleDeg,
+    endAngleDeg,
+    sweepAngleDeg,
+    arcLengthSvg,
+    ratio,
+    dashOffsetSvg,
+    startXSvg,
+    startYSvg,
+    endXSvg,
+    endYSvg,
+    handleXSvg,
+    handleYSvg,
+    activeAngleDeg,
+    trackPathD,
+  };
+}
+
+/**
  * Converts a local SVG pointer angle `(dx, dy)` relative to disc center into `[0, 1]`
  * linearly mapped along Focus Vinyl's bounded `[startAngleDeg, endAngleDeg]` arc.
  * Clamps smoothly at both endpoints without wrapping to the opposite side.
@@ -176,7 +247,8 @@ export function localCoordsToAdaptiveArcRatio(
     Math.cos(pointerRad - midRad),
   );
   const normalizedDeg = midDeg + (deltaRad * 180) / Math.PI;
-  const sweepDeg = Math.max(1, endAngleDeg - startAngleDeg);
+  const rawSweep = endAngleDeg - startAngleDeg;
+  const sweepDeg = Math.abs(rawSweep) < 1 ? (rawSweep < 0 ? -1 : 1) : rawSweep;
   return clampUnit((normalizedDeg - startAngleDeg) / sweepDeg);
 }
 
