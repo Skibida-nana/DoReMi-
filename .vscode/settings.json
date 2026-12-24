@@ -1,3 +1,6 @@
 {
-  "workbench.startupEditor": "readme"
+  "workbench.startupEditor": "readme",
+  "rust-analyzer.linkedProjects": [
+    "native/Cargo.toml"
+  ]
 }

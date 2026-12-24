@@ -15,13 +15,50 @@ let workerProcess: UtilityProcess | null = null;
 let workerReady: Promise<UtilityProcess> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let cacheBudgetBytes = DEFAULT_CACHE_MAX_BYTES;
-let activeJob: {
+interface ActiveAnalyzerJob {
   id: number;
   trackId: string;
-  resolve: (report: FullSpectrumAnalysisReport) => void;
-  reject: (err: Error) => void;
-} | null = null;
+  cacheFile: string;
+  waiters: Array<{
+    resolve: (report: FullSpectrumAnalysisReport) => void;
+    reject: (err: Error) => void;
+  }>;
+}
+
+let activeJob: ActiveAnalyzerJob | null = null;
 let jobSeq = 0;
+
+function currentActiveJob(): ActiveAnalyzerJob | null {
+  return activeJob;
+}
+
+function rejectJobWaiters(
+  job: {
+    waiters: Array<{
+      resolve: (report: FullSpectrumAnalysisReport) => void;
+      reject: (err: Error) => void;
+    }>;
+  },
+  err: Error,
+): void {
+  for (const w of job.waiters) {
+    w.reject(err);
+  }
+}
+
+function resolveJobWaiters(
+  job: {
+    waiters: Array<{
+      resolve: (report: FullSpectrumAnalysisReport) => void;
+      reject: (err: Error) => void;
+    }>;
+  },
+  report: FullSpectrumAnalysisReport,
+): void {
+  for (const w of job.waiters) {
+    w.resolve(report);
+  }
+}
 
 function resolveAddonDirectory(): string {
   if (app.isPackaged) {
@@ -69,7 +106,7 @@ export async function stopAudioAnalyzer(): Promise<void> {
   if (activeJob) {
     const job = activeJob;
     activeJob = null;
-    job.reject(new Error('ANALYSIS_CANCELLED'));
+    rejectJobWaiters(job, new Error('ANALYSIS_CANCELLED'));
   }
   const p = workerProcess;
   workerProcess = null;
@@ -203,9 +240,12 @@ async function ensureWorker(
         activeJob = null;
         scheduleIdleShutdown();
         if (msg.ok && msg.report) {
-          job.resolve(msg.report as FullSpectrumAnalysisReport);
+          resolveJobWaiters(job, msg.report as FullSpectrumAnalysisReport);
         } else {
-          job.reject(new Error(typeof msg.error === 'string' ? msg.error : 'Analysis failed'));
+          rejectJobWaiters(
+            job,
+            new Error(typeof msg.error === 'string' ? msg.error : 'Analysis failed'),
+          );
         }
       }
     });
@@ -222,7 +262,7 @@ async function ensureWorker(
       } else if (activeJob) {
         const job = activeJob;
         activeJob = null;
-        job.reject(new Error('ANALYSIS_CANCELLED'));
+        rejectJobWaiters(job, new Error('ANALYSIS_CANCELLED'));
       }
     });
   });
@@ -250,7 +290,7 @@ export function registerAudioAnalyzerIpc(
       } catch {
         // ignore
       }
-      job.reject(new Error('ANALYSIS_CANCELLED'));
+      rejectJobWaiters(job, new Error('ANALYSIS_CANCELLED'));
       scheduleIdleShutdown();
       return { canceled: true };
     }
@@ -300,7 +340,14 @@ export function registerAudioAnalyzerIpc(
         // cache miss
       }
 
-      // Cancel any previous in-flight job before starting a new one
+      // Coalesce identical concurrent requests (e.g. MiniPlayer + HybridWaveformSeekBar + Focus Radial Waveform)
+      if (activeJob && activeJob.cacheFile === cacheFile) {
+        return new Promise<FullSpectrumAnalysisReport>((resolve, reject) => {
+          activeJob?.waiters.push({ resolve, reject });
+        });
+      }
+
+      // Cancel any previous distinct in-flight job before starting a new one
       if (activeJob) {
         const prev = activeJob;
         activeJob = null;
@@ -309,7 +356,7 @@ export function registerAudioAnalyzerIpc(
         } catch {
           // ignore
         }
-        prev.reject(new Error('ANALYSIS_CANCELLED'));
+        rejectJobWaiters(prev, new Error('ANALYSIS_CANCELLED'));
       }
 
       const sender = event.sender;
@@ -319,9 +366,26 @@ export function registerAudioAnalyzerIpc(
         }
       });
 
+      // Re-check coalescing after async worker startup in case a matching job started concurrently
+      const postEnsureJob = currentActiveJob();
+      if (postEnsureJob && postEnsureJob.cacheFile === cacheFile) {
+        return new Promise<FullSpectrumAnalysisReport>((resolve, reject) => {
+          postEnsureJob.waiters.push({ resolve, reject });
+        });
+      }
+      if (postEnsureJob) {
+        activeJob = null;
+        try {
+          worker.postMessage({ kind: 'cancel' });
+        } catch {
+          // ignore
+        }
+        rejectJobWaiters(postEnsureJob, new Error('ANALYSIS_CANCELLED'));
+      }
+
       const id = ++jobSeq;
       const rawReport = await new Promise<FullSpectrumAnalysisReport>((resolve, reject) => {
-        activeJob = { id, trackId, resolve, reject };
+        activeJob = { id, trackId, cacheFile, waiters: [{ resolve, reject }] };
         try {
           worker.postMessage({
             kind: 'analyze',

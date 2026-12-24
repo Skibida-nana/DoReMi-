@@ -4,7 +4,7 @@ use napi_derive::napi;
 use not_core::{MAX_PAYLOAD_BYTES, PROTOCOL_VERSION, VERSION};
 
 #[cfg(windows)]
-mod analyzer;
+pub mod analyzer;
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]

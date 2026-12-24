@@ -45,6 +45,8 @@ try {
 }
 
 let activeJobId: number | null = null;
+let latestRequestedJobId = 0;
+let inFlightChain: Promise<void> = Promise.resolve();
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 
 function stopProgressTimer(): void {
@@ -54,11 +56,26 @@ function stopProgressTimer(): void {
   }
 }
 
+function normalizeNullableReportFields(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const r = raw as Record<string, unknown>;
+  return {
+    ...r,
+    integratedLoudnessLufs: r.integratedLoudnessLufs ?? null,
+    shortTermMaxLufs: r.shortTermMaxLufs ?? null,
+    loudnessRangeLu: r.loudnessRangeLu ?? null,
+    channelBalanceDb: r.channelBalanceDb ?? null,
+  };
+}
+
 parentPort.on('message', (event) => {
   const msg = event.data as Record<string, unknown> | null;
   if (!msg || typeof msg !== 'object') return;
 
   if (msg.kind === 'cancel') {
+    latestRequestedJobId += 1;
+    activeJobId = null;
+    stopProgressTimer();
     try {
       addon.cancelTrackSpectrumAnalysis();
     } catch {
@@ -74,42 +91,77 @@ parentPort.on('message', (event) => {
     const fftSize = typeof msg.fftSize === 'number' ? msg.fftSize : 4096;
     const channelMode = typeof msg.channelMode === 'string' ? msg.channelMode : 'combined';
 
+    const requestGeneration = ++latestRequestedJobId;
     if (activeJobId !== null) {
-      parentPort.postMessage({ kind: 'result', id, ok: false, error: 'ANALYZER_BUSY' });
-      return;
-    }
-    activeJobId = id;
-    let lastPct = -1;
-    let lastStage = '';
-
-    stopProgressTimer();
-    progressTimer = setInterval(() => {
-      if (activeJobId !== id) return;
+      activeJobId = null;
+      stopProgressTimer();
       try {
-        const p = addon.getAnalyzerProgress();
-        if (p.percent !== lastPct || p.stage !== lastStage) {
-          lastPct = p.percent;
-          lastStage = p.stage;
-          parentPort.postMessage({
-            kind: 'progress',
-            trackId,
-            stage: p.stage,
-            percent: p.percent,
-          });
-        }
+        addon.cancelTrackSpectrumAnalysis();
       } catch {
         // ignore
       }
-    }, 120);
+    }
 
-    void addon
-      .analyzeTrackSpectrum(trackId, sourcePath, fftSize, channelMode)
-      .then((report) => {
+    inFlightChain = inFlightChain.then(async () => {
+      if (latestRequestedJobId !== requestGeneration) {
+        parentPort.postMessage({
+          kind: 'result',
+          id,
+          ok: false,
+          error: 'ANALYSIS_CANCELLED',
+        });
+        return;
+      }
+
+      activeJobId = id;
+      let lastPct = -1;
+      let lastStage = '';
+
+      stopProgressTimer();
+      progressTimer = setInterval(() => {
+        if (activeJobId !== id || latestRequestedJobId !== requestGeneration) return;
+        try {
+          const p = addon.getAnalyzerProgress();
+          if (p.percent !== lastPct || p.stage !== lastStage) {
+            lastPct = p.percent;
+            lastStage = p.stage;
+            parentPort.postMessage({
+              kind: 'progress',
+              trackId,
+              stage: p.stage,
+              percent: p.percent,
+            });
+          }
+        } catch {
+          // ignore
+        }
+      }, 120);
+
+      try {
+        const rawReport = await addon.analyzeTrackSpectrum(
+          trackId,
+          sourcePath,
+          fftSize,
+          channelMode,
+        );
         stopProgressTimer();
         if (activeJobId === id) activeJobId = null;
-        parentPort.postMessage({ kind: 'result', id, ok: true, report });
-      })
-      .catch((err) => {
+        if (latestRequestedJobId !== requestGeneration) {
+          parentPort.postMessage({
+            kind: 'result',
+            id,
+            ok: false,
+            error: 'ANALYSIS_CANCELLED',
+          });
+          return;
+        }
+        parentPort.postMessage({
+          kind: 'result',
+          id,
+          ok: true,
+          report: normalizeNullableReportFields(rawReport),
+        });
+      } catch (err) {
         stopProgressTimer();
         if (activeJobId === id) activeJobId = null;
         parentPort.postMessage({
@@ -118,7 +170,8 @@ parentPort.on('message', (event) => {
           ok: false,
           error: err instanceof Error ? err.message : String(err),
         });
-      });
+      }
+    });
   }
 });
 
