@@ -379,6 +379,8 @@ export const USER_GUIDE_CHAPTERS: readonly UserGuideChapter[] = [
           'Bàn giao phát nhạc (Playback Handover) giữ nguyên bài hát đang nghe, vị trí thời gian, trạng thái Phát/Tạm dừng, Hàng đợi, Smart Shuffle, Repeat, Volume, EQ và bộ lọc tìm kiếm Thư viện Remote.',
           'Chế độ nguồn điện máy Host mặc định tôn trọng cài đặt Sleep của Windows ("Theo hệ thống"). Nếu chọn "Giữ thức khi đang phát từ xa" hoặc "Giữ thức khi bật Host", DoReMi chỉ ngăn tiến trình hệ thống ngủ (prevent-app-suspension) để nhạc không đứt quãng nhưng vẫn cho phép màn hình tắt bình thường; khi máy thức dậy từ Sleep, tuyến Remote HTTPS được kiểm tra an toàn fail-closed và không bao giờ tự mở lại ngầm.',
           'Truyền phát nguyên bản trên Host (Direct Streaming + HTTP 206 Range), không chuyển mã hay sửa file nhạc gốc; khi tắt Host hoặc thu hồi thiết bị, mọi kết nối, bộ đệm giải mã và khóa giữ thức đều được giải phóng ngay lập tức.',
+          'Định danh cài đặt bền vững (Persistent Device Identity): Thiết bị Android gửi `clientInstallationId` ổn định qua các lần khởi động lại hoặc ghép nối lại để Host cập nhật bản ghi hiện có thay vì tạo trùng lặp thiết bị mới.',
+          'Host Shuffle & Recommendation (API v2): Hỗ trợ đề xuất danh sách phát ngẫu nhiên và gợi ý tiếp nối chỉ đọc theo từng phiên Client mà không làm thay đổi hàng đợi phát nhạc cục bộ trên Windows Host.',
         ],
       },
       {

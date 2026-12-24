@@ -36,6 +36,7 @@ interface ActiveInvitationState {
 }
 
 interface InternalPendingRequest {
+  clientInstallationId: string | null;
   requestId: string;
   invitationId: string;
   deviceName: string;
@@ -412,6 +413,7 @@ export class DeviceAuthorizationService {
   }
 
   submitEnrollmentRequest(input: {
+    clientInstallationId?: unknown;
     inviteCode: string;
     deviceName: unknown;
     platform: unknown;
@@ -545,6 +547,15 @@ export class DeviceAuthorizationService {
       };
     }
 
+    let clientInstallationId: string | null = null;
+    if (input.clientInstallationId != null) {
+      const value = typeof input.clientInstallationId === 'string' ? input.clientInstallationId.trim() : '';
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
+        return { ok: false, httpStatus: 400, code: 'INVALID_INSTALLATION_ID', message: 'Invalid installation ID.' };
+      }
+      clientInstallationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value.toLowerCase() : value;
+    }
+
     // Consume invitation single-use + nonce immediately to defeat concurrent replay
     inv.used = true;
     inv.lifecycleState = inv.autoApproveSingleUse ? 'CONSUMED' : 'PENDING_APPROVAL';
@@ -559,7 +570,7 @@ export class DeviceAuthorizationService {
     const platform = sanitizeClientField(input.platform, 'windows', 24);
 
     if (inv.autoApproveSingleUse) {
-      const issued = this.issueDeviceCredentials(deviceName, platform, input.remoteAddress);
+      const issued = this.issueDeviceCredentials(deviceName, platform, input.remoteAddress, clientInstallationId);
       this.recordSecurityEvent({
         category: 'enrollment_approved',
         outcome: 'success',
@@ -585,6 +596,7 @@ export class DeviceAuthorizationService {
     }
 
     this.pendingRequests.set(requestId, {
+      clientInstallationId,
       requestId,
       invitationId: inv.invitationId,
       deviceName,
@@ -618,7 +630,7 @@ export class DeviceAuthorizationService {
     if (!req || req.status !== 'pending') {
       return false;
     }
-    const issued = this.issueDeviceCredentials(req.deviceName, req.platform, req.remoteAddress);
+    const issued = this.issueDeviceCredentials(req.deviceName, req.platform, req.remoteAddress, req.clientInstallationId);
     req.status = 'approved';
     req.issuedCredentials = issued;
     if (this.activeInvitation && this.activeInvitation.invitationId === req.invitationId) {
@@ -1340,21 +1352,29 @@ export class DeviceAuthorizationService {
     displayName: string,
     platform: string,
     remoteAddress: string,
+    clientInstallationId: string | null,
   ): { deviceId: string; deviceToken: string } {
-    const deviceId = crypto.randomUUID();
     const secret = crypto.randomBytes(32).toString('base64url');
     const tokenSalt = crypto.randomBytes(16).toString('hex');
     const tokenHash = hashWithSalt(secret, tokenSalt);
-    this.revokedDeviceIds.delete(deviceId);
-    this.invalidateDeviceCache(deviceId);
-    this.connectRepo.insertAuthorizedDevice({
-      deviceId,
+    const proposedId = crypto.randomUUID();
+    const { deviceId } = this.connectRepo.insertAuthorizedDevice({
+      deviceId: proposedId,
+      clientInstallationId,
       displayName,
       platform,
       tokenHash,
       tokenSalt,
       lastIp: remoteAddress,
     });
+    this.lanRotationGrace.delete(deviceId);
+    this.remoteRotationGrace.delete(deviceId);
+    this.revokedDeviceIds.delete(deviceId);
+    this.invalidateDeviceCache(deviceId);
+    if (deviceId !== proposedId) {
+      this.activityThrottle.delete(deviceId);
+      this.onDeviceRevoked?.(deviceId);
+    }
     return {
       deviceId,
       deviceToken: `${deviceId}.${secret}`,

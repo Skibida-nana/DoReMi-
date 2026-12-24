@@ -709,7 +709,7 @@ export class ConnectClientService {
         apiPath: '/capabilities',
       });
 
-      const apiMajor = Number.parseInt(capResp.apiVersion, 10);
+      const apiMajor = Number.parseInt(String(capResp.apiVersion), 10);
       const minMajor = Number.parseInt(capResp.minSupportedApiVersion, 10);
       const clientMajor = Number.parseInt(CONNECT_API_VERSION, 10);
       const clientMin = Number.parseInt(CONNECT_MIN_SUPPORTED_API_VERSION, 10);
@@ -1013,7 +1013,7 @@ export class ConnectClientService {
         pinnedFingerprint: input.expectedFingerprintSha256,
         shortFingerprint: caps.shortFingerprint,
         deviceId,
-        apiVersion: caps.apiVersion,
+        apiVersion: String(caps.apiVersion),
         credentialRef,
       });
 

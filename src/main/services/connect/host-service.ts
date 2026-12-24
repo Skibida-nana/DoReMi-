@@ -7,8 +7,10 @@ import {
   CONNECT_API_VERSION,
   CONNECT_MAX_JSON_BODY_BYTES,
   CONNECT_MIN_SUPPORTED_API_VERSION,
+  buildRemoteTrackId,
 } from '../../../shared/contracts/connect-api';
 import { normalizeFullFingerprint } from '../../../shared/contracts/connect-pairing';
+import { buildPlaybackProposal, parseProposalRequest } from './playback-proposal';
 import { ConnectWorkBarrier } from './connect-work-barrier';
 import {
   CONNECT_REMOTE_DEFAULT_MOUNT_PATH,
@@ -1839,7 +1841,12 @@ export class ConnectHostService {
           return;
         }
         const dto: HostCapabilitiesDto = {
-          apiVersion: CONNECT_API_VERSION,
+          apiVersion: 2,
+          protocolVersion: 1,
+          features: {
+            hostShuffle: true, hostRecommendation: true, persistentDeviceIdentity: true,
+            remoteAccess: this.remoteState === 'READY' && this.remoteGateway.isRunning(),
+          },
           minSupportedApiVersion: CONNECT_MIN_SUPPORTED_API_VERSION,
           appName: 'DoReMi',
           appVersion: this.appVersion,
@@ -1873,6 +1880,7 @@ export class ConnectHostService {
           deviceName: body.deviceName,
           platform: body.platform,
           clientNonce: body.clientNonce,
+          clientInstallationId: body.clientInstallationId,
           remoteAddress: remoteIp,
         });
         if (result.ok && result.status === 'approved') {
@@ -2051,7 +2059,12 @@ export class ConnectHostService {
       }
       try {
         const dto: HostCapabilitiesDto = {
-          apiVersion: CONNECT_API_VERSION,
+          apiVersion: 2,
+          protocolVersion: 1,
+          features: {
+            hostShuffle: true, hostRecommendation: true, persistentDeviceIdentity: true,
+            remoteAccess: this.remoteState === 'READY' && this.remoteGateway.isRunning(),
+          },
           minSupportedApiVersion: CONNECT_MIN_SUPPORTED_API_VERSION,
           appName: 'DoReMi',
           appVersion: this.appVersion,
@@ -2216,6 +2229,35 @@ export class ConnectHostService {
       }
       this.emitSnapshot();
       sendJson(res, 200, { disconnected: true });
+      return;
+    }
+
+    if (req.method === 'POST' && (subPath === '/playback/shuffle' || subPath === '/playback/recommendations')) {
+      let proposal;
+      try {
+        proposal = parseProposalRequest(await readBoundedJsonBody(req));
+      } catch (error) {
+        sendJson(res, error instanceof Error && error.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400,
+          { code: 'INVALID_BODY', message: 'Invalid playback proposal request.' });
+        return;
+      }
+      const view = this.getOrBuildLibraryView();
+      const collection = proposal.scope === 'favorites' || proposal.scope === 'playlist'
+        ? this.connectRepo.getProposalCollectionIds(proposal.scope, proposal.contextId) : undefined;
+      const rawTrackIds = buildPlaybackProposal(view.tracks, proposal, subPath === '/playback/recommendations', collection);
+      const useCompositeIds =
+        proposal.idFormat === 'composite' ||
+        (proposal.idFormat !== 'raw' && (device.platform === 'android' || proposal.inputUsedRemotePrefix));
+      const trackIds = useCompositeIds
+        ? rawTrackIds.map((id) => buildRemoteTrackId(view.summary.hostId, id))
+        : rawTrackIds;
+      sendJson(res, 200, {
+        requestId: proposal.requestId,
+        sourceId: view.summary.hostId,
+        trackIds,
+        rawTrackIds,
+        apiVersion: 2,
+      });
       return;
     }
 

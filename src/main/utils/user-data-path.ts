@@ -6,6 +6,7 @@ export const LEGACY_PACKAGED_USER_DATA_DIR = 'Lossless Player';
 export const LEGACY_DEV_USER_DATA_DIR = 'lossless-player';
 export const ECU_DEV_USER_DATA_DIR = 'NOT-ECU-Dev';
 export const ECU_QA_USER_DATA_DIR = 'NOT-ECU-QA';
+export const HOST_V2_UAT_USER_DATA_DIR = 'NOT-Host-v2-UAT';
 
 export interface ResolveUserDataPathInput {
   isPackaged: boolean;
@@ -20,7 +21,7 @@ export interface ResolveUserDataPathResult {
 }
 
 export interface ResolveEcuUserDataInput {
-  mode: 'dev' | 'qa';
+  mode: 'dev' | 'qa' | 'host-v2-uat';
   appDataPath: string;
   explicitOverridePath?: string | null;
 }
@@ -28,7 +29,7 @@ export interface ResolveEcuUserDataInput {
 export interface ResolveEcuUserDataResult {
   targetUserDataPath: string;
   resolvedRealPath: string;
-  mode: 'dev' | 'qa';
+  mode: 'dev' | 'qa' | 'host-v2-uat';
   reason: string;
 }
 
@@ -118,7 +119,12 @@ export function assertIsolatedFromStableUserData(
 export function resolveEcuIsolatedUserDataPath(
   input: ResolveEcuUserDataInput,
 ): ResolveEcuUserDataResult {
-  const defaultDir = input.mode === 'qa' ? ECU_QA_USER_DATA_DIR : ECU_DEV_USER_DATA_DIR;
+  const defaultDir =
+    input.mode === 'host-v2-uat'
+      ? HOST_V2_UAT_USER_DATA_DIR
+      : input.mode === 'qa'
+        ? ECU_QA_USER_DATA_DIR
+        : ECU_DEV_USER_DATA_DIR;
   const candidate =
     input.explicitOverridePath && input.explicitOverridePath.trim().length > 0
       ? path.resolve(input.explicitOverridePath.trim())

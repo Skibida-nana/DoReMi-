@@ -797,6 +797,16 @@ export const MIGRATIONS: readonly MigrationDefinition[] = [
       `);
     },
   },
+  {
+    version: 14,
+    name: '014_connect_installation_identity',
+    up(db) {
+      db.exec(`
+        ALTER TABLE connect_authorized_devices ADD COLUMN client_installation_id TEXT;
+        CREATE UNIQUE INDEX idx_connect_installation_id ON connect_authorized_devices(client_installation_id);
+      `);
+    },
+  },
 ];
 
 export interface AppliedMigrationRecord {
