@@ -324,7 +324,14 @@ export interface HostIdentityPublicInfo {
 }
 
 export interface HostCapabilitiesDto {
-  apiVersion: string;
+  apiVersion: string | 2;
+  protocolVersion?: 1;
+  features?: {
+    hostShuffle: boolean;
+    hostRecommendation: boolean;
+    persistentDeviceIdentity: boolean;
+    remoteAccess: boolean;
+  };
   minSupportedApiVersion: string;
   appName: string;
   appVersion: string;

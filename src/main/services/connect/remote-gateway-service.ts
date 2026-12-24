@@ -318,6 +318,7 @@ export class RemoteGatewayService {
     const isVerifyHost = subPath === '/remote/verify-host';
     const isDisconnect = subPath === '/auth/disconnect';
     const isRotateRemoteToken = subPath === '/auth/rotate-remote-token';
+    const isPlaybackProposal = subPath === '/playback/shuffle' || subPath === '/playback/recommendations';
     const isSummary = subPath === '/library/summary';
     const isTracksList = subPath === '/library/tracks';
     const isAlbumsList = subPath === '/library/albums';
@@ -330,6 +331,7 @@ export class RemoteGatewayService {
       !isVerifyHost &&
       !isDisconnect &&
       !isRotateRemoteToken &&
+      !isPlaybackProposal &&
       !isSummary &&
       !isTracksList &&
       !isAlbumsList &&
@@ -342,7 +344,7 @@ export class RemoteGatewayService {
     }
 
     // Method check per allowlisted route
-    if (isVerifyHost || isDisconnect || isRotateRemoteToken) {
+    if (isVerifyHost || isDisconnect || isRotateRemoteToken || isPlaybackProposal) {
       if (method !== 'POST') {
         this.sendJson(res, 405, { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' });
         return;

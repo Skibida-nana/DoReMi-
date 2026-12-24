@@ -6,7 +6,7 @@ import { createDatabaseSnapshotBackup, verifyDatabaseIntegrity } from './integri
 
 const DATABASE = 'library.db';
 const MANIFEST = 'manifest.json';
-const SUPPORTED_SCHEMAS = new Set([10, 11, 12, 13]);
+const SUPPORTED_SCHEMAS = new Set([10, 11, 12, 13, 14]);
 const MAX_FILES = 10_000;
 const MAX_BYTES = 2 * 1024 ** 3;
 const MAX_MANIFEST_BYTES = 4 * 1024 ** 2;

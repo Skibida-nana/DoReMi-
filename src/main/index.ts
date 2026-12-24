@@ -102,9 +102,17 @@ const isEcuQaFlag =
   app.getName().toLowerCase().includes('ecu') ||
   path.basename(process.execPath).toLowerCase().includes('ecu');
 const isEcuDevFlag = process.argv.includes('--ecu-dev');
-const ecuUserDataOverride = process.env.NOT_ECU_USER_DATA?.trim() || null;
+const isHostV2UatMode =
+  process.argv.includes('--host-v2-uat') ||
+  Boolean(process.env.NOT_UAT_USER_DATA?.trim()) ||
+  path.basename(process.execPath).toLowerCase().includes('host-v2-uat') ||
+  app.getName().toLowerCase().includes('host v2 uat');
+const ecuUserDataOverride =
+  (isHostV2UatMode ? process.env.NOT_UAT_USER_DATA?.trim() : null) ||
+  process.env.NOT_ECU_USER_DATA?.trim() ||
+  null;
 const isEcuIsolatedMode =
-  Boolean(ecuUserDataOverride) || isEcuQaFlag || isEcuDevFlag || !app.isPackaged;
+  Boolean(ecuUserDataOverride) || isHostV2UatMode || isEcuQaFlag || isEcuDevFlag || !app.isPackaged;
 
 if (diagnosticUserDataDir) {
   app.setPath('userData', diagnosticUserDataDir);
@@ -113,7 +121,7 @@ if (diagnosticUserDataDir) {
   app.setPath('userData', smokeUserDataOverride);
 } else if (isEcuIsolatedMode) {
   const ecuIsolated = resolveEcuIsolatedUserDataPath({
-    mode: isEcuQaFlag ? 'qa' : 'dev',
+    mode: isHostV2UatMode ? 'host-v2-uat' : isEcuQaFlag ? 'qa' : 'dev',
     appDataPath: app.getPath('appData'),
     explicitOverridePath: ecuUserDataOverride,
   });

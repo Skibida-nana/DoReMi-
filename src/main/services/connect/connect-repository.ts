@@ -57,6 +57,7 @@ interface HostConfigRow {
 
 interface AuthorizedDeviceRow {
   device_id: string;
+  client_installation_id?: string | null;
   display_name: string;
   platform: string;
   auth_state: DeviceAuthState;
@@ -104,6 +105,7 @@ interface SharedSourceJoinRow {
 
 export interface StoredDeviceAuthRow {
   deviceId: string;
+  clientInstallationId?: string | null;
   displayName: string;
   platform: string;
   authState: DeviceAuthState;
@@ -714,6 +716,7 @@ export class ConnectRepository {
   private mapDeviceRow(row: AuthorizedDeviceRow): StoredDeviceAuthRow {
     return {
       deviceId: row.device_id,
+      clientInstallationId: row.client_installation_id ?? null,
       displayName: row.display_name,
       platform: row.platform,
       authState: row.auth_state,
@@ -730,7 +733,15 @@ export class ConnectRepository {
     };
   }
 
+  getProposalCollectionIds(scope: 'playlist' | 'favorites', contextId: string): Set<string> {
+    const ids = scope === 'favorites'
+      ? this.db.prepare('SELECT track_id FROM favorites').pluck().all()
+      : this.db.prepare('SELECT track_id FROM playlist_tracks WHERE playlist_id = ?').pluck().all(contextId);
+    return new Set(ids as string[]);
+  }
+
   insertAuthorizedDevice(device: {
+    clientInstallationId?: string | null;
     deviceId: string;
     displayName: string;
     platform: string;
@@ -739,13 +750,20 @@ export class ConnectRepository {
     lastIp: string | null;
   }): StoredDeviceAuthRow {
     const now = new Date().toISOString();
-    this.db
+    const row = this.db
       .prepare(
         `INSERT INTO connect_authorized_devices
-         (device_id, display_name, platform, auth_state, token_hash, token_salt, enrolled_at, last_activity_at, last_ip, revoked_at)
-         VALUES (?, ?, ?, 'authorized', ?, ?, ?, ?, ?, NULL)`,
+         (device_id, display_name, platform, auth_state, token_hash, token_salt, enrolled_at, last_activity_at, last_ip, revoked_at, client_installation_id)
+         VALUES (?, ?, ?, 'authorized', ?, ?, ?, ?, ?, NULL, ?)
+         ON CONFLICT(client_installation_id) DO UPDATE SET
+           display_name = excluded.display_name, platform = excluded.platform,
+           last_activity_at = excluded.last_activity_at, last_ip = excluded.last_ip,
+           token_hash = excluded.token_hash, token_salt = excluded.token_salt,
+           auth_state = 'authorized', revoked_at = NULL,
+           remote_access_enabled = 0, remote_granted_at = NULL, remote_token_hash = '', remote_token_salt = ''
+         RETURNING device_id`,
       )
-      .run(
+      .get(
         device.deviceId,
         device.displayName,
         device.platform,
@@ -754,8 +772,9 @@ export class ConnectRepository {
         now,
         now,
         device.lastIp,
-      );
-    return this.findDeviceById(device.deviceId)!;
+        device.clientInstallationId ?? null,
+      ) as { device_id: string };
+    return this.findDeviceById(row.device_id)!;
   }
 
   renameDevice(deviceId: string, displayName: string): boolean {

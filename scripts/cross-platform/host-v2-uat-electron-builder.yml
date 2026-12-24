@@ -1,0 +1,86 @@
+appId: com.notmusic.desktop.host-v2-uat
+productName: NỐT Host v2 UAT
+copyright: Copyright © 2026 NỐT
+
+directories:
+  buildResources: build
+  output: release/windows-host-v2-uat
+
+files:
+  - out/**/*
+  - package.json
+  - "!src/**"
+  - "!tests/**"
+  - "!scripts/**"
+  - "!backups/**"
+  - "!qa/**"
+  - "!docs/**"
+  - "!dist/**"
+  - "!release/**"
+  - "!.ai-context/**"
+  - "!.github/**"
+  - "!*.md"
+  - "!**/*.map"
+
+asar: true
+asarUnpack:
+  - "node_modules/better-sqlite3/**"
+
+extraResources:
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: node_modules
+    to: licenses
+    filter:
+      - "@fontsource/poppins/LICENSE"
+      - "@mgz-dev/alac/LICENSE"
+      - better-sqlite3/LICENSE
+      - jsqr/LICENSE
+      - lucide-react/LICENSE
+      - music-metadata/LICENSE.txt
+      - qrcode/license
+      - react/LICENSE
+      - react-dom/LICENSE
+  - from: resources/codecs/manifest.json
+    to: codecs/manifest.json
+  - from: native/target/nrc04
+    to: nrc04
+    filter:
+      - addon.node
+  - from: build/icon.ico
+    to: icon.ico
+  - from: build/brand/raster
+    to: brand
+    filter:
+      - icon-64.png
+      - icon-light-64.png
+      - icon-256.png
+      - icon-light-256.png
+  - from: build/tray.ico
+    to: tray/tray.ico
+  - from: build/tray.png
+    to: tray/tray.png
+
+npmRebuild: true
+
+win:
+  executableName: NOT-Host-v2-UAT
+  icon: build/icon.ico
+  target:
+    - target: dir
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+  artifactName: "NOT-${version}-${arch}-portable.${ext}"
+  requestedExecutionLevel: asInvoker
+
+portable:
+  artifactName: "NOT-${version}-${arch}-portable.${ext}"
+
+generateUpdatesFilesForAllChannels: false
+publish: null
