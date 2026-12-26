@@ -39,6 +39,6 @@ pub use engine::{
 };
 pub use output::{Mode as OutputMode, Output, OutputError};
 pub use track::{
-    AudioOutputInfo, AudioTick, AudioTrack, AudioTrackInfo, ReferenceDecodeReport,
-    compute_waveform_peaks, decode_reference_pcm_sha256,
+    AudioOutputInfo, AudioTick, AudioTrack, AudioTrackInfo, ReferenceDecodeReport, TrackRawMetrics,
+    compute_waveform_peaks, compute_waveform_peaks_cancellable, decode_reference_pcm_sha256,
 };

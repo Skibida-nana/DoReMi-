@@ -1,14 +1,19 @@
-use std::{fs::File, os::windows::io::AsRawHandle, path::Path};
+use std::{
+    fs::File,
+    os::windows::io::AsRawHandle,
+    path::Path,
+    sync::atomic::AtomicBool,
+};
 
 use not_audio::{
-    AdaptiveBufferPolicy, BufferState, Codec, DecodeError, DecodeState, LocalDecoder, PcmConsumer,
-    PcmFormat, PcmProducer, SOURCE_CACHE_BYTES, SampleEncoding,
-    dsp::{Plan, Processor},
-    pcm_ring,
+    AdaptiveBufferPolicy, BufferState, DecodeError, DecodeState, LocalDecoder, PcmConsumer,
+    PcmFormat, PcmProducer, SOURCE_CACHE_BYTES, encoding_details, pcm_ring,
 };
-use not_core::resource::{Mode as ResourceMode, ResourceBudgetManager, SOURCE_READ_AHEAD_BYTES};
+pub use not_audio::ReferenceDecodeReport;
+use not_core::resource::{
+    BudgetEntry, Mode as ResourceMode, ResourceBudgetManager, SOURCE_READ_AHEAD_BYTES,
+};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use windows::{
     Win32::{
         Foundation::HANDLE,
@@ -25,7 +30,7 @@ use crate::{
 
 const _: () = assert!(SOURCE_CACHE_BYTES == SOURCE_READ_AHEAD_BYTES);
 
-fn audio_error(error: DecodeError) -> AudioError {
+pub fn audio_error(error: DecodeError) -> AudioError {
     match error {
         DecodeError::SourceIo => AudioError::new("SOURCE_IO", "Failed to read audio source"),
         DecodeError::Unsupported => {
@@ -41,6 +46,7 @@ fn audio_error(error: DecodeError) -> AudioError {
 #[serde(rename_all = "camelCase")]
 pub struct AudioTrackInfo {
     pub codec: String,
+    pub is_lossless: bool,
     pub sample_rate_hz: u32,
     pub channels: u32,
     pub channel_mask: u32,
@@ -68,21 +74,20 @@ pub struct AudioTick {
     pub underruns: u64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReferenceDecodeReport {
-    pub codec: String,
-    pub sample_rate_hz: u32,
-    pub channels: u16,
-    pub sample_type: String,
-    pub valid_bits: u32,
-    pub container_bits: u32,
-    pub total_frames: Option<u64>,
-    pub decoded_frames: u64,
-    pub decoded_bytes: u64,
-    pub pcm_sha256: String,
-    pub dsp_bypass_sha256: String,
-    pub dsp_bypass_bit_exact: bool,
+#[derive(Clone, Debug)]
+pub struct TrackRawMetrics {
+    pub generation: u64,
+    pub revision: u64,
+    pub state: &'static str,
+    pub occupancy_frames: u32,
+    pub capacity_frames: u32,
+    pub low_watermark_frames: u32,
+    pub high_watermark_frames: u32,
+    pub underruns: u64,
+    pub seek_cancellations: u64,
+    pub bytes_read: u64,
+    pub bytes_reused: u64,
+    pub budgets: Vec<BudgetEntry>,
 }
 
 pub struct AudioTrack {
@@ -104,6 +109,14 @@ pub struct AudioTrack {
 
 impl AudioTrack {
     pub fn open(path: &str, generation: u64) -> Result<Self, AudioError> {
+        Self::open_with_policy(path, generation, ResourceMode::Balanced)
+    }
+
+    pub fn open_with_policy(
+        path: &str,
+        generation: u64,
+        policy: ResourceMode,
+    ) -> Result<Self, AudioError> {
         if generation == 0 {
             return Err(AudioError::new("INVALID_REQUEST", "Generation must be >= 1"));
         }
@@ -118,7 +131,7 @@ impl AudioTrack {
             cursor: 0,
             anchor: 0,
             eof: false,
-            policy: ResourceMode::Balanced,
+            policy,
             buffer: AdaptiveBufferPolicy::default(),
             state: BufferState::Empty,
             refilling: false,
@@ -142,9 +155,11 @@ impl AudioTrack {
 
     pub fn info(&self) -> AudioTrackInfo {
         let format = self.decoder.format();
+        let codec = self.decoder.codec();
         let (sample_type, valid_bits, container_bits) = encoding_details(format.encoding());
         AudioTrackInfo {
-            codec: codec_name(self.decoder.codec()).into(),
+            codec: codec.as_str().into(),
+            is_lossless: codec.is_lossless(),
             sample_rate_hz: format.sample_rate_hz(),
             channels: u32::from(format.channels()),
             channel_mask: format.channel_mask(),
@@ -194,19 +209,31 @@ impl AudioTrack {
             .update(input, self.decoder.format().sample_rate_hz())
     }
 
+    pub fn next_dsp_revision(&self) -> u64 {
+        self.dsp.revision().saturating_add(1)
+    }
+
     pub fn set_volume(
         &mut self,
         volume: f64,
         muted: bool,
         spectrum_enabled: bool,
     ) -> Result<AudioDspTarget, AudioError> {
-        let next_rev = self.dsp.revision().saturating_add(1);
+        let next_rev = self.next_dsp_revision();
         let input = AudioDspInput::flat(next_rev, volume, muted, spectrum_enabled);
         self.set_dsp(input)
     }
 
     pub fn dsp_bypassed(&self) -> bool {
         self.pure || self.dsp.is_bypassed()
+    }
+
+    pub fn digital_gain(&self) -> f64 {
+        if self.pure {
+            1.0
+        } else {
+            self.dsp.digital_gain()
+        }
     }
 
     pub fn visualization(&self) -> Option<AudioVisualization> {
@@ -223,6 +250,37 @@ impl AudioTrack {
             self.decoder.reclaim_scratch();
             self.cursor = 0;
         }
+    }
+
+    pub fn raw_metrics(&self) -> Result<TrackRawMetrics, AudioError> {
+        let token = self.decoder.token();
+        let occupancy = self.producer.as_ref().map_or(0, PcmProducer::occupancy);
+        let ring_bytes = self.buffer.capacity_frames * self.decoder.format().frame_bytes();
+        let underruns = self
+            .underruns
+            .saturating_add(self.output.as_ref().map_or(0, Output::underruns));
+        let budgets = self
+            .budget()?
+            .entries(
+                ring_bytes,
+                self.decoder.scratch_capacity(),
+                self.decoder.state() != DecodeState::Stopped,
+            )
+            .ok_or_else(|| AudioError::new("OUTPUT_FAILED", "Budget metrics unavailable"))?;
+        Ok(TrackRawMetrics {
+            generation: token.generation,
+            revision: token.revision(),
+            state: self.state.name(),
+            occupancy_frames: occupancy as u32,
+            capacity_frames: self.buffer.capacity_frames as u32,
+            low_watermark_frames: self.buffer.low_watermark_frames as u32,
+            high_watermark_frames: self.buffer.high_watermark_frames as u32,
+            underruns,
+            seek_cancellations: self.seek_cancellations,
+            bytes_read: self.decoder.bytes_read(),
+            bytes_reused: self.decoder.bytes_reused(),
+            budgets: budgets.to_vec(),
+        })
     }
 
     pub fn pause(&mut self) -> f64 {
@@ -462,24 +520,6 @@ impl AudioTrack {
     }
 }
 
-fn codec_name(codec: Codec) -> &'static str {
-    match codec {
-        Codec::Flac => "FLAC",
-        Codec::Alac => "ALAC",
-        Codec::WavPcm => "WAV_PCM",
-    }
-}
-
-fn encoding_details(encoding: SampleEncoding) -> (&'static str, u32, u32) {
-    match encoding {
-        SampleEncoding::Int16 => ("signed-int", 16, 16),
-        SampleEncoding::Int24Packed => ("signed-int", 24, 24),
-        SampleEncoding::Int24In32 => ("signed-int", 24, 32),
-        SampleEncoding::Int32 => ("signed-int", 32, 32),
-        SampleEncoding::Float32 => ("float", 32, 32),
-    }
-}
-
 fn is_local_drive(path: &[u16]) -> bool {
     let [letter, 58, 92, ..] = path else {
         return false;
@@ -517,153 +557,25 @@ pub fn open_local(path: &str) -> Result<File, AudioError> {
     Ok(file)
 }
 
-/// Decodes a file end-to-end via `not_audio::LocalDecoder`, hashes canonical PCM bytes,
-/// and verifies DSP unity-bypass produces bit-exact identical output.
+/// Delegates directly to `not_audio::waveform::decode_reference_pcm_sha256` after validating
+/// local drive safety via `open_local`.
 pub fn decode_reference_pcm_sha256(path: &Path) -> Result<ReferenceDecodeReport, AudioError> {
-    let mut decoder = LocalDecoder::open(path, 1).map_err(audio_error)?;
-    let format = decoder.format();
-    let total_frames = decoder.total_frames();
-    let frame_bytes = format.frame_bytes();
-    let token = decoder.token();
-
-    let mut raw_hasher = Sha256::new();
-    let mut dsp_hasher = Sha256::new();
-    let mut processor = Processor::new(format, 0, total_frames, Plan::default());
-    let mut scratch = Vec::new();
-    let mut decoded_bytes = 0u64;
-
-    while let Some(pcm) = decoder.next_pcm(token).map_err(audio_error)? {
-        raw_hasher.update(pcm);
-        decoded_bytes += pcm.len() as u64;
-
-        scratch.clear();
-        scratch.extend_from_slice(pcm);
-        processor.process(&mut scratch, |_| {});
-        dsp_hasher.update(&scratch);
-    }
-
-    let pcm_sha256 = hex_upper(&raw_hasher.finalize());
-    let dsp_bypass_sha256 = hex_upper(&dsp_hasher.finalize());
-    let (sample_type, valid_bits, container_bits) = encoding_details(format.encoding());
-
-    Ok(ReferenceDecodeReport {
-        codec: codec_name(decoder.codec()).into(),
-        sample_rate_hz: format.sample_rate_hz(),
-        channels: format.channels(),
-        sample_type: sample_type.into(),
-        valid_bits,
-        container_bits,
-        total_frames,
-        decoded_frames: if frame_bytes > 0 {
-            decoded_bytes / frame_bytes as u64
-        } else {
-            0
-        },
-        decoded_bytes,
-        dsp_bypass_bit_exact: pcm_sha256 == dsp_bypass_sha256 && processor.bypassed(),
-        pcm_sha256,
-        dsp_bypass_sha256,
-    })
+    let _guard = open_local(&path.to_string_lossy())?;
+    not_audio::decode_reference_pcm_sha256(path).map_err(audio_error)
 }
 
-/// Computes normalized static waveform peaks `[0.04..1.0]` directly via `not_audio::LocalDecoder`
-/// with zero FFmpeg dependency.
+/// Delegates directly to `not_audio::waveform::compute_waveform_peaks` after local drive validation.
 pub fn compute_waveform_peaks(path: &Path, bins: usize) -> Result<Vec<f32>, AudioError> {
-    let bins = bins.clamp(16, 512);
-    let mut decoder = LocalDecoder::open(path, 1).map_err(audio_error)?;
-    let format = decoder.format();
-    let channels = usize::from(format.channels()).max(1);
-    let frame_bytes = format.frame_bytes();
-    let token = decoder.token();
-
-    let mut frame_peaks: Vec<f32> = Vec::with_capacity(
-        decoder
-            .total_frames()
-            .map(|f| (f as usize / 256).min(131_072))
-            .unwrap_or(4096),
-    );
-    let mut block_peak = 0.0f32;
-    let mut block_frames = 0usize;
-
-    while let Some(pcm) = decoder.next_pcm(token).map_err(audio_error)? {
-        for frame in pcm.chunks_exact(frame_bytes) {
-            let sample_peak = frame_abs_peak(frame, channels, format.encoding());
-            if sample_peak > block_peak {
-                block_peak = sample_peak;
-            }
-            block_frames += 1;
-            if block_frames >= 256 {
-                frame_peaks.push(block_peak);
-                block_peak = 0.0;
-                block_frames = 0;
-            }
-        }
-    }
-    if block_frames > 0 {
-        frame_peaks.push(block_peak);
-    }
-    if frame_peaks.is_empty() {
-        return Ok(vec![0.04; bins]);
-    }
-    let global_max = frame_peaks
-        .iter()
-        .copied()
-        .fold(0.0f32, f32::max);
-    let scale = if global_max > 1e-5 { 1.0 / global_max } else { 1.0 };
-    let mut out = vec![0.04f32; bins];
-    let n = frame_peaks.len();
-    for (i, slot) in out.iter_mut().enumerate() {
-        let start = (i * n) / bins;
-        let end = (((i + 1) * n) / bins).max(start + 1).min(n);
-        let max_p = frame_peaks[start..end]
-            .iter()
-            .copied()
-            .fold(0.0f32, f32::max);
-        *slot = (max_p * scale).clamp(0.04, 1.0);
-    }
-    Ok(out)
+    let _guard = open_local(&path.to_string_lossy())?;
+    not_audio::compute_waveform_peaks(path, bins).map_err(audio_error)
 }
 
-fn frame_abs_peak(frame: &[u8], channels: usize, encoding: SampleEncoding) -> f32 {
-    let mut peak = 0.0f32;
-    let bps = frame.len() / channels;
-    for ch in 0..channels {
-        let slice = &frame[ch * bps..(ch + 1) * bps];
-        let val = match encoding {
-            SampleEncoding::Int16 => {
-                let s = i16::from_le_bytes([slice[0], slice[1]]) as f32;
-                (s / 32768.0).abs()
-            }
-            SampleEncoding::Int24Packed => {
-                let sign = if slice[2] & 0x80 != 0 { 0xFF } else { 0x00 };
-                let s = i32::from_le_bytes([slice[0], slice[1], slice[2], sign]) as f32;
-                (s / 8_388_608.0).abs()
-            }
-            SampleEncoding::Int24In32 => {
-                let s = (i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]) >> 8) as f32;
-                (s / 8_388_608.0).abs()
-            }
-            SampleEncoding::Int32 => {
-                let s = i32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]) as f32;
-                (s / 2_147_483_648.0).abs()
-            }
-            SampleEncoding::Float32 => {
-                f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]).abs()
-            }
-        };
-        if val > peak {
-            peak = val;
-        }
-    }
-    peak
-}
-
-fn hex_upper(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+/// Cancellable static waveform computation delegated to `not_audio::waveform`.
+pub fn compute_waveform_peaks_cancellable(
+    path: &Path,
+    bins: usize,
+    cancel: &AtomicBool,
+) -> Result<Vec<f32>, AudioError> {
+    let _guard = open_local(&path.to_string_lossy())?;
+    not_audio::compute_waveform_peaks_cancellable(path, bins, cancel).map_err(audio_error)
 }

@@ -1,3 +1,4 @@
+pub mod playback;
 pub mod resource;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -554,6 +554,11 @@ fn wave_format(format: PcmFormat) -> Option<WAVEFORMATEXTENSIBLE> {
         SampleEncoding::Int32 => (32, 32, 1),
         SampleEncoding::Float32 => (32, 32, 3),
     };
+    let channel_mask = match format.channel_mask() {
+        0 if format.channels() == 1 => 0x4,
+        0 if format.channels() == 2 => 0x3,
+        other => other,
+    };
     Some(WAVEFORMATEXTENSIBLE {
         Format: WAVEFORMATEX {
             wFormatTag: 0xfffe,
@@ -567,7 +572,7 @@ fn wave_format(format: PcmFormat) -> Option<WAVEFORMATEXTENSIBLE> {
         Samples: WAVEFORMATEXTENSIBLE_0 {
             wValidBitsPerSample: valid,
         },
-        dwChannelMask: format.channel_mask(),
+        dwChannelMask: channel_mask,
         SubFormat: GUID::from_u128((tag << 96) | 0x0000_0000_0000_0010_8000_00aa_0038_9b71),
     })
 }

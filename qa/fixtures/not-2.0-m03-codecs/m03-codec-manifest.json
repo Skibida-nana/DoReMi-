@@ -1,0 +1,155 @@
+{
+  "generatedAt": "2026-12-26T19:10:52.032Z",
+  "generator": "scripts/m03/generate-m03-codec-fixtures.mjs",
+  "m02LosslessDir": "G:\\Source code DoReMi\\qa\\fixtures\\not-2.0-m02-audio",
+  "fixtures": [
+    {
+      "name": "wav-f32-48000-stereo.wav",
+      "expectedCodec": "WAV_PCM",
+      "lossless": true,
+      "bytes": 768092,
+      "sha256": "683692385E8BAFA7BFC53162DBE80D8C2DF0E18A7D27BB4D54FE0725366A2759"
+    },
+    {
+      "name": "wav-s24-48000-mono.wav",
+      "expectedCodec": "WAV_PCM",
+      "lossless": true,
+      "bytes": 216102,
+      "sha256": "949628DC4CF859796DC329215E7508155D995D60E827B7C4DD6D496AC097F447"
+    },
+    {
+      "name": "flac-16-48000-mono.flac",
+      "expectedCodec": "FLAC",
+      "lossless": true,
+      "bytes": 35812,
+      "sha256": "71F6D9E6D098A3AE7B8102D97EFA909361A52D45D985D73AD988DCF8018D52AA"
+    },
+    {
+      "name": "alac-24-96000-stereo.m4a",
+      "expectedCodec": "ALAC",
+      "lossless": true,
+      "bytes": 488974,
+      "sha256": "17E7669AE0097CE5908C6F221163363BD0E26323F1180347D911943E32E7E196"
+    },
+    {
+      "name": "mp3-cbr320-44100-stereo.mp3",
+      "expectedCodec": "MP3",
+      "lossless": false,
+      "bytes": 82651,
+      "sha256": "1963EF60A6E12DEC35F9CCAC42DC4605DA73BD3EDA10E8C2125C918F3CE12ECF"
+    },
+    {
+      "name": "mp3-vbr2-48000-stereo.mp3",
+      "expectedCodec": "MP3",
+      "lossless": false,
+      "bytes": 9798,
+      "sha256": "65719D89F1A5177AD6FFB27D32CB1D6A46D0171F049EFCB472444ADA945CF6ED"
+    },
+    {
+      "name": "mp3-mono-22050.mp3",
+      "expectedCodec": "MP3",
+      "lossless": false,
+      "bytes": 25539,
+      "sha256": "9A4D36A1B5F4F0C36048265FD79BF1302AFBFED37366CD9A932DF8F384B4CC68"
+    },
+    {
+      "name": "aac-lc-256k-44100-stereo.m4a",
+      "expectedCodec": "AAC",
+      "lossless": false,
+      "bytes": 36822,
+      "sha256": "74CB916535FEBC6E44AD03FB5AEF4AEC75DC2B91C7AA88D1803AFE9B92EFD630"
+    },
+    {
+      "name": "aac-adts-192k-48000-stereo.aac",
+      "expectedCodec": "AAC",
+      "lossless": false,
+      "bytes": 32969,
+      "sha256": "2257A860C3A5FCA1C1BB818D1C4910666501B6E1E2E03DFE8CD1CE4179808627"
+    },
+    {
+      "name": "vorbis-q6-44100-stereo.ogg",
+      "expectedCodec": "VORBIS",
+      "lossless": false,
+      "bytes": 12101,
+      "sha256": "9480A12628EBDE1A102E54DC8E669E0015E43A412E9CDA1B738A60A792EC914D"
+    },
+    {
+      "name": "vorbis-mono-48000.ogg",
+      "expectedCodec": "VORBIS",
+      "lossless": false,
+      "bytes": 7053,
+      "sha256": "A80A3C7DD9F6657D25281078B96FC5DB0698169C3C65AB17D062643BEC4679D0"
+    },
+    {
+      "name": "opus-128k-48000-stereo.opus",
+      "expectedCodec": "OPUS",
+      "lossless": false,
+      "bytes": 50309,
+      "sha256": "3D87CC5B1896453DB3B0D4FB0A4FB7F37559D98B7FE70C544209BFE3108D3038"
+    },
+    {
+      "name": "opus-mono-48000.opus",
+      "expectedCodec": "OPUS",
+      "lossless": false,
+      "bytes": 14804,
+      "sha256": "CF04C3F7397873673FDE0E4BEAAE6E958F5F4E02777F9D8199C6180A33AFCC15"
+    },
+    {
+      "name": "opus-webm-128k-48000-stereo.webm",
+      "expectedCodec": "OPUS",
+      "lossless": false,
+      "bytes": 51040,
+      "sha256": "04046EE4A4EAE0B3C0D832CD4B8EB792321BBEFE1C7F660475D8F1ACDC039901"
+    },
+    {
+      "name": "misleading-aac-named-as-flac.flac",
+      "expectedCodec": "AAC",
+      "lossless": false,
+      "bytes": 36822,
+      "sha256": "74CB916535FEBC6E44AD03FB5AEF4AEC75DC2B91C7AA88D1803AFE9B92EFD630"
+    },
+    {
+      "name": "mp3-malformed-id3-metadata.mp3",
+      "expectedCodec": "MP3",
+      "lossless": false,
+      "bytes": 82682,
+      "sha256": "4B5BB956ED9F55C81E44F25CE44FF0DC39A6361C2B37EF5AC878D5EE5D80DA77"
+    },
+    {
+      "name": "silence-16-44100-stereo.wav",
+      "expectedCodec": "WAV_PCM",
+      "lossless": true,
+      "bytes": 264678,
+      "sha256": "F21C46BAFE1BC91D952CDF3E4CD447292BA386F3932AC58AB9046AD5C1F8129A"
+    },
+    {
+      "name": "eq-dual-tone-100hz-8khz-48000.wav",
+      "expectedCodec": "WAV_PCM",
+      "lossless": true,
+      "bytes": 288078,
+      "sha256": "2E08ECBFE54EB64CAD8E8560E7AE10379D9AE3A75DAAE9B3828262A56A6ACF01"
+    }
+  ],
+  "negativeFixtures": [
+    {
+      "name": "neg-truncated-midstream.flac",
+      "expectedError": "Corrupt"
+    },
+    {
+      "name": "neg-empty-zero.mp3",
+      "expectedError": "Corrupt"
+    },
+    {
+      "name": "neg-corrupt-garbage.opus",
+      "expectedError": "Corrupt"
+    },
+    {
+      "name": "neg-unsupported-dsd.dsf",
+      "expectedError": "UnsupportedOrCorrupt"
+    },
+    {
+      "name": "neg-unsupported-ac3-in-mp4.m4a",
+      "expectedError": "Unsupported"
+    }
+  ]
+}

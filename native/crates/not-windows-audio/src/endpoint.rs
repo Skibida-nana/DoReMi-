@@ -19,24 +19,28 @@ use windows::Win32::{
 };
 use windows::core::{PCWSTR, PWSTR, Result, implement};
 
-pub struct Apartment;
+pub struct Apartment(bool);
 
 impl Apartment {
     pub fn enter() -> Result<Self> {
-        unsafe {
+        let should_uninit = unsafe {
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-            // S_OK (0) or S_FALSE (1) are valid; RPC_E_CHANGED_MODE means COM already initialized on this thread.
+            // S_OK (0) or S_FALSE (1) MUST be balanced by CoUninitialize().
+            // RPC_E_CHANGED_MODE means COM is already initialized in STA on this thread and MUST NOT call CoUninitialize().
             if hr.is_err() && hr != windows::Win32::Foundation::RPC_E_CHANGED_MODE {
                 hr.ok()?;
             }
-        }
-        Ok(Self)
+            hr.is_ok()
+        };
+        Ok(Self(should_uninit))
     }
 }
 
 impl Drop for Apartment {
     fn drop(&mut self) {
-        unsafe { CoUninitialize() };
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
     }
 }
 

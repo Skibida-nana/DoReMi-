@@ -4,11 +4,20 @@ pub mod acra;
 mod adaptive;
 mod decoder;
 pub mod dsp;
+pub mod opus_adapter;
 mod ring;
+pub mod waveform;
 
 pub use adaptive::{AdaptiveBufferPolicy, BufferState};
-pub use decoder::{Codec, DecodeError, DecodeState, DecodeToken, LocalDecoder, SOURCE_CACHE_BYTES};
+pub use decoder::{
+    AlacPacketDecoder, Codec, DecodeError, DecodeState, DecodeToken, LocalDecoder,
+    SOURCE_CACHE_BYTES, normalize_alac_magic_cookie,
+};
 pub use ring::{PcmConsumer, PcmProducer, pcm_ring};
+pub use waveform::{
+    ReferenceDecodeReport, codec_label_upper, compute_waveform_peaks,
+    compute_waveform_peaks_cancellable, decode_reference_pcm_sha256, encoding_details,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SampleEncoding {

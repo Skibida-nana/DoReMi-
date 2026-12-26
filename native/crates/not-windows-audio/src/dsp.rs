@@ -296,6 +296,10 @@ impl DspSettings {
         self.plan.bypassed() && self.bus.rendered.load(SeqCst) == ((self.revision << 1) | 1)
     }
 
+    pub fn digital_gain(&self) -> f64 {
+        self.plan.gain()
+    }
+
     pub fn visualization(&self, rate: u32) -> Option<AudioVisualization> {
         if !self.spectrum {
             return None;

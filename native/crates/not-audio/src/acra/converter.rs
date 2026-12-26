@@ -96,6 +96,10 @@ fn codec_str(codec: Codec) -> &'static str {
         Codec::Flac => "flac",
         Codec::Alac => "alac",
         Codec::WavPcm => "wav-pcm",
+        Codec::Mp3 => "mp3",
+        Codec::Aac => "aac",
+        Codec::Vorbis => "vorbis",
+        Codec::Opus => "opus",
     }
 }
 
