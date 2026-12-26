@@ -1,0 +1,123 @@
+{
+  "stage": "stage-0",
+  "directiveState": "FEATURE_FREEZE_ACTIVE — STABILIZATION_MODE",
+  "generatedAt": "2026-12-26T14:52:00+07:00",
+  "workspaces": {
+    "windows": {
+      "path": "G:\\Source code DoReMi",
+      "branch": "feat/windows-host-v2.0-cross-platform",
+      "headCommit": "d6fd3fbfba25b29aa405d2329cd2b4c831f22c9a",
+      "remoteOrigin": "https://github.com/Skibida-nana/DoReMi-.git",
+      "dirtyFileCount": 5,
+      "packageVersion": "1.0.0",
+      "electronVersion": "45.4.1",
+      "rustVersion": "1.100.1"
+    },
+    "android": {
+      "path": "G:\\NOT-Android-Phone",
+      "branch": "feat/android-phone-v1.0.0",
+      "headCommit": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+      "remoteOrigin": "G:\\Source code DoReMi",
+      "dirtyFileCount": 111,
+      "applicationId": "com.losslessplayer.android",
+      "versionName": "1.0.0-rc.14-hotfix.2",
+      "versionCode": 10116,
+      "compileSdk": 35,
+      "minSdk": 26,
+      "targetSdk": 35,
+      "media3Version": "1.5.1"
+    }
+  },
+  "artifacts": {
+    "windowsStableV120": {
+      "dir": "G:\\Source code DoReMi\\release\\v1.2.0",
+      "branch": "release/windows-v1.2.0",
+      "commit": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+      "tag": "v1.2.0",
+      "signing": "UNSIGNED_BUILD",
+      "sha256VerifiedCount": 8,
+      "setupExeSha256": "a5815cc8671e7c4c92a713240de5ae54b78142c175e5069588239844a2492b10",
+      "portableExeSha256": "18fdfd5a88b47291b9e9cb8eb4cfc1bac776da8a55e8009079ba60638af6cf1a",
+      "unpackedExeSha256": "e32ce88968c3c83ef9b1b4173a8b9ceaf1543d9a8a4679d79b13397f450b552e",
+      "addonNodeSha256": "19457c867fcd2c2de1d0763f6c81afa93cf6ef61d11247454e9a336a548bc83d"
+    },
+    "windowsHostV2Uat": {
+      "dir": "G:\\Source code DoReMi\\release\\windows-host-v2-uat",
+      "version": "1.3.0-hostv2.1",
+      "containsCancelledIpxUi": true,
+      "sha256VerifiedCount": 5,
+      "unpackedExeSha256": "1a3d471318729db8080e9d8e795295cfa959bdc116c1153ecd3cff2c07a3edc7",
+      "appAsarSha256": "421c08af7e303ac8e4ddfa83299924fe1d6b126a67aedb6c055363a3dcd5a189",
+      "addonNodeSha256": "fa26875eaa919ca0fe2c23b9ae26f06de61723ef35959318133313d7f4d17ee4"
+    },
+    "androidLatestApk": {
+      "path": "G:\\NOT-Android-Phone\\release\\android-phone\\rc14-hotfix-02\\NOT-Android-Phone-1.0.0-rc.14-hotfix.2.apk",
+      "bytes": 10130716,
+      "sha256": "d20e3be2f53961727906f8e605225b9d571ec0ab20f6b04ca7b984b70852c400"
+    }
+  },
+  "backup": {
+    "sourceProfile": "%APPDATA%\\Lossless Player",
+    "backupDir": "G:\\Source code DoReMi\\backups\\stage0-stable-v1.2.0-backup-20261226",
+    "manifestPath": "G:\\Source code DoReMi\\backups\\stage0-stable-v1.2.0-backup-20261226\\BACKUP_MANIFEST.json",
+    "libraryDbSha256": "80f939b38d0e8db777cd4b18191b20687726c6a897e5f0321ccfbe6fa0f1bc91",
+    "libraryDbHashMatch": true,
+    "sessionRestoreSha256": "c7b30c30a2e7b39e0751b76ff40e8d17bdabc22819eca6a12aa797f5494de21d",
+    "sessionRestoreHashMatch": true
+  },
+  "branchLineage": {
+    "stableV120": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+    "unifiedIur": "1f62719ff627a4bae094182cb10c3dd408d58fb5",
+    "ipxCancelled": "c8bcf45",
+    "nativeAnalyzerFix": "2f2b9dd6c2fa65f1d7d19e1193737968ec312ba2",
+    "hostV2Commit": "d6fd3fbfba25b29aa405d2329cd2b4c831f22c9a",
+    "mergeBaseStableVsHostV2": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+    "mergeBaseIpxVsHostV2": "2f2b9dd6c2fa65f1d7d19e1193737968ec312ba2",
+    "codeFileOverlapIpxVsHostV2": 0
+  },
+  "testEnvironment": {
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "electron": "45.4.1",
+    "rust": "1.100.1",
+    "java": "17.0.21",
+    "androidSdk": "D:\\DEV_STORAGE\\Android\\SDK",
+    "ffmpeg": "D:\\ffmpeg-2026-11-23-git-05c674c913-full_build\\bin\\ffmpeg.exe",
+    "codexCli": "0.172.0",
+    "avds": ["NOT_Phone_QA", "not_tv_api36"],
+    "attachedPhysicalDevices": []
+  },
+  "verificationResults": {
+    "windowsLint": { "status": "PASS" },
+    "windowsCodecsVerify": { "status": "PASS" },
+    "windowsDocsSync": { "status": "PASS" },
+    "windowsSmokeElectron": { "status": "PASS" },
+    "windowsPackagedHostV2Verify": { "status": "PASS" },
+    "windowsTargetedTests": { "status": "PASS", "passed": 25, "failed": 0, "skipped": 0 },
+    "windowsFullNodeSuite": { "status": "PASS", "passed": 491, "failed": 0, "skipped": 14, "total": 505 },
+    "windowsFullElectronSuite": { "status": "PASS", "passed": 491, "failed": 0, "skipped": 14, "total": 505 },
+    "windowsRustWorkspace": { "status": "PASS", "passed": 3, "failed": 0, "ignored": 1 },
+    "androidTsc": { "status": "PASS" },
+    "androidGradleUnitTests": { "status": "PASS" },
+    "androidTsRegressionSuites": { "status": "FAIL", "passed": 77, "failed": 1, "total": 78, "failedTest": "tests/android-aph-regression.test.ts:127" },
+    "honorX9eProPhysicalUat": { "status": "NOT_RUN", "reason": "BLOCKED: 0 physical ADB devices attached" },
+    "windowsHardwareDacWasapiExclusive": { "status": "NOT_RUN" }
+  },
+  "codexIndependentAudit": {
+    "windowsAudit": {
+      "sessionId": "01a2b151-70b6-7c20-ab71-7aa056dde55a",
+      "exitCode": 0,
+      "summary": "Confirmed merge-bases, 0 code overlap with IPX c8bcf45, FFmpeg hardcoded path, late waveform response race, unbounded waveform cache, stale LAN mDNS IP on DHCP change, v14 backup incompatibility (qualified live DB loop), Host restart QA false-PASS, and Protected R19 merge risk."
+    },
+    "androidAudit": {
+      "sessionId": "01a2b151-70c7-7790-a8e8-d4c48cc8fd5c",
+      "exitCode": 0,
+      "summary": "Confirmed all 6 audited items: connect-store/android-api-shim, NotPlaybackService wake mode & stale queue URL, NotConnectClient disconnect/timeouts/masking/mDNS, NotLibraryDatabase FK/backup/missing removal, AndroidPlaybackCoordinator shuffle/transitions/session restore, and android-aph-regression.test.ts:127 failure."
+    }
+  },
+  "issueSummary": {
+    "total": 16,
+    "bySeverity": { "Critical": 1, "High": 8, "Medium": 6, "Low": 1 },
+    "byStatus": { "OPEN": 14, "FAIL": 1, "BLOCKED": 1 }
+  }
+}

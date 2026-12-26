@@ -1,5 +1,10 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **WAVE 1 COMPLETE — CHỜ PRODUCT OWNER DUYỆT (`Execution Mode: ANTIGRAVITY_ONLY` · `FEATURE_FREEZE_ACTIVE — STABILIZATION_MODE`):**
+  1. Đọc và phê duyệt báo cáo tổng hợp Wave 1 tại [`docs/stabilization/wave-1/NOT_WAVE1_INTEGRATED_REPORT.md`](../docs/stabilization/wave-1/NOT_WAVE1_INTEGRATED_REPORT.md) (`NOT_WAVE1_MANIFEST.json`).
+  2. Phê duyệt phương án xử lý `public/assets/aistudio/` (`NEEDS_REVIEW`) và (nếu cần push Android) cung cấp remote Git riêng cho `G:\NOT-Android-Phone`.
+  3. Khi tiếp tục sang Đợt 2 (gom Wave 2+3+4: `STG0-03`..`08`, `STG0-10`..`14`), tuân thủ chế độ **`ANTIGRAVITY_ONLY`** (không tự động gọi Codex trừ khi Product Owner yêu cầu riêng) và kết nối Honor X9e Pro qua ADB nếu sẵn sàng.
+
 - **WINDOWS-HOST-V2-UAT · `CLEAN_BASELINE_INTEGRATION` (`branch: fix/windows-host-v2-clean-baseline`):** Tách ghép sạch Windows Host v2.0 lên `1f62719` (`2f2b9dd` + `d6fd3fb`), bảo toàn `release/v1.2.0/` và loại bỏ IPX 2.0 UI (`c8bcf45`). Không tự động commit/push/merge hay sửa `release/v1.2.0/`.
 - **Next Phase · NỐT ANDROID PHONE — WINDOWS V1.2.0 BASELINE INHERITANCE & ARCHITECTURE AUDIT (18/12/2026):** Windows v1.2.0 đã hoàn tất `PRODUCT_OWNER_FINAL_UAT_PASS` (39/39) và chuyển sang Maintenance Mode. Giai đoạn tiếp theo tập trung vào **NỐT Android Phone (Honor X9e Pro)** theo [`docs/release/NOT_V1.2.0_ANDROID_HANDOFF.md`](../docs/release/NOT_V1.2.0_ANDROID_HANDOFF.md) (sau khi hoàn thành Android Phone mới lần lượt sang Android Car Screen, Android TV, Android Tablet và iOS). Nếu Product Owner cần phát hành công khai bản Windows `v1.2.0` từ Draft Release trên GitHub, kiểm tra điều kiện `UNSIGNED_BUILD` trước khi nhấn Publish.
 

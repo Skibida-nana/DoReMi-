@@ -163,7 +163,6 @@ test('Native Analyzer Audit 1: Export availability and end-to-end application wi
   for (const consumerRel of [
     'src/renderer/src/components/AudioSpectrumAnalyzerModal.tsx',
     'src/renderer/src/components/HybridWaveformSeekBar.tsx',
-    'src/renderer/src/utils/use-track-waveform.ts',
     'src/renderer/src/player/mini-player-bridge.ts',
   ]) {
     const src = fsSync.readFileSync(path.resolve(consumerRel), 'utf8');

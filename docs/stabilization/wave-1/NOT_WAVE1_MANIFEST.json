@@ -1,0 +1,98 @@
+{
+  "wave": "wave-1",
+  "executionMode": "ANTIGRAVITY_ONLY",
+  "directiveState": "FEATURE_FREEZE_ACTIVE — STABILIZATION_MODE — WINDOWS_STABLE_PROTECTED",
+  "status": "WAVE_1_COMPLETE — READY_FOR_OWNER_REVIEW",
+  "completedAt": "2026-12-26T18:45:00+07:00",
+  "windows": {
+    "workspace": "G:\\Source code DoReMi",
+    "stableV120": {
+      "branch": "release/windows-v1.2.0",
+      "commit": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+      "tag": "v1.2.0",
+      "coreArtifactsMatched": 8,
+      "setupExeSha256": "a5815cc8671e7c4c92a713240de5ae54b78142c175e5069588239844a2492b10",
+      "unpackedExeSha256": "e32ce88968c3c83ef9b1b4173a8b9ceaf1543d9a8a4679d79b13397f450b552e",
+      "liveLibraryDbSha256": "80f939b38d0e8db777cd4b18191b20687726c6a897e5f0321ccfbe6fa0f1bc91",
+      "stage0BackupDir": "backups/stage0-stable-v1.2.0-backup-20261226"
+    },
+    "wipCheckpoint": {
+      "branch": "checkpoint/windows-host-v2-wip-20261226",
+      "commit": "ea6c4c819d3ce7224669bd8da154ede3cff1417f",
+      "backupDir": "backups/wave1-host-v2-wip-checkpoint-20261226",
+      "deferredCodeFiles": [
+        "src/main/services/connect/host-service.ts",
+        "src/shared/types/connect.ts",
+        "tests/windows-host-v2-cross-platform.test.ts"
+      ]
+    },
+    "cleanCandidate": {
+      "branch": "fix/windows-host-v2-clean-baseline",
+      "selectedBaseCommit": "1f62719ff627a4bae094182cb10c3dd408d58fb5",
+      "cherryPickedAnalyzerCommit": "a507297c6e7db5fcc8b17f70b7f67c33e29d60f2",
+      "cherryPickedHostV2Commit": "91d6f5c",
+      "rendererDiffLinesVsBase": 0,
+      "ipxOnlyFilesPresent": 0,
+      "ipxSymbolsInMainSharedNativeScripts": 0,
+      "hardcodedFfmpegPathPresent": false
+    },
+    "verification": {
+      "lint": "PASS",
+      "verifySqlite": "PASS",
+      "syncVersion": "PASS",
+      "docsSync": "PASS",
+      "codecsVerify": "PASS",
+      "build": "PASS",
+      "smokeElectron": "PASS",
+      "cargoWorkspace": "PASS",
+      "targetedTests": { "passed": 46, "failed": 0, "total": 46 },
+      "fullNodeSuite": { "passed": 488, "failed": 0, "skipped": 14, "total": 502, "durationMs": 33144 },
+      "fullElectronSuite": { "passed": 488, "failed": 0, "skipped": 14, "total": 502, "durationMs": 22654 }
+    }
+  },
+  "android": {
+    "workspace": "G:\\NOT-Android-Phone",
+    "branch": "feat/android-phone-v1.0.0",
+    "checkpointCommit": "9e097bd9f90cf2fab7aa6bc3be3713755dd24316",
+    "checkpointTag": "checkpoint/android-rc14-hotfix2-wave1",
+    "pushedToRemote": false,
+    "remoteOrigin": "G:\\Source code DoReMi",
+    "snapshotDir": "G:\\NOT-Android-Phone\\backups\\wave1-android-rc14-hotfix2-snapshot-20261226",
+    "fileClassificationCounts": {
+      "productionSource": 90,
+      "tests": 29,
+      "documentation": 16,
+      "buildConfiguration": 24,
+      "assets": 18,
+      "generatedFiles": 815,
+      "buildArtifacts": 6,
+      "secrets": 1,
+      "signingKeys": 1,
+      "userData": 0
+    },
+    "referenceApk": {
+      "path": "release/android-phone/rc14-hotfix-02/NOT-Android-Phone-1.0.0-rc.14-hotfix.2.apk",
+      "versionName": "1.0.0-rc.14-hotfix.2",
+      "versionCode": 10116,
+      "sha256": "d20e3be2f53961727906f8e605225b9d571ec0ab20f6b04ca7b984b70852c400"
+    },
+    "verification": {
+      "tsc": "PASS",
+      "buildAndroidAssets": "PASS",
+      "gradleTestDebugUnitTest": "PASS",
+      "gradleAssembleDebug": "PASS",
+      "androidTsSuites": { "passed": 77, "failed": 1, "total": 78, "failedTest": "tests/android-aph-regression.test.ts:127" },
+      "adbPhysicalDevices": 0,
+      "honorX9eProPhysicalUat": "NOT_RUN / BLOCKED"
+    }
+  },
+  "rightsAndAssets": {
+    "cargoTotalCrates": 81,
+    "symphoniaMpl20Crates": 9,
+    "electronUpdaterMissingFromNotices": true,
+    "alacNoticeFileMissingFromPackagedLicenses": true,
+    "aistudioFilesCount": 5,
+    "aistudioStatus": "NEEDS_REVIEW",
+    "aistudioDeleted": false
+  }
+}
