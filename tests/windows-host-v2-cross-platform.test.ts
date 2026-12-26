@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import https from 'node:https';
 import path from 'node:path';
 import test from 'node:test';
+import { LanDirectProvider } from '../src/main/services/connect/lan-direct-provider';
 import { normalizeTrackPath } from '../src/main/services/path-utils';
 import { createPhase63Env, rawHttpsReq } from './helpers/connect-remote-fixture';
 
@@ -553,4 +554,12 @@ test('Windows Host v2.0 Cross-Platform: Capabilities, Persistent Device Identity
   } finally {
     await env.cleanup();
   }
+});
+
+test('M01-R02: LanDirectProvider.refreshListenAddresses refreshes active LAN addresses without server restart', () => {
+  const provider = new LanDirectProvider();
+  const refreshed = provider.refreshListenAddresses('0.0.0.0');
+  assert.ok(Array.isArray(refreshed));
+  assert.deepEqual(provider.getListenAddresses(), refreshed);
+  assert.ok(refreshed.length >= 1, 'Expected at least 1 advertised LAN/loopback address');
 });

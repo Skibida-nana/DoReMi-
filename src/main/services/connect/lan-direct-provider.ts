@@ -22,6 +22,7 @@ export interface TransportProvider {
   isRunning(): boolean;
   getListeningPort(): number | null;
   getListenAddresses(): string[];
+  refreshListenAddresses?(bindAddress: string): string[];
 }
 
 /**
@@ -46,6 +47,14 @@ export class LanDirectProvider implements TransportProvider {
   }
 
   getListenAddresses(): string[] {
+    return [...this.listenAddresses];
+  }
+
+  refreshListenAddresses(bindAddress: string): string[] {
+    const { advertisedAddresses } = resolveBindHostForConfig(bindAddress);
+    if (advertisedAddresses.length > 0) {
+      this.listenAddresses = advertisedAddresses;
+    }
     return [...this.listenAddresses];
   }
 

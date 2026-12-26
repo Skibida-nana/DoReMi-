@@ -684,6 +684,9 @@ export class ConnectHostService {
 
       // 1. Reconcile LAN listener & mDNS advertisement
       const cfg = this.getConfigFast();
+      if (this.transport.isRunning()) {
+        this.transport.refreshListenAddresses?.(cfg.bindAddress);
+      }
       if (!this.transport.isRunning() && this.activeIdentity) {
         try {
           await this.transport.start({
