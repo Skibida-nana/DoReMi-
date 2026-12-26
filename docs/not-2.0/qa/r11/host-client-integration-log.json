@@ -1,0 +1,79 @@
+[
+  {
+    "step": "01_win_host_started",
+    "dbPath": "C:\\Users\\Admin\\AppData\\Roaming\\NOT-Host-v2-UAT\\library.db",
+    "trackCount": 58,
+    "hostState": "STANDBY",
+    "port": 48620,
+    "hostId": "1db904d5-1957-40f5-8a7e-60499d0a6dba",
+    "fp": "1D:B9:04:D5:19:57:A0:F5:CA:7E:60:49:9D:0A:6D:BA:11:87:E2:91:B8:05:F3:9D:F0:01:90:C4:6F:70:56:9E",
+    "inviteCode": "V47Q-T4TV-B4YL",
+    "listenAddresses": [
+      "192.168.0.103"
+    ]
+  },
+  {
+    "step": "02_android_paired_and_catalog",
+    "status": "connected",
+    "hostId": "1db904d5-1957-40f5-8a7e-60499d0a6dba",
+    "transport": "lan-direct",
+    "catalogCount": 0,
+    "tracks": []
+  },
+  {
+    "step": "03_remote_playlist_sqlite_v2",
+    "playlistId": "e2d74c6e-41f5-488c-afa7-72d3bd52e087",
+    "savedCount": 0,
+    "trackIds": []
+  },
+  {
+    "step": "04_ui_remote_playback_and_next",
+    "clickedFlac": true,
+    "miniTitle": "",
+    "miniTitleAfterNext": ""
+  },
+  {
+    "step": "05_win_authorized_devices",
+    "devices": 1
+  },
+  {
+    "step": "06_silent_reconnect_after_restarts",
+    "status": "connected",
+    "hostId": "1db904d5-1957-40f5-8a7e-60499d0a6dba",
+    "lastErrorCode": null
+  },
+  {
+    "step": "07_no_duplicate_device",
+    "devices": 1
+  },
+  {
+    "step": "08_host_offline_no_fake_connected",
+    "status": "error",
+    "lastErrorCode": "CONNECT_ERROR"
+  },
+  {
+    "step": "09_recover_after_host_back",
+    "status": "connected"
+  },
+  {
+    "step": "10_explicit_disconnect",
+    "status": "disconnected"
+  },
+  {
+    "step": "11_revoke_clears_active_host",
+    "revokedDevice": {
+      "revokedId": "8d24ab39-4a0b-4d9d-8b9f-12ee0dafeb29"
+    },
+    "afterRevoke": {
+      "status": "error",
+      "activeHost": {
+        "hostId": "1db904d5-1957-40f5-8a7e-60499d0a6dba",
+        "displayName": "DoReMi (DESKTOP-LV88JR7)",
+        "endpointUrl": "https://10.0.2.2:48620",
+        "lastAddress": "10.0.2.2",
+        "port": 48620
+      },
+      "lastErrorCode": "CONNECT_ERROR"
+    }
+  }
+]

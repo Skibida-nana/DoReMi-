@@ -31,3 +31,12 @@
 - `STG0-12`, `STG0-14`: `FIXED_VERIFIED` (`android-aph-regression.test.ts` 6/6 PASS; `m01-feature-gates.test.ts` PASS).
 - `STG0-09`: `PARTIAL_COMPLIANCE` (`THIRD_PARTY_NOTICES.md` + `@mgz-dev/alac/NOTICE` packaged; `public/assets/aistudio/` remains `REVIEW_REQUIRED`).
 - `STG0-16`: `PARTIAL_PHYSICAL_BLOCKERS` (`NOT_Phone_QA` emulator PASS; 0 physical Honor/DAC attached).
+
+---
+
+## M01-R11 Update (2026-12-26)
+- **`M01-R11-PKG-001` — Missing Transitive Runtime Dependency (`FIXED_VERIFIED`)**:
+  - **Root Cause**: Temporary comparison worktree `G:\tmp-not-990af83` used an NTFS directory junction (`mklink /J`) to `node_modules`, causing `electron-builder` v26's dependency walker to fail on `@undefined` transitive paths and omit `dijkstrajs` + `pngjs` from `r11-temp-990af83\win-unpacked\resources\app.asar` (`nm_count = 16`).
+  - **Affected Artifact**: `qa/packaged/r11-temp-990af83/win-unpacked/NOT.exe` (temporary `990af83` comparison build only; **M01 Reference** `qa/packaged/not-2.0-m01-reference/windows/win-unpacked/resources/app.asar` verified intact with `nm_count = 65` including `dijkstrajs` + `pngjs` + `qrcode`).
+  - **Resolution**: Removed junction, ran clean `npm install` + `npm run build` + `electron-builder --win --dir` (`docs/not-2.0/logs/m01-r11/build-990af83.log`), verified `nm_count = 65`, `smoke-electron.mjs` `exit 0`, and CDP Host+UI launch (`hostState: "STANDBY", port: 48620`). No production build config changes required; temporary comparison artifacts cleaned up after benchmark.
+- **Reconciled Totals (`STG0-01..16` + `M01-R11-PKG-001`)**: `2` Protected Baseline (`STG0-01`, `STG0-02`), `13` Technical Fixes Verified (`STG0-03..08`, `STG0-10..15`, `M01-R11-PKG-001`), `1` Compliance Owner Review (`STG0-09`), `1` Physical Hardware Pending (`STG0-16`).

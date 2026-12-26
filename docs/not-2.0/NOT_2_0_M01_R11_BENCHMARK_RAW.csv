@@ -1,0 +1,20 @@
+platform,build_ref,environment,metric,sample_type,raw_samples,median,p95,unit,status,method_and_notes
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300,cold_start_ms,10_runs,"776.5|743.4|801.9|744.4|732.1|707.4|726.2|761|756.9|823.3",750.65,823.3,ms,MEASURED,DOREMI_SMOKE_TEST=1 isolated fresh userData
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300,warm_start_ms,5_runs,"727.5|784.9|797.9|766.9|763.8",766.9,797.9,ms,MEASURED,DOREMI_SMOKE_TEST=1 warmed userData (after 1 warm-up)
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300,idle_5s_ws_priv_mib,4_procs,"498.23|477.66",498.23,477.66,MiB,MEASURED,Get-Process NOT WorkingSet64|PrivateMemorySize64 cpuSec=2.41
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300,idle_15s_ws_priv_mib,4_procs,"490.88|468.97",490.88,468.97,MiB,MEASURED,Get-Process NOT cpuSec=2.45
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300,idle_30s_ws_priv_mib,4_procs,"458.49|429.29",458.49,429.29,MiB,MEASURED,Get-Process NOT cpuSec=2.48
+windows,host_v2_clean/990af83,PC i5-14600K 31.65GB Win11-26300,cold_start_ms,10_runs,"1024.6|817.5|880.6|915.6|977.4|815.9|847.1|814|899.9|805.4",863.85,1024.6,ms,MEASURED,DOREMI_SMOKE_TEST=1 clean npm install rebuild
+windows,host_v2_clean/990af83,PC i5-14600K 31.65GB Win11-26300,warm_start_ms,5_runs,"674.2|670.9|645.6|679.7|677.8",674.2,679.7,ms,MEASURED,DOREMI_SMOKE_TEST=1 warmed userData
+windows,host_v2_clean/990af83,PC i5-14600K 31.65GB Win11-26300,idle_5s_ws_priv_mib,4_procs,"503.87|486.03",503.87,486.03,MiB,MEASURED,Get-Process NOT cpuSec=2.17
+windows,host_v2_clean/990af83,PC i5-14600K 31.65GB Win11-26300,idle_15s_ws_priv_mib,4_procs,"498.23|476.56",498.23,476.56,MiB,MEASURED,Get-Process NOT cpuSec=2.25
+windows,host_v2_clean/990af83,PC i5-14600K 31.65GB Win11-26300,idle_30s_ws_priv_mib,4_procs,"463.73|441.63",463.73,441.63,MiB,MEASURED,Get-Process NOT cpuSec=2.38
+windows,m01_reference/db76bf4,PC i5-14600K 31.65GB Win11-26300,cold_start_ms,10_runs,"791.7|744.1|721|686.5|773.4|746.9|701.8|691.4|783.9|785.2",745.5,791.7,ms,MEASURED,DOREMI_SMOKE_TEST=1 isolated fresh userData
+windows,m01_reference/db76bf4,PC i5-14600K 31.65GB Win11-26300,warm_start_ms,5_runs,"726.6|782.1|770.8|805|838",782.1,838,ms,MEASURED,DOREMI_SMOKE_TEST=1 warmed userData
+windows,m01_reference/db76bf4,PC i5-14600K 31.65GB Win11-26300,idle_5s_ws_priv_mib,4_procs,"497.16|478.14",497.16,478.14,MiB,MEASURED,Get-Process NOT cpuSec=2.67
+windows,m01_reference/db76bf4,PC i5-14600K 31.65GB Win11-26300,idle_15s_ws_priv_mib,4_procs,"493.94|471.25",493.94,471.25,MiB,MEASURED,Get-Process NOT cpuSec=2.70
+windows,m01_reference/db76bf4,PC i5-14600K 31.65GB Win11-26300,idle_30s_ws_priv_mib,4_procs,"466.58|437.45",466.58,437.45,MiB,MEASURED,Get-Process NOT cpuSec=2.94
+android,pre_m01_9e097bd_debug,NOT_Phone_QA AVD,cold_start_ms,10_runs,"1493|1138|1172|1192|1224|1177|1128|1328|1324|1161",1184.5,1493,ms,MEASURED,am start -S -W TotalTime
+android,pre_m01_9e097bd_debug,NOT_Phone_QA AVD,pss_5s_15s_30s_kb,single,"119245|112926|112703",112926,119245,KB,MEASURED,dumpsys meminfo com.losslessplayer.android.debug
+android,m01_reference_debug/637f740,NOT_Phone_QA AVD,cold_start_ms,10_runs,"1138|1337|1340|1493|1119|1102|1292|1159|1114|1050",1148.5,1493,ms,MEASURED,am start -S -W TotalTime
+android,m01_reference_debug/637f740,NOT_Phone_QA AVD,pss_5s_15s_30s_kb,single,"119290|113193|113017",113193,119290,KB,MEASURED,dumpsys meminfo com.losslessplayer.android.debug

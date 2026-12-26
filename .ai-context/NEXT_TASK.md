@@ -1,5 +1,10 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 GATE G01 / R11 (`M01_R11_TECHNICAL_PASS_PHYSICAL_PENDING` · CHỜ OWNER DUYỆT M02 & UAT VẬT LÝ):**
+  1. Product Owner xem xét [`docs/not-2.0/NOT_2_0_M01_R11_GATE_VERDICT.md`](../docs/not-2.0/NOT_2_0_M01_R11_GATE_VERDICT.md) và [`docs/not-2.0/NOT_2_0_M01_R11_FINAL_VERIFICATION_REPORT.md`](../docs/not-2.0/NOT_2_0_M01_R11_FINAL_VERIFICATION_REPORT.md).
+  2. Thực hiện checklist vật lý tổng hợp cho **Honor X9e Pro** & **USB DAC** (QR camera, 30x lock/unlock, đổi IP DHCP router thật, reconnect 24h, soak 2h) và quyết định xử lý `public/assets/aistudio/` (`REVIEW_REQUIRED`).
+  3. Khi được Product Owner phê duyệt, bắt đầu **M02 — Tauri 2 & Rust Architecture POC** từ `fix/not-2.0-m01-stabilization` & `fix/not-2.0-m01-android-stabilization` (`637f740`).
+
 - **NỐT 2.0 GATE G01 (`M01_PARTIAL_PHYSICAL_BLOCKERS` · CHỜ OWNER NGHIỆM THU VẬT LÝ & DUYỆT M02):**
   1. Product Owner xem xét [`docs/not-2.0/NOT_2_0_M01_GATE_VERDICT.md`](../docs/not-2.0/NOT_2_0_M01_GATE_VERDICT.md), [`docs/not-2.0/NOT_2_0_M01_EXECUTION_REPORT.md`](../docs/not-2.0/NOT_2_0_M01_EXECUTION_REPORT.md), và [`docs/not-2.0/NOT_2_0_M01_TO_M02_HANDOFF.md`](../docs/not-2.0/NOT_2_0_M01_TO_M02_HANDOFF.md).
   2. Thực hiện checklist UAT vật lý tổng hợp (Honor X9e Pro, USB DAC, QR camera, đổi IP DHCP thật, reconnect 24h, soak 2h) và quyết định xử lý `public/assets/aistudio/` (`REVIEW_REQUIRED`).

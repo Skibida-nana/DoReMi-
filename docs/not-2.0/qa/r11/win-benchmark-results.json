@@ -1,0 +1,134 @@
+[
+  {
+    "name": "v1.2.0_daf0901",
+    "coldSamples": [
+      776.5,
+      743.4,
+      801.9,
+      744.4,
+      732.1,
+      707.4,
+      726.2,
+      761,
+      756.9,
+      823.3
+    ],
+    "coldMedian": 750.65,
+    "coldP95": 823.3,
+    "warmSamples": [
+      727.5,
+      784.9,
+      797.9,
+      766.9,
+      763.8
+    ],
+    "warmMedian": 766.9,
+    "warmP95": 797.9,
+    "idle5s": {
+      "procs": 4,
+      "wsMib": 498.23,
+      "privMib": 477.66,
+      "cpuSec": 2.41
+    },
+    "idle15s": {
+      "procs": 4,
+      "wsMib": 490.88,
+      "privMib": 468.97,
+      "cpuSec": 2.45
+    },
+    "idle30s": {
+      "procs": 4,
+      "wsMib": 458.49,
+      "privMib": 429.29,
+      "cpuSec": 2.48
+    }
+  },
+  {
+    "name": "host_v2_990af83",
+    "coldSamples": [
+      1024.6,
+      817.5,
+      880.6,
+      915.6,
+      977.4,
+      815.9,
+      847.1,
+      814,
+      899.9,
+      805.4
+    ],
+    "coldMedian": 863.85,
+    "coldP95": 1024.6,
+    "warmSamples": [
+      674.2,
+      670.9,
+      645.6,
+      679.7,
+      677.8
+    ],
+    "warmMedian": 674.2,
+    "warmP95": 679.7,
+    "idle5s": {
+      "procs": 4,
+      "wsMib": 503.87,
+      "privMib": 486.03,
+      "cpuSec": 2.17
+    },
+    "idle15s": {
+      "procs": 4,
+      "wsMib": 498.23,
+      "privMib": 476.56,
+      "cpuSec": 2.25
+    },
+    "idle30s": {
+      "procs": 4,
+      "wsMib": 463.73,
+      "privMib": 441.63,
+      "cpuSec": 2.38
+    }
+  },
+  {
+    "name": "m01_reference",
+    "coldSamples": [
+      791.7,
+      744.1,
+      721,
+      686.5,
+      773.4,
+      746.9,
+      701.8,
+      691.4,
+      783.9,
+      785.2
+    ],
+    "coldMedian": 745.5,
+    "coldP95": 791.7,
+    "warmSamples": [
+      726.6,
+      782.1,
+      770.8,
+      805,
+      838
+    ],
+    "warmMedian": 782.1,
+    "warmP95": 838,
+    "idle5s": {
+      "procs": 4,
+      "wsMib": 497.16,
+      "privMib": 478.14,
+      "cpuSec": 2.67
+    },
+    "idle15s": {
+      "procs": 4,
+      "wsMib": 493.94,
+      "privMib": 471.25,
+      "cpuSec": 2.7
+    },
+    "idle30s": {
+      "procs": 4,
+      "wsMib": 466.58,
+      "privMib": 437.45,
+      "cpuSec": 2.94
+    }
+  }
+]

@@ -16,3 +16,10 @@
 3. Preserve `src/shared/contracts/feature-gates.ts` gating contract (`NOT_CANDIDATE_FEATURE_FREEZE=1`) until Product Owner signs off on candidate scope.
 4. Keep `native/` Rust core (`not-audio`, `not-core`, `not-windows`) as the shared foundation; decouple N-API bindings in M02/M03 rather than rewriting decoders.
 5. Do not distribute `public/assets/aistudio/` until rights review (`STG0-09`) is resolved.
+
+---
+
+## M01-R11 Verification Addendum (2026-12-26)
+- **Updated Android Reference (`637f740`)**: `qa/packaged/not-2.0-m01-reference/android/not-android-m01-reference-debug.apk` (`10,746,792 B`, `SHA-256: B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429`), `90/90` TS tests PASS, Gradle unit tests PASS.
+- **Performance Baseline Confirmed**: Windows `M01` (`745.5 ms` cold, `466.58 MiB` WS / `437.45 MiB` Priv @ 30s) and Android `M01` (`1148.5 ms` cold, `113,017 KB` PSS @ 30s) show zero regression vs pre-M01 baselines.
+- **Gate Verdict**: `M01_R11_TECHNICAL_PASS_PHYSICAL_PENDING` — ready for M02 Tauri 2 POC upon Product Owner approval.

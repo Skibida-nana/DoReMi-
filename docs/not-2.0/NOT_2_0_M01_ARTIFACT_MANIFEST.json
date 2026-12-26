@@ -1,8 +1,8 @@
 {
-  "milestone": "M01",
+  "milestone": "M01-R11",
   "gate": "G01",
   "policy": "INTERNAL_REFERENCE_BUILD_ONLY",
-  "generatedAt": "2026-12-26T21:35:00+07:00",
+  "generatedAt": "2026-12-26T22:50:00+07:00",
   "windows": {
     "branch": "fix/not-2.0-m01-stabilization",
     "codeCommit": "db76bf4",
@@ -14,18 +14,19 @@
     "exeSha256": "EA991351E63609E9C176FE4D64DA1B2C6EF03A7B346F2D8E2DD7D7D8507BB25E",
     "unpackedTotalBytes": 428692432,
     "alacNoticePackaged": true,
+    "asarDependencyCount": 65,
     "smokeTest": "PASS"
   },
   "android": {
     "branch": "fix/not-2.0-m01-android-stabilization",
-    "codeCommit": "d7cbdf4",
+    "codeCommit": "637f740",
     "package": "com.losslessplayer.android",
     "debugPackage": "com.losslessplayer.android.debug",
     "versionName": "1.0.0-rc.14-hotfix.2",
     "versionCode": 10116,
     "referenceApk": "qa/packaged/not-2.0-m01-reference/android/not-android-m01-reference-debug.apk",
-    "apkBytes": 10658218,
-    "apkSha256": "F914A78B7C293C692748D87286E2FD1ACF815CCAD2C1C83119062B315046D359",
+    "apkBytes": 10746792,
+    "apkSha256": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429",
     "jniLibraries": [
       {
         "path": "lib/arm64-v8a/libnot_core.so",

@@ -1,0 +1,110 @@
+[
+  {
+    "fname": "01-standard-portrait-dark.png",
+    "bytes": 876741,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "02-focus-portrait-dark.png",
+    "bytes": 1543420,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "03-orbital-portrait-dark.png",
+    "bytes": 1547889,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "04-standard-portrait-light.png",
+    "bytes": 858990,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "05-focus-portrait-light.png",
+    "bytes": 1716383,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "06-orbital-portrait-light.png",
+    "bytes": 1626805,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "07-standard-landscape-dark.png",
+    "bytes": 995587,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "08-focus-landscape-dark.png",
+    "bytes": 1626415,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "09-orbital-landscape-dark.png",
+    "bytes": 1305639,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "10-standard-landscape-light.png",
+    "bytes": 1129085,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "11-focus-landscape-light.png",
+    "bytes": 1735497,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  },
+  {
+    "fname": "12-orbital-landscape-light.png",
+    "bytes": 1482019,
+    "clicked": true,
+    "domState": {
+      "empty": false,
+      "modeDom": true
+    }
+  }
+]

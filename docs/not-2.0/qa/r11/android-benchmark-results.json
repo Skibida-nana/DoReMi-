@@ -1,0 +1,90 @@
+[
+  {
+    "name": "pre_m01_9e097bd_debug",
+    "apkBytes": 10514385,
+    "coldSamples": [
+      1493,
+      1138,
+      1172,
+      1192,
+      1224,
+      1177,
+      1128,
+      1328,
+      1324,
+      1161
+    ],
+    "coldMedianMs": 1184.5,
+    "coldP95Ms": 1493,
+    "warmSamples": [],
+    "warmMedianMs": null,
+    "mem5s": {
+      "totalPssKb": 119245,
+      "totalRssKb": 276532,
+      "javaHeapPssKb": 14544,
+      "nativeHeapPssKb": 17720,
+      "codePssKb": 16996,
+      "graphicsPssKb": 0
+    },
+    "mem15s": {
+      "totalPssKb": 112926,
+      "totalRssKb": 271040,
+      "javaHeapPssKb": 11532,
+      "nativeHeapPssKb": 14896,
+      "codePssKb": 16328,
+      "graphicsPssKb": 0
+    },
+    "mem30s": {
+      "totalPssKb": 112703,
+      "totalRssKb": 270912,
+      "javaHeapPssKb": 11468,
+      "nativeHeapPssKb": 14888,
+      "codePssKb": 16232,
+      "graphicsPssKb": 0
+    }
+  },
+  {
+    "name": "m01_reference_debug",
+    "apkBytes": 10746792,
+    "coldSamples": [
+      1138,
+      1337,
+      1340,
+      1493,
+      1119,
+      1102,
+      1292,
+      1159,
+      1114,
+      1050
+    ],
+    "coldMedianMs": 1148.5,
+    "coldP95Ms": 1493,
+    "warmSamples": [],
+    "warmMedianMs": null,
+    "mem5s": {
+      "totalPssKb": 119290,
+      "totalRssKb": 277064,
+      "javaHeapPssKb": 14612,
+      "nativeHeapPssKb": 17744,
+      "codePssKb": 16644,
+      "graphicsPssKb": 0
+    },
+    "mem15s": {
+      "totalPssKb": 113193,
+      "totalRssKb": 271728,
+      "javaHeapPssKb": 11600,
+      "nativeHeapPssKb": 14896,
+      "codePssKb": 16128,
+      "graphicsPssKb": 0
+    },
+    "mem30s": {
+      "totalPssKb": 113017,
+      "totalRssKb": 271556,
+      "javaHeapPssKb": 11524,
+      "nativeHeapPssKb": 14896,
+      "codePssKb": 16124,
+      "graphicsPssKb": 0
+    }
+  }
+]

@@ -50,3 +50,11 @@
 - **Audio, Waveform & MiniPlayer (`A01–A10`)**: Hardened `trackWaveform` (`3d67fcd`), Fisher–Yates shuffle (`9c2d1b0`), `mini-player-live-waveform` (`cb9c434`) -> `VERIFIED_WORKING` (`507` Win tests, `88/88` Android TS tests, Rust Cargo PASS).
 - **Android Lifecycle & Functional UI (`D01–D05`, `U01–U12`)**: `WAKE_MODE_NETWORK`, `POST_NOTIFICATIONS`, 5s/`onPause` save, QR error exits, landscape `rt = r + 24` (`9c2d1b0`, `6deb75c`) -> `VERIFIED_WORKING` (automated + `NOT_Phone_QA` emulator).
 - **Feature Gates (`NOT_CANDIDATE_FEATURE_FREEZE=1`)**: `remoteInternet`, `googleDrive`, `recap` gated in `src/shared/contracts/feature-gates.ts` across IPC, `HostService`, and `android-api-shim.ts` (`db76bf4`, `c77bc5c`) -> `VERIFIED_WORKING`.
+
+---
+
+## M01-R11 Update (2026-12-26)
+- **R11-B (`NotLibraryDatabase` v2 + Logical Integrity)**: Real SQLite file migration + orphan vs remote distinction verified (`3/3` PASS + Gradle PASS).
+- **R11-C (Real Host–Client Integration)**: Packaged Windows M01 `NOT.exe --host-v2-uat` ↔ Android M01 APK on `NOT_Phone_QA` verified (`lan-direct` pairing, 1 device, dual-restart silent reconnect, offline error state, recovery, disconnect, revoke). Physical mDNS/DHCP/24h remain `NOT_RUN`.
+- **R11-D (12 Active Playback Screenshots)**: `12/12` PNGs captured on `R11 Synthetic FLAC` (`empty: false, modeDom: true`) + `mini-player-live-waveform: true`.
+- **R11-E (Packaged Runtime & Feature Gates)**: Stripped-`PATH` Windows smoke (`exit 0`, zero dev FFmpeg) & Android `BuildConfig.CANDIDATE_FEATURE_FREEZE` (`637f740`) verified.
