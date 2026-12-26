@@ -22,3 +22,12 @@
 | **STG0-16** | Sev1 | `BLOCKED_PHYSICAL` | Honor X9e Pro & Hardware DAC chưa gắn trong M00 (`0` thiết bị ADB) | M05 / M08 / M10 | Combined Physical UAT |
 | **NT2-0001** | Sev3 | `OPEN` | `docs/release/NOT_PROTECTED_FEATURE_CONTRACT.md` chỉ nằm trên `c8bcf45` (IPX) chứ chưa có bản sạch trên `fix/windows-host-v2-clean-baseline` | M01 | Khôi phục bản sạch vào `docs/release/` |
 | **NT2-0002** | Sev2 | `OPEN` | Chưa có `cargo-tauri` cài sẵn; thư mục `G:\Source%20code%20DoReMi` thừa cần dọn/kiểm tra an toàn | M00 / M02 | `cargo tauri --version` ở M02 |
+
+---
+
+## M01 Update (2026-12-26)
+- `STG0-01`, `STG0-02`: `PROTECTED_INTACT` (`release/v1.2.0/`, `library.db` `80F939B3...1BC91`, Android `9e097bd` intact).
+- `STG0-03`, `STG0-04`, `STG0-05`, `STG0-06`, `STG0-07`, `STG0-08`, `STG0-10`, `STG0-11`, `STG0-13`, `STG0-15`: `FIXED_AUTOMATED` on M01 branches (`NOT_2_0_M01_LEGACY_FIX_LEDGER.md`); physical Honor/DAC/24h checks await Owner UAT (`M01_PARTIAL_PHYSICAL_BLOCKERS`).
+- `STG0-12`, `STG0-14`: `FIXED_VERIFIED` (`android-aph-regression.test.ts` 6/6 PASS; `m01-feature-gates.test.ts` PASS).
+- `STG0-09`: `PARTIAL_COMPLIANCE` (`THIRD_PARTY_NOTICES.md` + `@mgz-dev/alac/NOTICE` packaged; `public/assets/aistudio/` remains `REVIEW_REQUIRED`).
+- `STG0-16`: `PARTIAL_PHYSICAL_BLOCKERS` (`NOT_Phone_QA` emulator PASS; 0 physical Honor/DAC attached).

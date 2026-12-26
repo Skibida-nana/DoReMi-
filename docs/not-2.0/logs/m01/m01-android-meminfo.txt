@@ -1,0 +1,58 @@
+﻿Applications Memory Usage (in Kilobytes):
+Uptime: 91282 Realtime: 91282
+
+** MEMINFO in pid 3902 [com.losslessplayer.android.debug] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    18166    18100        0        0    22168    30504    23747     2095
+  Dalvik Heap     7011     6848        0        0    14580    10296     5148     5148
+ Dalvik Other    10346     5036        0        0    16156                           
+        Stack     1688     1688        0        0     1696                           
+       Ashmem      294      176        0        0      996                           
+    Other dev       19        0       16        0      460                           
+     .so mmap     4277      592      344        0    43700                           
+    .jar mmap     2394        0        8        0    46828                           
+    .apk mmap    32669      452    14496        0    56324                           
+    .ttf mmap      117        0        0        0      652                           
+    .dex mmap       47        4        0        0      988                           
+    .oat mmap       25        0        0        0     1772                           
+    .art mmap     8416     8076        0        0    29368                           
+   Other mmap    12004     5016      552        0    19876                           
+      Unknown    23911    23904        0        0    24724                           
+        TOTAL   121384    69892    15416        0   280288    40800    28895     7243
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    14924                          43948
+         Native Heap:    18100                          22168
+                Code:    16600                         161576
+               Stack:     1688                           1696
+            Graphics:        0                              0
+       Private Other:    33996
+              System:    36076
+             Unknown:                                   50900
+ 
+           TOTAL PSS:   121384            TOTAL RSS:   280288      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:       13         ViewRootImpl:        1
+         AppContexts:       10           Activities:        1
+              Assets:       24        AssetManagers:        0
+       Local Binders:       60        Proxy Binders:       99
+       Parcel memory:       37         Parcel count:       75
+    Death Recipients:        6             WebViews:        1
+ 
+ SQL
+         MEMORY_USED:      185
+  PAGECACHE_OVERFLOW:       46          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       80             17     0    16     1  /data/user/0/com.losslessplayer.android.debug/databases/not_tv_library.db
+         4       80             80    14    19     5  /data/user/0/com.losslessplayer.android.debug/databases/not_tv_library.db (1)
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+             14            37            51  /data/user/0/com.losslessplayer.android.debug/databases/not_tv_library.db

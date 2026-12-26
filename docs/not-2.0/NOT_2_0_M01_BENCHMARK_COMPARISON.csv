@@ -1,0 +1,15 @@
+platform,build_ref,environment,metric,sample_type,raw_samples,median,p95,unit,status,method_and_notes
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,cold_start_ms,5_runs,"889.8|857.3|871.2|903.8|896.6",889.8,903.8,ms,MEASURED,M00 baseline on release/v1.2.0
+windows,fix/not-2.0-m01-stabilization/db76bf4,PC i5-14600K 31.65GB Win11-26300 Balanced,unpacked_installed_size,single,428692432,428692432,428692432,bytes,MEASURED,qa/packaged/not-2.0-m01-reference/windows/win-unpacked total bytes
+windows,fix/not-2.0-m01-stabilization/db76bf4,PC i5-14600K 31.65GB Win11-26300 Balanced,exe_size,single,249978368,249978368,249978368,bytes,MEASURED,NOT.exe M01 reference
+windows,fix/not-2.0-m01-stabilization/db76bf4,PC i5-14600K 31.65GB Win11-26300 Balanced,cold_start_ms,5_runs,"1078.5|1027.9|1025.6|1024.1|1022.2",1025.6,1078.5,ms,MEASURED,DOREMI_SMOKE_TEST=1 on isolated temp userData (5/5 exit=0)
+windows,fix/not-2.0-m01-stabilization/db76bf4,PC i5-14600K 31.65GB Win11-26300 Balanced,idle_ram_working_set_mib,process_tree,504.00,504.00,504.00,MiB,MEASURED,DOREMI_SMOKE_USER_DATA isolated 4 processes after 5s
+windows,fix/not-2.0-m01-stabilization/db76bf4,PC i5-14600K 31.65GB Win11-26300 Balanced,idle_ram_private_mib,process_tree,484.98,484.98,484.98,MiB,MEASURED,DOREMI_SMOKE_USER_DATA isolated 4 processes after 5s
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless,cold_start_total_time_ms,5_runs,"1536|1052|1261|1040|631",1052,1536,ms,MEASURED,M00 baseline
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless,apk_size,single,10658218,10658218,10658218,bytes,MEASURED,not-android-m01-reference-debug.apk
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless,cold_start_total_time_ms,5_runs,"811|782|796|826|811",811,826,ms,MEASURED,adb shell am start -S -W with POST_NOTIFICATIONS granted
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless,cold_start_wait_time_ms,5_runs,"812|784|798|829|812",812,829,ms,MEASURED,adb shell am start -S -W WaitTime
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless,ram_total_pss_kb,single,121384,121384,121384,KB,MEASURED,adb shell dumpsys meminfo com.losslessplayer.android.debug
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless,ram_total_rss_kb,single,280288,280288,280288,KB,MEASURED,adb shell dumpsys meminfo com.losslessplayer.android.debug
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,NOT_Phone_QA AVD headless Skia,gfx_frame_p50_ms,9_frames,350,350,2450,ms,MEASURED,dumpsys gfxinfo on headless SwiftShader (7/9 janky)
+android,fix/not-2.0-m01-android-stabilization/d7cbdf4,Honor X9e Pro physical,physical_dac_24h_soak,physical,NOT_RUN,NA,NA,NA,NOT_RUN_BLOCKED,0 physical ADB devices attached in M01

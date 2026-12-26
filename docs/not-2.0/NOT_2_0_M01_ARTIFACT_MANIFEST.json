@@ -1,0 +1,43 @@
+{
+  "milestone": "M01",
+  "gate": "G01",
+  "policy": "INTERNAL_REFERENCE_BUILD_ONLY",
+  "generatedAt": "2026-12-26T21:35:00+07:00",
+  "windows": {
+    "branch": "fix/not-2.0-m01-stabilization",
+    "codeCommit": "db76bf4",
+    "stableProtectedCommit": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+    "liveStableDbSha256": "80F939B38D0E8DB777CD4B18191B20687726C6A897E5F0321CCFBE6FA0F1BC91",
+    "referenceUnpackedDir": "qa/packaged/not-2.0-m01-reference/windows/win-unpacked",
+    "referenceExe": "qa/packaged/not-2.0-m01-reference/windows/win-unpacked/NOT.exe",
+    "exeBytes": 249978368,
+    "exeSha256": "EA991351E63609E9C176FE4D64DA1B2C6EF03A7B346F2D8E2DD7D7D8507BB25E",
+    "unpackedTotalBytes": 428692432,
+    "alacNoticePackaged": true,
+    "smokeTest": "PASS"
+  },
+  "android": {
+    "branch": "fix/not-2.0-m01-android-stabilization",
+    "codeCommit": "d7cbdf4",
+    "package": "com.losslessplayer.android",
+    "debugPackage": "com.losslessplayer.android.debug",
+    "versionName": "1.0.0-rc.14-hotfix.2",
+    "versionCode": 10116,
+    "referenceApk": "qa/packaged/not-2.0-m01-reference/android/not-android-m01-reference-debug.apk",
+    "apkBytes": 10658218,
+    "apkSha256": "F914A78B7C293C692748D87286E2FD1ACF815CCAD2C1C83119062B315046D359",
+    "jniLibraries": [
+      {
+        "path": "lib/arm64-v8a/libnot_core.so",
+        "bytes": 1396656,
+        "sha256": "dc8796cfefa91e4832f04ddb53df71a9d9c61d6a57d837eceae159b754ec88f0"
+      },
+      {
+        "path": "lib/armeabi-v7a/libnot_core.so",
+        "bytes": 1056464,
+        "sha256": "c7ad72e39b31b14454ca52f9e91a99830a15965ccd74a0bba330a6e0d7a94c9f"
+      }
+    ],
+    "emulatorSmoke": "PASS"
+  }
+}

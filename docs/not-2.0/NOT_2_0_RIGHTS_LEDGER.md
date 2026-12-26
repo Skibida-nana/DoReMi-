@@ -18,3 +18,10 @@
 | FFmpeg máy dev (`D:\ffmpeg-...-full_build`) | `9.1` (`GPL-3.0`) | **GPL-3.0** | Không đóng gói | `DISTRIBUTION_BLOCKED` (nếu nhúng) | Tuyệt đối không đóng gói; nhánh sạch `990af83` không hardcode đường dẫn này |
 | **`public/assets/aistudio/`** (5 file) | `image_5b9390c8.png`, `image_79333423.png`, 3 file `Paste_November_23_*` | `UNKNOWN` | Không đóng gói (`Vite root = src/renderer`) | `REVIEW_REQUIRED` | Chưa xóa trong M00; xin PO duyệt cách ly/xóa sạch khỏi repo |
 | Nhạc cá nhân / `library.db` / `keystore.properties` | Ngoài repo / ignored | Tài sản riêng | Không đóng gói | `DISTRIBUTION_BLOCKED` | Không dùng làm fixture CI; giữ ngoài Git |
+
+---
+
+## M01 Compliance Update (2026-12-26)
+- **Windows `THIRD_PARTY_NOTICES.md` & `electron-builder.yml` (`db76bf4`)**: Added `symphonia` (`MPL-2.0`), `encoding_rs` (`Apache-2.0 OR MIT`), `electron-updater` (`MIT`), and `@mgz-dev/alac/NOTICE` (`ALAC_NOTICE_PACKAGED=True` in `win-unpacked/resources/licenses/@mgz-dev/alac/NOTICE`).
+- **Android `THIRD_PARTY_NOTICES.md` (`c77bc5c`)**: Added AndroidX, Media3 (`Apache-2.0`), ZXing (`Apache-2.0`), and Rust JNI (`symphonia` MPL-2.0, `encoding_rs`, `jni`) notices.
+- **`public/assets/aistudio/`**: Untouched (`REVIEW_REQUIRED` quarantine before any public distribution).

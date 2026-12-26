@@ -1,5 +1,10 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 GATE G01 (`M01_PARTIAL_PHYSICAL_BLOCKERS` · CHỜ OWNER NGHIỆM THU VẬT LÝ & DUYỆT M02):**
+  1. Product Owner xem xét [`docs/not-2.0/NOT_2_0_M01_GATE_VERDICT.md`](../docs/not-2.0/NOT_2_0_M01_GATE_VERDICT.md), [`docs/not-2.0/NOT_2_0_M01_EXECUTION_REPORT.md`](../docs/not-2.0/NOT_2_0_M01_EXECUTION_REPORT.md), và [`docs/not-2.0/NOT_2_0_M01_TO_M02_HANDOFF.md`](../docs/not-2.0/NOT_2_0_M01_TO_M02_HANDOFF.md).
+  2. Thực hiện checklist UAT vật lý tổng hợp (Honor X9e Pro, USB DAC, QR camera, đổi IP DHCP thật, reconnect 24h, soak 2h) và quyết định xử lý `public/assets/aistudio/` (`REVIEW_REQUIRED`).
+  3. Sau khi Product Owner phê duyệt G01, bắt đầu **M02** (Tauri 2 & Shared Rust Native Core) từ baseline sạch `fix/not-2.0-m01-stabilization` & `fix/not-2.0-m01-android-stabilization`.
+
 - **NỐT 2.0 M01 — CONSOLIDATED STABILIZATION (`ANTIGRAVITY_ONLY` · CHỜ OWNER DUYỆT CỔNG G00):**
   1. Xem xét [`docs/not-2.0/NOT_2_0_M00_RUN_REPORT.md`](../docs/not-2.0/NOT_2_0_M00_RUN_REPORT.md) (`M00_PARTIAL_PHYSICAL_BLOCKERS`) và cung cấp `NOT_2_0_UAT_CHECKLIST.md` (76 ca) nếu cần đối chiếu đầy đủ.
   2. Khi được duyệt vào **M01**: sửa `STG0-03..14` trên `fix/windows-host-v2-clean-baseline` & `G:\NOT-Android-Phone` (`9e097bd`), khóa an toàn WAN/Google Drive/Recap trên candidate, và kết nối Honor X9e Pro qua ADB nếu sẵn sàng.

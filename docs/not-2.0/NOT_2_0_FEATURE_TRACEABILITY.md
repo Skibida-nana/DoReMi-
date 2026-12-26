@@ -41,3 +41,12 @@
 | NEW-2 | Adaptive Library MVP (Gated) | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | — | Chưa có | NEW | `VALIDATE` (sau M04–06, cờ khóa mặc định) | M07 |
 
 - **Khoảng trống coverage chính:** `ArtistDetailPage`, `AlbumDetailPage` identity đa phiên bản, Hardware DAC WASAPI Exclusive, Android 24h/4G/5G/60-min lock-screen physical UAT (`STG0-16`), và đối chiếu 76 ca UAT khi có `NOT_2_0_UAT_CHECKLIST.md`.
+
+---
+
+## M01 Update (2026-12-26)
+- **Database & Library (`L01–L09`)**: Android `NotLibraryDatabase` v2 (`6409291`), `removeTracksFromLibrary`, Windows SQLite/backup tests (7/7 PASS) -> `VERIFIED_WORKING` (automated), clone restore verified.
+- **Connect & Network (`N01–N12`)**: Dynamic stream target resolution, `LanDirectProvider.refreshListenAddresses()`, active-transport disconnect, 1s LAN probe, badge unlatch (`f0cbfea`, `b964f6b`) -> `IMPLEMENTED_NOT_VERIFIED` on physical Honor/DHCP/24h; `VERIFIED_WORKING` in automated suites.
+- **Audio, Waveform & MiniPlayer (`A01–A10`)**: Hardened `trackWaveform` (`3d67fcd`), Fisher–Yates shuffle (`9c2d1b0`), `mini-player-live-waveform` (`cb9c434`) -> `VERIFIED_WORKING` (`507` Win tests, `88/88` Android TS tests, Rust Cargo PASS).
+- **Android Lifecycle & Functional UI (`D01–D05`, `U01–U12`)**: `WAKE_MODE_NETWORK`, `POST_NOTIFICATIONS`, 5s/`onPause` save, QR error exits, landscape `rt = r + 24` (`9c2d1b0`, `6deb75c`) -> `VERIFIED_WORKING` (automated + `NOT_Phone_QA` emulator).
+- **Feature Gates (`NOT_CANDIDATE_FEATURE_FREEZE=1`)**: `remoteInternet`, `googleDrive`, `recap` gated in `src/shared/contracts/feature-gates.ts` across IPC, `HostService`, and `android-api-shim.ts` (`db76bf4`, `c77bc5c`) -> `VERIFIED_WORKING`.
