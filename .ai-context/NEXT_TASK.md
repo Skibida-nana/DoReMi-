@@ -1,5 +1,9 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 M03 IN PROGRESS (`ANTIGRAVITY_ONLY` · Branch `feature/not-2.0-m03-native-runtime` · Target Gate `G03`):**
+  1. **Đã hoàn thành:** `M03-R00` (Preflight, chốt M02 commit `e67113e`, xác minh SHA-256 bảo vệ dữ liệu) & `M03-D00` (`NOT_2_0_DESIGN_HERITAGE_LOCK.md` + `NOT_2_0_DESIGN_DECISION_LEDGER.md` + cập nhật 7 tài liệu kế hoạch/verdict/handoff).
+  2. **Đang triển khai tiếp theo (`M03-R01..R14`):** Củng cố Native Rust Audio Crates (`not-audio`, `not-core`, `not-windows-audio`), mở rộng đầy đủ codec thuộc protected scope (`FLAC`, `ALAC`, `WAV`, `MP3`, `AAC`, `OGG Vorbis`, `Opus`), hoàn thiện `PlaybackEngine` + WASAPI + DSP/EQ/ReplayGain/Signal Path + Telemetry/Waveform/Spectrum + Typed Platform Adapter + Tauri Desktop Shell (`SMTC`, `NỐT Mini` secondary window, tray, single-instance) + Shared Renderer Compatibility theo `NOT_2_0_DESIGN_HERITAGE_LOCK.md`, benchmark, stress test, đóng gói `qa/packaged/not-2.0-m03-native-reference/` và dừng tại Gate **G03** (không tự chuyển M04).
+
 - **NỐT 2.0 GATE G02 (`M02_TECHNICAL_PASS_DESIGN_APPROVAL_PENDING` · CHỜ OWNER CHỌN CONCEPT & DUYỆT M03):**
   1. Product Owner mở trang so sánh trực quan [`qa/design/not-2.0-m02-concepts/index.html`](../qa/design/not-2.0-m02-concepts/index.html) (hoặc từng prototype `concept-a`, `concept-b`, `concept-c`) và xem [`docs/not-2.0/m02/NOT_2_0_M02_GATE_VERDICT.md`](../docs/not-2.0/m02/NOT_2_0_M02_GATE_VERDICT.md) cùng [`docs/not-2.0/m02/NOT_2_0_M02_TO_M03_HANDOFF.md`](../docs/not-2.0/m02/NOT_2_0_M02_TO_M03_HANDOFF.md).
   2. Phê duyệt lựa chọn Design Concept (A / B / C / Tổng hợp A+B/C đề xuất) + các quyết định IA (`IA-DEC-01..03`) và chính sách Updater M09 (`ADR-007`: Option U-A full ~8–12 MiB vs Option U-B custom Rust delta).

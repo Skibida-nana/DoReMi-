@@ -24,3 +24,14 @@ All design exploration deliverables in Section 25 are complete (`UI/UX Audit` ac
 
 ## 4. Eligibility to Proceed to M03
 - **M03 (Tauri Shell + Native Rust Audio Core Migration):** **TECHNICALLY READY IMMEDIATELY** upon Product Owner authorization (independent of final UI concept selection; M06 production UI waits for Owner concept approval).
+
+---
+
+## 5. Post-G02 Product Owner Official Ruling (`M03-D00` · 2026-12-27)
+- **Technical Architecture (`Track A`):** **`APPROVED`** — M03 authorized immediately on `feature/not-2.0-m03-native-runtime` (`ANTIGRAVITY_ONLY`).
+- **Design Direction (`Track B`):**
+  - Concept A / B / C: **`RESEARCH_REFERENCES_ONLY`** (preserved intact for reference).
+  - Full Concept Replacement: **`REJECTED`**.
+  - **NỐT Design Evolution (`Kế thừa bản sắc, cải tổ trải nghiệm`):** **`APPROVED`**.
+  - Protected Design Components: **`LOCKED`** in [`../NOT_2_0_DESIGN_HERITAGE_LOCK.md`](../NOT_2_0_DESIGN_HERITAGE_LOCK.md) & [`../NOT_2_0_DESIGN_DECISION_LEDGER.md`](../NOT_2_0_DESIGN_DECISION_LEDGER.md).
+  - `IA-DEC-01..03`: **`NOT_AUTO_APPROVED`** (pending explicit item-level evaluation before M06).

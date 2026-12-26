@@ -299,3 +299,16 @@ Gate P06 đề xuất: all MUST functional/quality PASS; không hồi quy trọn
 
 Appendix đi kèm: NOT_2_0_UAT_CHECKLIST.md gồm 76 test records có thao tác/mong đợi, trạng thái, evidence field và release gate. M00 bổ sung ID nếu phát hiện chức năng protected chưa map, không xóa coverage.
 
+---
+
+## 9. Revision 1.1 Addendum — Product Owner Post-G02 Ruling & Design Heritage Lock (`M03-D00` · 2026-12-27)
+
+1. **Technical Architecture (`G02` Track A):** **APPROVED.** Proceed with **M03** (Tauri 2 Desktop Shell + Direct Pure-Rust Audio Engine `not-audio` / `not-core` / `not-windows-audio`, zero Electron/Node/N-API runtime) in `ANTIGRAVITY_ONLY` mode on branch `feature/not-2.0-m03-native-runtime`.
+2. **Design Direction Adjustment:** **`NỐT DESIGN EVOLUTION — Kế thừa bản sắc, cải tổ trải nghiệm.`**
+   - **Concept A / B / C (`qa/design/not-2.0-m02-concepts/`):** `RESEARCH_REFERENCES_ONLY` (historical research preserved untouched; never copied wholesale into production).
+   - **Full Concept Replacement:** `REJECTED`.
+   - **Design Evolution Approach:** `APPROVED`.
+   - **Protected Design Components:** `LOCKED` under [`NOT_2_0_DESIGN_HERITAGE_LOCK.md`](./NOT_2_0_DESIGN_HERITAGE_LOCK.md) and [`NOT_2_0_DESIGN_DECISION_LEDGER.md`](./NOT_2_0_DESIGN_DECISION_LEDGER.md) (Focus Vinyl curved-arc lyrics + 260-bar spectrum + oversized left-cropped platter + Windows tonearm; Orbital 360° ring + left-shift lyrics; Editorial 7-Card Gallery + Giant Typography; `nốt.` / `n.`; Adaptive Glass/Themes; `HybridWaveformSeekBar`; Floating MiniPlayer / `NỐT Mini` / Android Live Waveform; Quick EQ A/B).
+   - **Information Architecture Proposals (`IA-DEC-01..03`):** `NOT_AUTO_APPROVED` (`PENDING_OWNER_REVIEW`).
+   - **M06 Production Design:** Must execute strictly under `NOT_2_0_DESIGN_HERITAGE_LOCK.md` and approved UX defect fixes, separating Windows accepted heritage from known Android P0 defects.
+

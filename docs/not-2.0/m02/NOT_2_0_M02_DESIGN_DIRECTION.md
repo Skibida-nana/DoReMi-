@@ -1,5 +1,12 @@
 # NỐT 2.0 M02 — Three Original Design Directions (M02-U03)
 
+> **[POST-G02 PRODUCT OWNER RULING — `M03-D00` (2026-12-27)]:**
+> - **Concept A / B / C Status:** **`RESEARCH_REFERENCES_ONLY`** (preserved intact for historical & ergonomic reference; **never** used as wholesale production UI replacements).
+> - **Full Concept Replacement:** **`REJECTED`**.
+> - **Official Direction:** **`NỐT DESIGN EVOLUTION — Kế thừa bản sắc, cải tổ trải nghiệm`** (`APPROVED`).
+> - **Protected Design Components:** **`LOCKED`** under [`../NOT_2_0_DESIGN_HERITAGE_LOCK.md`](../NOT_2_0_DESIGN_HERITAGE_LOCK.md) & [`../NOT_2_0_DESIGN_DECISION_LEDGER.md`](../NOT_2_0_DESIGN_DECISION_LEDGER.md).
+> - **`IA-DEC-01..03`:** **`NOT_AUTO_APPROVED`** (pending explicit item-level evaluation prior to M06).
+
 ## 1. Shared Brand Soul & Non-Negotiable Guardrails
 All three concepts inherit NỐT's identity (`nốt.` / `n.`, warm-stone signature `.` `#A69B87`, offline-first personal music ownership) and **100% of Protected Features**:
 - Editorial 7-Card 2D Playlist Gallery + Giant Typography (`YOUR MUSIC / YOUR WORLD`).

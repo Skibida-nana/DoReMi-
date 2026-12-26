@@ -24,3 +24,15 @@
 2. **M03 Authorization:** Authorize starting **M03 (Core Tauri Audio & Shell Migration)** immediately (can begin right away even if final design refinements continue).
 3. **M09 Updater Policy (`ADR-007`):** Choose Option U-A (signed full ~8–12 MiB NSIS) vs Option U-B (custom Rust delta patcher).
 4. **Production DB v14 Note:** Confirm whether to leave `%APPDATA%\Lossless Player\library.db` as-is (all 882 tracks/playlists intact) or manually restore M00 v13 backup outside agent automation.
+
+---
+
+## 4. M03-D00 Product Owner Decision Resolution (2026-12-27)
+1. **M03 Authorization:** **APPROVED** (`ANTIGRAVITY_ONLY` on branch `feature/not-2.0-m03-native-runtime` from M02 checkpoint `e67113e`).
+2. **Design Governance:**
+   - Concept A / B / C: **`RESEARCH_REFERENCES_ONLY`**.
+   - Full Concept Replacement: **`REJECTED`**.
+   - **Design Evolution Approach (`NỐT DESIGN EVOLUTION — Kế thừa bản sắc, cải tổ trải nghiệm`):** **`APPROVED`**.
+   - Protected Design Components: **`LOCKED`** via [`../NOT_2_0_DESIGN_HERITAGE_LOCK.md`](../NOT_2_0_DESIGN_HERITAGE_LOCK.md).
+   - `IA-DEC-01..03`: **`NOT_AUTO_APPROVED`** (must not be assumed approved in M03).
+   - M06 Production Design: Restricted strictly to `NOT_2_0_DESIGN_HERITAGE_LOCK.md` + approved UX defect fixes.
