@@ -58,3 +58,13 @@
 - **R11-C (Real Host–Client Integration)**: Packaged Windows M01 `NOT.exe --host-v2-uat` ↔ Android M01 APK on `NOT_Phone_QA` verified (`lan-direct` pairing, 1 device, dual-restart silent reconnect, offline error state, recovery, disconnect, revoke). Physical mDNS/DHCP/24h remain `NOT_RUN`.
 - **R11-D (12 Active Playback Screenshots)**: `12/12` PNGs captured on `R11 Synthetic FLAC` (`empty: false, modeDom: true`) + `mini-player-live-waveform: true`.
 - **R11-E (Packaged Runtime & Feature Gates)**: Stripped-`PATH` Windows smoke (`exit 0`, zero dev FFmpeg) & Android `BuildConfig.CANDIDATE_FEATURE_FREEZE` (`637f740`) verified.
+
+---
+
+## M02 Update (2026-12-26 · `feature/not-2.0-tauri-poc`)
+- **M02-R02/R07 (Tauri 2 Shell & Packaging)**: Standalone `not-2-m02-poc.exe` (`16.15 MiB`) + NSIS (`6.29 MiB`), 0 Electron/Node/`addon.node`/FFmpeg, tray/single-instance/dialogs/shortcuts/isolation guard -> `POC_VERIFIED_PASS`.
+- **M02-R03 (F23 Native Rust Audio)**: Pure-Rust `not-windows-audio` (`rlib`) direct from Tauri; 5/5 lossless fixtures bit-exact PCM + DSP bypass SHA-256; real WASAPI Shared + Exclusive (Realtek); `8.46 ms` open→play -> `POC_VERIFIED_PASS` (external USB DAC `PHYSICAL_PENDING`, lossy codecs M03).
+- **M02-R04 (IPC & Telemetry)**: `216` Electron IPC reconciled to `110` commands + `2` Channels + `10` events (`35` deferred, `23` retired); least-privilege ACL + strict CSP (`media-src 'none'`); `10.7 Hz` ON / `0 Hz` OFF telemetry -> `POC_VERIFIED_PASS`.
+- **M02-R05 (F02/F06/F07/F08/F27 Rust SQLite)**: `rusqlite 0.32` read-only M00 clone (`882` tracks, `5` playlists / `93` ordered entries, `3` favorites) + Vietnamese folding + Online Backup API/WAL/Commit/Rollback/Corrupt -> `POC_VERIFIED_PASS`.
+- **M02-R06 (F25 Pure-Rust Host ↔ Android)**: Packaged `not-2-m02-poc.exe` LAN HTTPS Host verified live against unmodified Android M01-R11 APK (`637f740`) on `NOT_Phone_QA` (`10/10` PASS: invalid invite, TLS/SPKI pair, catalog, FLAC & ALAC Media3 streaming, HTTP `206` seek, Host restart silent reconnect, fail-closed `403` revoke) -> `POC_VERIFIED_PASS` (physical Honor Wi-Fi mDNS/DHCP `PHYSICAL_PENDING`).
+- **M02-U01..U06 (UI/UX Exploration & Protected Features F01/F11/F12/F14/F15)**: 36-screenshot audit, 15 User Journeys, IA, Design System Draft, Interaction Contract, and 3 interactive Windows/Android prototypes (`concept-a`, `concept-b`, `concept-c` + `13` PNGs) -> `AWAITING_OWNER_CONCEPT_SELECTION`.

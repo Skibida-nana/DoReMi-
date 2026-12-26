@@ -1,0 +1,127 @@
+{
+  "startedAt": "2026-12-26T16:23:07.057Z",
+  "tauriExe": "g:\\Source code DoReMi\\qa\\packaged\\not-2.0-m02-tauri-poc\\not-2-m02-poc.exe",
+  "androidApk": "g:\\Source code DoReMi\\qa\\packaged\\not-2.0-m01-reference\\android\\not-android-m01-reference-debug.apk",
+  "emulator": "NOT_Phone_QA",
+  "steps": {
+    "hostStart": {
+      "pass": true,
+      "hostId": "a26f47a4-5ff4-4fcf-b2f5-ab2c267f363c",
+      "shortFingerprint": "A26F-47A4-5FF4-FFCF",
+      "port": 48620,
+      "sharedTracksCount": 5
+    },
+    "invalidCredential": {
+      "pass": true,
+      "response": {
+        "rejected": true,
+        "message": "Error: Invalid or already used invite code"
+      }
+    },
+    "pairing": {
+      "pass": true,
+      "status": "connected",
+      "transport": "lan-direct"
+    },
+    "catalogLoad": {
+      "pass": true,
+      "total": 5,
+      "codecs": [
+        "FLAC 16/44100",
+        "ALAC 16/44100",
+        "FLAC 24/96000",
+        "FLAC 24/192000",
+        "WAV_PCM 16/44100"
+      ]
+    },
+    "flacStreaming": {
+      "pass": true,
+      "trackId": "remote::a26f47a4-5ff4-4fcf-b2f5-ab2c267f363c::11111111-1111-4111-8111-111111111101",
+      "isPlaying": true,
+      "positionMs": 1429
+    },
+    "httpRangeSeek": {
+      "pass": true,
+      "seekTargetMs": 2100,
+      "observedPositionMs": 2736
+    },
+    "alacStreaming": {
+      "pass": true,
+      "trackId": "remote::a26f47a4-5ff4-4fcf-b2f5-ab2c267f363c::11111111-1111-4111-8111-111111111102",
+      "isPlaying": true,
+      "positionMs": 1417
+    },
+    "streamAuditBeforeRestart": {
+      "pass": true,
+      "streamRequests": [
+        {
+          "deviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+          "method": "GET",
+          "path": "/api/v1/stream/11111111-1111-4111-8111-111111111101",
+          "rangeHeader": null,
+          "status": 200,
+          "timestamp": "2026-12-26T16:23:09.394Z"
+        },
+        {
+          "deviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+          "method": "GET",
+          "path": "/api/v1/stream/11111111-1111-4111-8111-111111111102",
+          "rangeHeader": null,
+          "status": 200,
+          "timestamp": "2026-12-26T16:23:11.760Z"
+        },
+        {
+          "deviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+          "method": "GET",
+          "path": "/api/v1/stream/11111111-1111-4111-8111-111111111102",
+          "rangeHeader": "bytes=44-",
+          "status": 206,
+          "timestamp": "2026-12-26T16:23:11.826Z"
+        }
+      ]
+    },
+    "hostRestartAndSilentReconnect": {
+      "pass": true,
+      "sameHostId": true,
+      "sameFingerprint": true,
+      "statusAfterReconnect": "connected",
+      "catalogTotalAfterReconnect": 5
+    },
+    "revokeFailClosed": {
+      "pass": true,
+      "revokedDeviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+      "androidResponse": {
+        "revokedError": "AndroidBridgeClientError: INVALID_CREDENTIALS"
+      },
+      "hostAudit403Observed": true,
+      "recentAudit": [
+        {
+          "deviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+          "method": "GET",
+          "path": "/api/v1/library/summary",
+          "rangeHeader": null,
+          "status": 200,
+          "timestamp": "2026-12-26T16:23:15.547Z"
+        },
+        {
+          "deviceId": "7b60c971-50b3-4060-b8b9-04991d8afbbf",
+          "method": "GET",
+          "path": "/api/v1/library/tracks",
+          "rangeHeader": null,
+          "status": 200,
+          "timestamp": "2026-12-26T16:23:15.559Z"
+        },
+        {
+          "deviceId": null,
+          "method": "GET",
+          "path": "/api/v1/library/tracks",
+          "rangeHeader": null,
+          "status": 403,
+          "timestamp": "2026-12-26T16:23:16.170Z"
+        }
+      ]
+    }
+  },
+  "overall": "PASS",
+  "finishedAt": "2026-12-26T16:23:16.581Z"
+}

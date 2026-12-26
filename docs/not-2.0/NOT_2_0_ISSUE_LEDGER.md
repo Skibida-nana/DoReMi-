@@ -40,3 +40,13 @@
   - **Affected Artifact**: `qa/packaged/r11-temp-990af83/win-unpacked/NOT.exe` (temporary `990af83` comparison build only; **M01 Reference** `qa/packaged/not-2.0-m01-reference/windows/win-unpacked/resources/app.asar` verified intact with `nm_count = 65` including `dijkstrajs` + `pngjs` + `qrcode`).
   - **Resolution**: Removed junction, ran clean `npm install` + `npm run build` + `electron-builder --win --dir` (`docs/not-2.0/logs/m01-r11/build-990af83.log`), verified `nm_count = 65`, `smoke-electron.mjs` `exit 0`, and CDP Host+UI launch (`hostState: "STANDBY", port: 48620`). No production build config changes required; temporary comparison artifacts cleaned up after benchmark.
 - **Reconciled Totals (`STG0-01..16` + `M01-R11-PKG-001`)**: `2` Protected Baseline (`STG0-01`, `STG0-02`), `13` Technical Fixes Verified (`STG0-03..08`, `STG0-10..15`, `M01-R11-PKG-001`), `1` Compliance Owner Review (`STG0-09`), `1` Physical Hardware Pending (`STG0-16`).
+
+---
+
+## M02 Update (2026-12-26 · `feature/not-2.0-tauri-poc`)
+- **`NT2-0002` (`RESOLVED_IN_M02`)**: Installed pinned `@tauri-apps/cli@2.13.1` + `nsis-3.13` inside isolated `tauri-poc/`; built standalone `not-2-m02-poc.exe` (`16.15 MiB`) & NSIS `NOT-2.0-M02-POC-x64-setup.exe` (`6.29 MiB`).
+- **`M02-DB-001` (`RESOLVED_FORENSICALLY`)**: Verified read-only logical diff of `%APPDATA%\Lossless Player\library.db` vs M00 backup — `0` user music/playlist/favorite/history loss; SHA-256 drift came from M01-R11 test leak applying additive v14 + 2 `NOT_Phone_QA_R11` rows. Enforced hard preflight guard (`isolation.rs`, exit `91`).
+- **`M02-AUDIO-001` (`OPEN_FOR_M03`)**: `not-audio` currently enables Symphonia `flac/alac/wav/isomp4/pcm`; enable lossy decoders (`mp3/aac/ogg/vorbis/opus`) in M03 for full local format parity. Also fixed `output.rs:158` `std::process::abort()` hazard in `not-windows-audio`.
+- **`M02-UPD-001` (`OWNER_DECISION_M09`)**: Stock `tauri-plugin-updater` provides Ed25519 signed full NSIS updates (`~8–12 MiB` projected) without built-in `.blockmap` deltas (`ADR-007`).
+- **`M02-UI-P0` (`LOGGED_FOR_M06`)**: UI Audit across 36 real screenshots logged P0 defects to fix in M06: Android Now Playing Light Mode contrast + fallback artwork purple blob, Windows Orbital error banner collision, Android landscape Home MiniPlayer overlap, Windows dark MiniPlayer bleed-through, Android Library 6-row chrome bloat + mixed VI/EN i18n, and duplicate global `keydown` handler in `App.tsx`.
+- **Carried Physical Pending (`STG0-16`)**: Physical USB DAC (Exclusive 192/384 kHz) & Honor X9e Pro (Wi-Fi mDNS, QR camera, DHCP swap, 2h soak, 24h reconnect) remain pending physical UAT.

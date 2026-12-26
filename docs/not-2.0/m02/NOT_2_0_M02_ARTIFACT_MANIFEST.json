@@ -1,0 +1,103 @@
+{
+  "program": "NOT 2.0",
+  "milestone": "M02",
+  "gate": "G02",
+  "executionMode": "ANTIGRAVITY_ONLY",
+  "generatedAt": "2026-12-26T16:30:00+07:00",
+  "verdict": "M02_TECHNICAL_PASS_DESIGN_APPROVAL_PENDING",
+  "gitReferences": {
+    "m02Branch": "feature/not-2.0-tauri-poc",
+    "baseWindowsM01Commit": "c1d8eeb",
+    "baseWindowsM01CodeCommit": "db76bf4",
+    "windowsStableV120Commit": "daf0901",
+    "windowsHostV2CleanCommit": "990af83",
+    "androidM01R11Commit": "637f740"
+  },
+  "packagedArtifacts": [
+    {
+      "name": "not-2-m02-poc.exe",
+      "type": "windows-standalone-tauri-poc",
+      "path": "qa/packaged/not-2.0-m02-tauri-poc/not-2-m02-poc.exe",
+      "version": "2.0.0-m02.poc",
+      "bytes": 16935424,
+      "sha256": "7CBD923A77DAD1B22ABA6DEB3C509F69A8750C5AC916D6711D1B54E5AC8B37C3",
+      "runtimeRequirements": "Windows 10/11 x64 + WebView2 Runtime (preinstalled on Win 11); ZERO Electron, ZERO Node.js, ZERO addon.node, ZERO FFmpeg",
+      "verifiedFunctionality": [
+        "Standalone stripped-PATH launch (cold median 390.63 ms)",
+        "Hard Profile Isolation Preflight Guard (exit 91 on production %APPDATA%\\Lossless Player)",
+        "Direct pure-Rust WASAPI playback (WAV, FLAC 16/44.1, 24/96, 24/192, ALAC; Shared + Exclusive)",
+        "Typed IPC commands, Channel<TelemetryFrame> (10.7 Hz ON / 0 Hz OFF), Tray, Single-Instance, Dialog, Global Media Shortcuts",
+        "Rust rusqlite read-only M00 clone (882 tracks) + isolated writable clone Backup API/WAL/Commit/Rollback",
+        "Pure-Rust LAN HTTPS Host (tokio/axum/rustls/mdns-sd) verified live with unmodified Android M01-R11 APK (637f740)"
+      ],
+      "knownLimitations": [
+        "POC UI covers 4 verification tabs rather than all 18 production NỐT pages",
+        "Not signed with Authenticode (UNSIGNED_BUILD)",
+        "Lossy codecs (MP3/AAC/OGG/Opus) deferred to M03",
+        "External USB DAC & physical Honor X9e Pro Wi-Fi mDNS/DHCP remain pending physical UAT"
+      ]
+    },
+    {
+      "name": "NOT-2.0-M02-POC-x64-setup.exe",
+      "type": "windows-nsis-installer-poc",
+      "path": "qa/packaged/not-2.0-m02-tauri-poc/NOT-2.0-M02-POC-x64-setup.exe",
+      "version": "2.0.0-m02.poc",
+      "bytes": 6590701,
+      "sha256": "E926EDCEAFB6873A037F5AF17D12611A25D2DF0DB99B5E33417022921AD2936B",
+      "runtimeRequirements": "Windows 10/11 x64 (includes embedded WebView2 bootstrapper)",
+      "verifiedFunctionality": [
+        "Built cleanly via Tauri 2 NSIS bundler (nsis-3.13 + nsis_tauri_utils-v0.6.1)",
+        "Dedicated identifier com.notmusic.poc.m02 (does not conflict with Windows Stable v1.2.0)"
+      ],
+      "knownLimitations": [
+        "POC installer only — NOT NỐT 2.0 Stable",
+        "Custom deleteAppDataOnUninstall=false NSIS hook & Ed25519 updater workflow scheduled for M09"
+      ]
+    },
+    {
+      "name": "not-android-m01-reference-debug.apk (Unmodified Reference Verified)",
+      "type": "android-reference-apk",
+      "path": "qa/packaged/not-2.0-m01-reference/android/not-android-m01-reference-debug.apk",
+      "version": "1.0.0-m01.r11",
+      "bytes": 10746792,
+      "sha256": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429",
+      "runtimeRequirements": "Android API 26+ (verified on NOT_Phone_QA API 35)",
+      "verifiedFunctionality": [
+        "Zero-modification compatibility with Pure-Rust Host POC (pairing, catalog, FLAC/ALAC Media3 streaming, HTTP 206 seek, Host restart silent reconnect, fail-closed 403 revoke)"
+      ],
+      "knownLimitations": [
+        "Physical Honor X9e Pro hardware UAT pending"
+      ]
+    }
+  ],
+  "designPrototypes": [
+    {
+      "name": "Visual Comparison Hub",
+      "path": "qa/design/not-2.0-m02-concepts/index.html",
+      "type": "mock-prototype-hub"
+    },
+    {
+      "name": "Concept A — Editorial Listening Room (Recommended Primary)",
+      "path": "qa/design/not-2.0-m02-concepts/concept-a/index.html",
+      "type": "mock-interactive-prototype",
+      "viewports": ["windows", "android-portrait", "android-landscape"],
+      "themes": ["dark", "light"]
+    },
+    {
+      "name": "Concept B — Analog Listening Experience",
+      "path": "qa/design/not-2.0-m02-concepts/concept-b/index.html",
+      "type": "mock-interactive-prototype",
+      "viewports": ["windows", "android-portrait", "android-landscape"],
+      "themes": ["dark", "light"]
+    },
+    {
+      "name": "Concept C — Personal Music Studio",
+      "path": "qa/design/not-2.0-m02-concepts/concept-c/index.html",
+      "type": "mock-interactive-prototype",
+      "viewports": ["windows", "android-portrait", "android-landscape"],
+      "themes": ["dark", "light"]
+    }
+  ],
+  "screenshotsDir": "docs/not-2.0/m02/screenshots",
+  "logsDir": "docs/not-2.0/m02/logs"
+}

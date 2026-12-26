@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NỐT 2.0 M02 — Visual Comparison Hub (3 Design Concepts)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #101012; color: #ededed; font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.5; padding: 36px 28px; }
+    .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid rgba(255,255,255,0.09); padding-bottom: 20px; }
+    .wordmark { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .wordmark .dot { color: #a69b87; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 6px; background: rgba(166,155,135,0.16); border: 1px solid rgba(166,155,135,0.35); color: #dfd4be; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #18181b; border: 1px solid rgba(255,255,255,0.09); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+    .card.rec { border-color: #a69b87; }
+    .swatch-row { display: flex; gap: 6px; }
+    .sw { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.14); }
+    .score { font-size: 26px; font-weight: 500; color: #efe9de; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 8px; }
+    a.btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 500; text-decoration: none; }
+    a.primary { background: #ededed; color: #111112; }
+    a.sec { background: #232327; color: #ededed; border: 1px solid rgba(255,255,255,0.1); }
+    table { width: 100%; border-collapse: collapse; background: #18181b; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.09); }
+    th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 13px; }
+    th { color: #a1a1a6; font-weight: 500; background: #141416; }
+    ul { padding-left: 18px; color: #a1a1a6; font-size: 13px; display: flex; flex-direction: column; gap: 5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="wordmark">nốt<span class="dot">.</span> 2.0 — M02 Design Exploration</div>
+        <p style="color:#a1a1a6;margin-top:4px;">So sánh trực quan 3 định hướng tương tác cho Windows & Android Phone · Dữ liệu MOCK/PROTOTYPE</p>
+      </div>
+      <span class="badge">GATE G02 · CHỜ PRODUCT OWNER LỰA CHỌN</span>
+    </header>
+
+    <section class="grid">
+      <article class="card rec">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="badge">ĐỀ XUẤT CHÍNH (+ TINH HOA B & C)</span>
+          <span class="score mono">8.85 / 10</span>
+        </div>
+        <h2 style="font-size:20px;font-weight:500;">Concept A — Editorial Listening Room</h2>
+        <div class="swatch-row">
+          <span class="sw" style="background:#161513" title="Dark Page"></span>
+          <span class="sw" style="background:#f7f4ee" title="Light Page"></span>
+          <span class="sw" style="background:#a69b87" title="Warm Stone"></span>
+        </div>
+        <p style="font-size:13px;color:#b4b4ba;">Coi thư viện cá nhân như tủ đĩa và ấn phẩm tuyển chọn. Cân bằng tốt nhất giữa bản sắc Editorial 7 thẻ của NỐT, sự tinh gọn trên Android và khả năng mở rộng lâu dài.</p>
+        <ul>
+          <li>Home mở bằng thanh Nghe tiếp + Editorial 7 thẻ + Album Spread bất đối xứng.</li>
+          <li>Library kiểu mục lục tạp chí, khoảng thở rõ, 1 hàng lọc nguồn gọn.</li>
+          <li>Bảo toàn 100% Focus Vinyl vòng cung & Orbital 360°.</li>
+        </ul>
+        <div class="links">
+          <a class="btn primary" href="./concept-a/index.html">Mở Windows Prototype</a>
+          <a class="btn sec" href="./concept-a/index.html?viewport=android-portrait">Android Dọc</a>
+          <a class="btn sec" href="./concept-a/index.html?viewport=android-landscape&screen=focus&theme=light">Android Ngang Light</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;color:#a1a1a6">Tập trung nghi thức nghe</span>
+          <span class="score mono">8.40 / 10</span>
+        </div>
+        <h2 style="font-size:20px;font-weight:500;">Concept B — Analog Listening Experience</h2>
+        <div class="swatch-row">
+          <span class="sw" style="background:#121213"></span>
+          <span class="sw" style="background:#f4f2ec"></span>
+          <span class="sw" style="background:#c8a26a"></span>
+        </div>
+        <p style="font-size:13px;color:#b4b4ba;">Đặt sân khấu đĩa quay và cảm giác xúc giác làm trung tâm. Thanh điều hướng trên cùng tối giản, Library chia 2 cột Kệ đĩa + Danh sách bài.</p>
+        <ul>
+          <li>Home mở trực tiếp vào Sân khấu đĩa đang quay + Waveform.</li>
+          <li>Điểm cao nhất về cảm xúc nghe nhạc (Focus Vinyl & Orbital).</li>
+          <li>Đánh đổi: quản lý thư viện 10.000+ bài ít hiệu quả hơn Concept C.</li>
+        </ul>
+        <div class="links">
+          <a class="btn primary" href="./concept-b/index.html">Mở Windows Prototype</a>
+          <a class="btn sec" href="./concept-b/index.html?viewport=android-portrait">Android Dọc</a>
+          <a class="btn sec" href="./concept-b/index.html?viewport=android-landscape&screen=orbital">Android Ngang Orbital</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;color:#a1a1a6">Tập trung quản trị thư viện</span>
+          <span class="score mono">8.55 / 10</span>
+        </div>
+        <h2 style="font-size:20px;font-weight:500;">Concept C — Personal Music Studio</h2>
+        <div class="swatch-row">
+          <span class="sw" style="background:#141416"></span>
+          <span class="sw" style="background:#fafafa"></span>
+          <span class="sw" style="background:#4cc38a"></span>
+        </div>
+        <p style="font-size:13px;color:#b4b4ba;">Không gian 3 cột tốc độ cao cho người sưu tầm thư viện lớn Local + Host LAN, có Signal Path & Hàng đợi luôn sẵn bên phải.</p>
+        <ul>
+          <li>Tối ưu nhất cho quản trị Local ↔ Host LAN & thao tác phím tắt.</li>
+          <li>Header Library Android rút còn 2 hàng gọn gàng.</li>
+          <li>Đánh đổi: cảm giác hơi kỹ thuật ở Home so với bản sắc nghệ thuật của NỐT.</li>
+        </ul>
+        <div class="links">
+          <a class="btn primary" href="./concept-c/index.html">Mở Windows Prototype</a>
+          <a class="btn sec" href="./concept-c/index.html?viewport=android-portrait">Android Dọc</a>
+          <a class="btn sec" href="./concept-c/index.html?viewport=android-landscape&screen=standard&theme=light">Android Ngang Light</a>
+        </div>
+      </article>
+    </section>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Tiêu chí đánh giá (Trọng số)</th>
+          <th>Concept A — Editorial</th>
+          <th>Concept B — Analog</th>
+          <th>Concept C — Studio</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Usability & Task Completion (25%)</td><td class="mono">8.8</td><td class="mono">8.1</td><td class="mono">9.2</td></tr>
+        <tr><td>Bản sắc riêng của NỐT (20%)</td><td class="mono">9.3</td><td class="mono">9.0</td><td class="mono">7.9</td></tr>
+        <tr><td>Trải nghiệm nghe nhạc (20%)</td><td class="mono">8.8</td><td class="mono">9.4</td><td class="mono">8.3</td></tr>
+        <tr><td>Adaptive Windows / Android (15%)</td><td class="mono">8.7</td><td class="mono">8.0</td><td class="mono">8.7</td></tr>
+        <tr><td>Hiệu suất & khả năng bảo trì (10%)</td><td class="mono">8.6</td><td class="mono">8.0</td><td class="mono">8.7</td></tr>
+        <tr><td>Bảo toàn chức năng (10%)</td><td class="mono">8.6</td><td class="mono">7.9</td><td class="mono">8.5</td></tr>
+        <tr><td><strong>Tổng điểm có trọng số (100%)</strong></td><td class="mono"><strong>8.85</strong></td><td class="mono"><strong>8.40</strong></td><td class="mono"><strong>8.55</strong></td></tr>
+      </tbody>
+    </table>
+
+    <p style="font-size:13px;color:#a1a1a6;">
+      <strong style="color:#ededed;">Đề xuất kiến trúc thiết kế thống nhất của Antigravity:</strong> Chọn <strong>Concept A (Editorial Listening Room)</strong> làm nền tảng chính cho Home, Playlist Gallery, Album/Artist và typography ấm, đồng thời <strong>tích hợp có chọn lọc</strong> (1) sự tinh chỉnh tương phản & nghi thức Focus Vinyl/Orbital của <strong>Concept B</strong> và (2) thanh nguồn Local/Host 1 hàng gọn + phím tắt + Inspector hàng đợi tùy chọn của <strong>Concept C</strong> trong Library.
+    </p>
+  </div>
+</body>
+</html>

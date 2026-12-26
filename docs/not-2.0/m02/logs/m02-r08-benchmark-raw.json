@@ -1,0 +1,476 @@
+{
+  "measuredAt": "2026-12-26T16:26:53.479Z",
+  "machine": "Intel Core i5-14600K (14C/20T), 31.65 GB RAM, Windows 11 Build 26300",
+  "packaging": {
+    "standaloneExePath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m02-tauri-poc\\not-2-m02-poc.exe",
+    "standaloneExeBytes": 16935424,
+    "standaloneExeMiB": 16.15,
+    "standaloneExeSha256": "7CBD923A77DAD1B22ABA6DEB3C509F69A8750C5AC916D6711D1B54E5AC8B37C3",
+    "nsisInstallerPath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m02-tauri-poc\\NOT-2.0-M02-POC-x64-setup.exe",
+    "nsisInstallerBytes": 6590701,
+    "nsisInstallerMiB": 6.29,
+    "nsisInstallerSha256": "E926EDCEAFB6873A037F5AF17D12611A25D2DF0DB99B5E33417022921AD2936B",
+    "electronOrNodeOrNapiFound": false,
+    "strippedPathSmokePassed": true,
+    "sampleSmokeReport": {
+      "electronPresent": false,
+      "identifier": "com.notmusic.poc.m02",
+      "napiPresent": false,
+      "nodeRuntimePresent": false,
+      "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-0-Rdkazy",
+      "sqliteCloneTracks": 882,
+      "startupMs": 524.5345,
+      "status": "NOT_M02_TAURI_SMOKE_OK",
+      "trayReady": true,
+      "wasapiDeviceCount": 3
+    }
+  },
+  "isolationGuardNegativeTest": {
+    "exitCode": 91,
+    "stderr": "FATAL PREFLIGHT GUARD FAILURE: ISOLATION_VIOLATION: Path 'C:\\Users\\Admin\\AppData\\Roaming\\Lossless Player' resolves inside protected production directory 'C:\\Users\\Admin\\AppData\\Roaming\\Lossless Player'",
+    "prodDbUntouched": true
+  },
+  "startup": {
+    "coldInternalMedianMs": 347.92,
+    "coldInternalP95Ms": 524.53,
+    "coldWallMedianMs": 390.63,
+    "coldWallP95Ms": 722.07,
+    "warmInternalMedianMs": 350.22,
+    "warmWallMedianMs": 393.18,
+    "coldRuns": [
+      {
+        "wallMs": 722.07,
+        "internalStartupMs": 524.53,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-0-Rdkazy",
+          "sqliteCloneTracks": 882,
+          "startupMs": 524.5345,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 404.93,
+        "internalStartupMs": 349.72,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-1-OBiwFg",
+          "sqliteCloneTracks": 882,
+          "startupMs": 349.7151,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 387.33,
+        "internalStartupMs": 346.09,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-2-WPplLM",
+          "sqliteCloneTracks": 882,
+          "startupMs": 346.0895,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 390.85,
+        "internalStartupMs": 347.19,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-3-sOmCZB",
+          "sqliteCloneTracks": 882,
+          "startupMs": 347.18539999999996,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 390.42,
+        "internalStartupMs": 348.65,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-4-w0Rb4G",
+          "sqliteCloneTracks": 882,
+          "startupMs": 348.6451,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 387.89,
+        "internalStartupMs": 346.59,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-5-jw8JZA",
+          "sqliteCloneTracks": 882,
+          "startupMs": 346.5898,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 395.07,
+        "internalStartupMs": 348.95,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-6-Knyfzo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 348.9522,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 379.55,
+        "internalStartupMs": 335.14,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-7-O38Ht2",
+          "sqliteCloneTracks": 882,
+          "startupMs": 335.1359,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 380.36,
+        "internalStartupMs": 334.04,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-8-JbqCNh",
+          "sqliteCloneTracks": 882,
+          "startupMs": 334.0442,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 391.27,
+        "internalStartupMs": 349.91,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-cold-9-1ZmEeL",
+          "sqliteCloneTracks": 882,
+          "startupMs": 349.9144,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      }
+    ],
+    "warmRuns": [
+      {
+        "wallMs": 429.28,
+        "internalStartupMs": 388.97,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-warm-R4VwDo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 388.96930000000003,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 393.85,
+        "internalStartupMs": 350.22,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-warm-R4VwDo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 350.2163,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 377.38,
+        "internalStartupMs": 336.32,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-warm-R4VwDo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 336.325,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 393.18,
+        "internalStartupMs": 350.26,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-warm-R4VwDo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 350.2618,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      },
+      {
+        "wallMs": 381.86,
+        "internalStartupMs": 336.15,
+        "report": {
+          "electronPresent": false,
+          "identifier": "com.notmusic.poc.m02",
+          "napiPresent": false,
+          "nodeRuntimePresent": false,
+          "profileRoot": "C:\\Users\\Admin\\AppData\\Local\\Temp\\not-m02-warm-R4VwDo",
+          "sqliteCloneTracks": 882,
+          "startupMs": 336.14889999999997,
+          "status": "NOT_M02_TAURI_SMOKE_OK",
+          "trayReady": true,
+          "wasapiDeviceCount": 3
+        }
+      }
+    ]
+  },
+  "idleFullProcessTree": {
+    "t5s": {
+      "count": 7,
+      "wsMiB": 368.92,
+      "privMiB": 224.18,
+      "cpuSec": 1.516,
+      "procs": [
+        {
+          "id": 5116,
+          "name": "msedgewebview2",
+          "wsMiB": 21.3,
+          "privMiB": 7.48,
+          "cpuSec": 0.047
+        },
+        {
+          "id": 13708,
+          "name": "msedgewebview2",
+          "wsMiB": 67.77,
+          "privMiB": 29.12,
+          "cpuSec": 0.125
+        },
+        {
+          "id": 19332,
+          "name": "msedgewebview2",
+          "wsMiB": 123.88,
+          "privMiB": 35.77,
+          "cpuSec": 0.656
+        },
+        {
+          "id": 20384,
+          "name": "msedgewebview2",
+          "wsMiB": 40.32,
+          "privMiB": 11.79,
+          "cpuSec": 0.031
+        },
+        {
+          "id": 22196,
+          "name": "msedgewebview2",
+          "wsMiB": 10.77,
+          "privMiB": 2.66,
+          "cpuSec": 0.047
+        },
+        {
+          "id": 24136,
+          "name": "msedgewebview2",
+          "wsMiB": 75.58,
+          "privMiB": 131.2,
+          "cpuSec": 0.563
+        },
+        {
+          "id": 6376,
+          "name": "not-2-m02-poc",
+          "wsMiB": 29.3,
+          "privMiB": 6.16,
+          "cpuSec": 0.047
+        }
+      ]
+    },
+    "t15s": {
+      "count": 7,
+      "wsMiB": 369.27,
+      "privMiB": 224.35,
+      "cpuSec": 1.563,
+      "procs": [
+        {
+          "id": 5116,
+          "name": "msedgewebview2",
+          "wsMiB": 21.3,
+          "privMiB": 7.48,
+          "cpuSec": 0.047
+        },
+        {
+          "id": 13708,
+          "name": "msedgewebview2",
+          "wsMiB": 67.77,
+          "privMiB": 29.12,
+          "cpuSec": 0.125
+        },
+        {
+          "id": 19332,
+          "name": "msedgewebview2",
+          "wsMiB": 124.14,
+          "privMiB": 35.92,
+          "cpuSec": 0.672
+        },
+        {
+          "id": 20384,
+          "name": "msedgewebview2",
+          "wsMiB": 40.4,
+          "privMiB": 11.8,
+          "cpuSec": 0.063
+        },
+        {
+          "id": 22196,
+          "name": "msedgewebview2",
+          "wsMiB": 10.77,
+          "privMiB": 2.66,
+          "cpuSec": 0.047
+        },
+        {
+          "id": 24136,
+          "name": "msedgewebview2",
+          "wsMiB": 75.59,
+          "privMiB": 131.2,
+          "cpuSec": 0.563
+        },
+        {
+          "id": 6376,
+          "name": "not-2-m02-poc",
+          "wsMiB": 29.3,
+          "privMiB": 6.16,
+          "cpuSec": 0.047
+        }
+      ]
+    },
+    "t30s": {
+      "count": 7,
+      "wsMiB": 380.87,
+      "privMiB": 224.75,
+      "cpuSec": 1.578,
+      "procs": [
+        {
+          "id": 5116,
+          "name": "msedgewebview2",
+          "wsMiB": 21.3,
+          "privMiB": 7.48,
+          "cpuSec": 0.047
+        },
+        {
+          "id": 13708,
+          "name": "msedgewebview2",
+          "wsMiB": 69.61,
+          "privMiB": 28.72,
+          "cpuSec": 0.125
+        },
+        {
+          "id": 19332,
+          "name": "msedgewebview2",
+          "wsMiB": 125.27,
+          "privMiB": 36.01,
+          "cpuSec": 0.672
+        },
+        {
+          "id": 20384,
+          "name": "msedgewebview2",
+          "wsMiB": 40.28,
+          "privMiB": 11.63,
+          "cpuSec": 0.063
+        },
+        {
+          "id": 22196,
+          "name": "msedgewebview2",
+          "wsMiB": 19.42,
+          "privMiB": 3.5,
+          "cpuSec": 0.063
+        },
+        {
+          "id": 24136,
+          "name": "msedgewebview2",
+          "wsMiB": 75.72,
+          "privMiB": 131.31,
+          "cpuSec": 0.563
+        },
+        {
+          "id": 6376,
+          "name": "not-2-m02-poc",
+          "wsMiB": 29.27,
+          "privMiB": 6.1,
+          "cpuSec": 0.047
+        }
+      ]
+    },
+    "idleCpuPercentAvg5to30s": 0.25
+  },
+  "rustHostOnlyFootprint": {
+    "count": 1,
+    "wsMiB": 13.13,
+    "privMiB": 3.27,
+    "cpuSec": 0.094,
+    "procs": [
+      {
+        "id": 11648,
+        "name": "not-2-m02-poc",
+        "wsMiB": 13.13,
+        "privMiB": 3.27,
+        "cpuSec": 0.094
+      }
+    ]
+  },
+  "residualProcessesAfterExit": 0,
+  "scopeCaveat": "M02 Tauri POC renders a focused 4-tab React verification UI rather than all 18 production NỐT pages/216 IPC handlers; full-app WebView2 renderer RAM will grow modestly in M03-M06 when full Library/NowPlaying/Canvas components are integrated."
+}

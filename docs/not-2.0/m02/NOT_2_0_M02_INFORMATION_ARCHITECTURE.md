@@ -1,0 +1,30 @@
+# NỐT 2.0 M02 — Information Architecture & Navigation Specification (M02-U02)
+
+## 1. Core Architectural Principle
+**Music Player First — Three Distinct Visual Zones:**
+1. **Editorial Zone (`Home`, `Playlists`)**: Curated collection feeling, generous artwork scale, Editorial 7-card gallery & giant typography.
+2. **Functional Zone (`Library`, `Album/Artist`, `Search`, `Connect`, `Settings`, `Audio Lab`)**: Quiet neutral surfaces, zero decorative blobs, crisp alignment, fast task completion.
+3. **Immersive Zone (`Standard Now Playing`, `Focus Vinyl`, `Orbital`)**: Full-viewport listening sanctuary with real-artwork mood, hardware-accurate spectrum, and protected analog/radial craft.
+
+## 2. Navigation Hierarchy (Windows Desktop vs Android Phone)
+
+| Layer | Windows Desktop (`Tauri 2`) | Android Phone (`Kotlin + WebView`) | Rationale |
+|---|---|---|---|
+| **Primary Navigation** | Left Rail (`220px` collapsible to `68px` icon+tooltip): **Trang chủ**, **Thư viện**, **Tìm kiếm**, **Playlist**, **Kết nối** | Portrait Bottom Nav (`4` tabs, `56dp` height, `48dp` targets): **Trang chủ**, **Thư viện**, **Tìm kiếm**, **Kết nối** · Landscape Left Rail (`64dp`) | Keeps mobile bottom bar to 4 clear destinations (no cramped 5–6 tabs); desktop rail shows clear labels so users never guess icons. |
+| **Secondary Navigation** | Bottom of Left Rail: **Audio Lab**, **Hồ sơ & Giao diện**, **Cài đặt** | Accessible from Top-Right Avatar/Menu on Home & Library (`Hồ sơ & Giao diện`, `Audio Lab`, `Cài đặt`) + Playlists directly inside Home Gallery & Library tab | Prevents crowding mobile bottom bar while keeping every feature ≤2 taps away. |
+| **Contextual Controls** | Inside **Library**: Single unified toolbar (`Nguồn: Tất cả / Máy này / Host` + `Bài hát / Album / Nghệ sĩ / Thư mục` + collapsible Filter + `+ Thêm nhạc`). Batch action bar appears ONLY when `selected > 0`. Inside **Now Playing**: Segmented Mode Switch (`Tiêu chuẩn · Focus · Orbital`), `Quick EQ`, `Hàng đợi`, `Lời bài hát`, `Hẹn giờ`, `Chi tiết`. | Inside **Library**: Collapsed to ≤3 compact rows (Header + Source chip → Fade-masked Tabs → Inline Search toggle). Inside **Now Playing**: Top `Quay lại` + Mode pill (`44dp+`), Bottom `48dp+` transport + `EQ / Lyrics / Queue` bar opening bottom sheets. | Eliminates Android's 6-row chrome stack and Windows' 3-tier nested pill bars. |
+| **Playback Overlays** | **Persistent Bottom MiniPlayer** (docked/floating with opaque contrast floor `>=0.92`, static waveform, click artwork → Now Playing); **Secondary `WebviewWindow` Desktop MiniPlayer**; **Queue Drawer** (right slide-over); **Quick EQ Popover**; **Audio Spectrum Analyzer Modal**; **Non-occluding Top Toast** for playback/file errors. | **Live Waveform MiniPlayer** docked cleanly above BottomNav (portrait) or anchored bottom-right with safe margin (landscape — never covering CTAs); **Full-screen Now Playing** with swipe-down exit; **Bottom Sheets** for Queue, Quick EQ, Track Menu. | Resolves P0 Orbital error collision and P0 Android landscape Home occlusion. |
+| **Settings Organization** | 5 clear top-level groups: **1. Âm thanh & Đầu ra** (WASAPI Shared/Exclusive, Device, Pure Audio, ReplayGain) · **2. Thư viện & Sao lưu** (Folders, Watcher, Missing/Relink, Backup/Restore) · **3. Giao diện & Cá nhân hóa** (Theme, Accent, Glass, Wallpaper, Fonts) · **4. Kết nối & Thiết bị** (Host/Client defaults) · **5. Hệ thống & Nâng cao** (Shortcuts, Updates, Diagnostics, About). | Same 5 logical groups adapted to Android (`Media3/JNI` output instead of WASAPI; Android Storage permissions & MediaStore scanner; Notification/Lock-screen controls). | Removes developer/QA labels (`ECU-02 QA`, `(Dev)`) from top-level settings and groups technical controls cleanly under `Nâng cao`. |
+
+## 3. Protected Feature Inheritance & Decision Ledger
+
+Every protected feature from `NOT_PROTECTED_FEATURE_CONTRACT.md` and `NOT_FEATURE_INVENTORY_20261226.md` is preserved in this IA. Any proposed structural polish touching a protected area is logged below for Product Owner review at G02:
+
+| Decision ID | Area | Current Baseline | Proposed M02 Adjustment | Impact on Protected Contract | Owner Approval Needed? |
+|---|---|---|---|---|---|
+| **IA-DEC-01** | Default Accent Color | `#8B5CF6` Violet (`theme-presets.ts`) | Shift **default** preset to Warm Stone `#A69B87` (or Ivory/Obsidian neutral); keep Violet as selectable user preset #2. | Zero feature loss; aligns default launch with `nốt.` Brand Guidelines. | **YES (G02)** |
+| **IA-DEC-02** | Desktop Left Rail Width | Fixed `76px` icon-only sidebar | Collapsible `220px` labeled rail (toggles to `68px` compact icon rail, saved in preferences). | Improves Audio Lab / Connect / Playlist discoverability without losing compact option. | **YES (G02)** |
+| **IA-DEC-03** | Android Bottom Nav 4th Tab | `Profile` tab on Android BottomNav | Replace 4th tab with `Kết nối` (or keep `Hồ sơ` and put `Kết nối` in top header — presented as concept trade-off across Concepts A/B/C). | Makes Host streaming 1-tap reachable while Profile stays 1-tap in top header avatar. | **YES (G02)** |
+| **IA-DEC-04** | Orbital Error Banner Position | `bottom-[80px]` (collides with title) | Move to `top-16` centered non-occluding pill below top bar. | Fixes P0 visual bug while preserving 100% of Orbital 360° & lyrics geometry. | **Recommended Auto-Approve (Bugfix)** |
+| **IA-DEC-05** | Fallback Artwork Ambient Blur | Blurs default purple vinyl icon at 88% opacity | Suppress artwork blur when `isFallback === true`; use clean neutral obsidian/paper gradient. | Fixes P0 Android Light Mode contrast & eliminates purple donut blob; real album covers keep full ambient mood. | **Recommended Auto-Approve (Bugfix)** |
+| **IA-DEC-06** | Candidate Feature Freeze (`F30–F32`) | WAN, Google Drive, Recap gated when `NOT_CANDIDATE_FEATURE_FREEZE=1` | Keep hidden/gated by default in M02–M06 prototypes & core migration; preserve architecture hooks for future opt-in. | Full parity with `M01-R07` feature gate contract. | **Confirmed in M01** |

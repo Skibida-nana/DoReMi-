@@ -1,0 +1,37 @@
+﻿{
+    "fixture-wav-16-44100.wav":  {
+                                     "rawPcmSha256":  "75265CE3417FEF4FFC02830BF503C33B0AC8D82776E093BBA2F7A8D3000C9A58",
+                                     "pcmFormat":  "s16le",
+                                     "fileBytes":  705678,
+                                     "fileSha256":  "790F957B01038E17B45FAB96CAE13F061EB8F7B3A19DD50FC03DD9A99E58A057",
+                                     "rawPcmBytes":  705600
+                                 },
+    "fixture-flac-24-192000.flac":  {
+                                        "rawPcmSha256":  "48F1BDA7F6798845A7DB27C5EF51D673344CD92B91530E95320CB9BD9AD805D4",
+                                        "pcmFormat":  "s24le",
+                                        "fileBytes":  1687488,
+                                        "fileSha256":  "58F50C78DA2C1D666CFB53C4464989C4599D9360CF1EEE578B8214DD28C9C7B2",
+                                        "rawPcmBytes":  4608000
+                                    },
+    "fixture-alac-16-44100.m4a":  {
+                                      "rawPcmSha256":  "75265CE3417FEF4FFC02830BF503C33B0AC8D82776E093BBA2F7A8D3000C9A58",
+                                      "pcmFormat":  "s16le",
+                                      "fileBytes":  128724,
+                                      "fileSha256":  "6ED6713802D11EC223E15A9373443468526AEA6EB8D787F78514DC37E68EDFA6",
+                                      "rawPcmBytes":  705600
+                                  },
+    "fixture-flac-24-96000.flac":  {
+                                       "rawPcmSha256":  "CB842FF40D0361AD3C283DF919347684FCDAACA361BA81294BA679C13DECD7FF",
+                                       "pcmFormat":  "s24le",
+                                       "fileBytes":  846673,
+                                       "fileSha256":  "95BED2C5AC90D431F6047B11CCC1710812657252E5703CBD307C6FF5FA12C018",
+                                       "rawPcmBytes":  2304000
+                                   },
+    "fixture-flac-16-44100.flac":  {
+                                       "rawPcmSha256":  "75265CE3417FEF4FFC02830BF503C33B0AC8D82776E093BBA2F7A8D3000C9A58",
+                                       "pcmFormat":  "s16le",
+                                       "fileBytes":  116756,
+                                       "fileSha256":  "3D6EAC09E7C74D0CA38CD8A2BC27870D9AFD5029DD3D25A5C7B311D5E067EA62",
+                                       "rawPcmBytes":  705600
+                                   }
+}

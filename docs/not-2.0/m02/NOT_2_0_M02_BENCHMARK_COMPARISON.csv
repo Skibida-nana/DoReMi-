@@ -1,0 +1,13 @@
+metric,electron_m01_r11_ref,tauri_m02_poc,unit,delta_pct,scope_comparability_note
+cold_start_median,745.5,390.63,ms,-47.6%,Wall-clock smoke exit (POC internal setup 347.92ms); POC UI smaller than full M01
+cold_start_p95,791.7,722.07,ms,-8.8%,Wall-clock p95 across 10 clean runs
+warm_start_median,782.1,393.18,ms,-49.7%,5 warm runs same isolated profile
+idle_5s_working_set,497.16,368.92,MiB,-25.8%,Full process tree incl. 7 procs (Rust + WebView2)
+idle_15s_working_set,493.94,369.27,MiB,-25.2%,Full process tree incl. 7 procs
+idle_30s_working_set,466.58,380.87,MiB,-18.4%,Full process tree incl. 7 procs; POC functional scope smaller
+idle_30s_private_memory,437.45,224.75,MiB,-48.6%,Full process tree private bytes (Rust + WebView2)
+idle_cpu_avg_5s_to_30s,N/A,0.25,%,N/A,Measured across full Tauri + WebView2 process tree
+installer_nsis_size,129.64,6.29,MiB,-95.1%,v1.2.0 setup.exe (135.9 MB) vs Tauri M02 NSIS setup (6.29 MiB w/ WebView2 bootstrapper)
+unpacked_exe_footprint,238.40,16.15,MiB,-93.2%,NOT.exe binary alone vs standalone not-2-m02-poc.exe (excludes system WebView2 shared runtime)
+rust_host_headless_private_mem,N/A,3.27,MiB,N/A,Pure Rust LAN HTTPS/TLS/mDNS Host without WebView2 (13.13 MiB WS)
+residual_processes_after_exit,0,0,count,0.0%,Zero orphan workers after shutdown

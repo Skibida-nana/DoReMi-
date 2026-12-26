@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NỐT 2.0 M02 — Concept C: Personal Music Studio (PROTOTYPE)</title>
+  <link rel="stylesheet" href="../shared/prototype-base.css" />
+  <style>
+    /* Concept C — Personal Music Studio (Precision Matte Graphite + Warm Stone + Signal Green) */
+    .theme-dark {
+      --bg-deep: #0f1012;
+      --bg-page: #141416;
+      --bg-surface: #1a1b1e;
+      --bg-raised: #24262b;
+      --bg-miniplayer: rgba(20, 21, 24, 0.96);
+      --np-top-scrim: rgba(20, 21, 24, 0.92);
+      --border-hairline: rgba(237, 237, 237, 0.08);
+      --text-primary: #ededef;
+      --text-secondary: #9fa2aa;
+      --text-muted: #828690;
+      --accent: #a69b87;
+      --btn-primary-bg: #ededef;
+      --btn-primary-fg: #111214;
+      --wf-unplayed: rgba(237, 237, 239, 0.18);
+      --status-ok: #4cc38a;
+      --status-warn: #e0a545;
+      --status-error: #e55358;
+    }
+    .theme-light {
+      --bg-deep: #f2f3f5;
+      --bg-page: #fafafa;
+      --bg-surface: #ffffff;
+      --bg-raised: #f0f1f4;
+      --bg-miniplayer: rgba(255, 255, 255, 0.96);
+      --np-top-scrim: rgba(250, 250, 250, 0.94);
+      --border-hairline: rgba(17, 24, 39, 0.09);
+      --text-primary: #141518;
+      --text-secondary: #4e525b;
+      --text-muted: #656a75;
+      --accent: #6e6452;
+      --btn-primary-bg: #141518;
+      --btn-primary-fg: #ffffff;
+      --wf-unplayed: rgba(20, 21, 24, 0.16);
+      --status-ok: #15803d;
+      --status-warn: #9a5b00;
+      --status-error: #c81e1e;
+    }
+    /* 3-Pane Studio Workspace on Windows */
+    .cc-shell { display: grid; grid-template-columns: 208px 1fr 276px; flex: 1; min-height: 0; }
+    .vp-android-portrait .cc-shell { grid-template-columns: 1fr; }
+    .vp-android-landscape .cc-shell { grid-template-columns: 64px 1fr; }
+    .cc-rail { background: var(--bg-deep); border-right: 1px solid var(--border-hairline); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; }
+    .cc-inspector { background: var(--bg-deep); border-left: 1px solid var(--border-hairline); padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .vp-android-portrait .cc-inspector, .vp-android-landscape .cc-inspector { display: none; }
+    .cc-main { overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .vp-android-portrait .cc-main { padding: 12px 14px; gap: 12px; }
+    .cc-nav-btn { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 13px; }
+    .cc-nav-btn.active { background: var(--bg-raised); border-color: var(--border-hairline); color: var(--text-primary); font-weight: 500; }
+    .cc-table-head { display: grid; grid-template-columns: 32px minmax(0,2fr) minmax(0,1.1fr) 128px 64px; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border-hairline); font-size: 12px; color: var(--text-muted); }
+    .cc-table-row { display: grid; grid-template-columns: 32px minmax(0,2fr) minmax(0,1.1fr) 128px 64px; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border-hairline); cursor: pointer; }
+    .cc-table-row:hover { background: var(--bg-surface); }
+    .vp-android-portrait .cc-table-head { display: none; }
+    .vp-android-portrait .cc-table-row { grid-template-columns: 40px minmax(0,1fr) auto; padding: 9px 4px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="../shared/prototype-data.js"></script>
+  <script src="../shared/prototype-engine.js"></script>
+  <script>
+    window.createNotPrototype({
+      id: 'concept-c',
+      name: 'Concept C — Personal Music Studio',
+      renderShell(h) {
+        const { F, state, fmt, currentTrack, filteredTracks, isHostOffline, coverHtml, editorialGalleryHtml, renderConnectScreen, renderMiniPlayer } = h;
+        const isPort = state.viewport === 'android-portrait';
+        const isLand = state.viewport === 'android-landscape';
+        const cur = currentTrack();
+
+        const rail = isPort ? '' : `<aside class="cc-rail">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;">
+            <div class="wordmark">${isLand ? 'n<span class="dot">.</span>' : 'nốt<span class="dot">.</span>'}</div>
+            ${!isLand ? '<span class="keycap">2.0</span>' : ''}
+          </div>
+          <nav style="display:flex;flex-direction:column;gap:3px;">
+            ${[['home','Trang chủ','G H'],['library','Thư viện','G L'],['album','Album',''],['playlist','Playlist',''],['connect','Kết nối LAN','G C']].map(([id, lbl, key]) =>
+              `<button class="cc-nav-btn ${state.screen === id ? 'active' : ''}" data-action="nav" data-screen="${id}">
+                <span>${isLand ? lbl.slice(0, 2) : lbl}</span>
+                ${!isLand && key ? `<span class="keycap">${key}</span>` : ''}
+              </button>`
+            ).join('')}
+          </nav>
+          ${!isLand ? `<div style="border-top:1px solid var(--border-hairline);padding-top:12px;display:flex;flex-direction:column;gap:4px;">
+            <div style="font-size:12px;color:var(--text-muted);padding:0 4px">Nguồn thư viện</div>
+            <button class="cc-nav-btn ${state.librarySource === 'all' ? 'active' : ''}" data-action="source" data-source="all"><span>Tất cả nguồn</span><span class="mono">887</span></button>
+            <button class="cc-nav-btn ${state.librarySource === 'local' ? 'active' : ''}" data-action="source" data-source="local"><span>Máy tính này</span><span class="mono">882</span></button>
+            <button class="cc-nav-btn ${state.librarySource === 'host' ? 'active' : ''}" data-action="source" data-source="host"><span>Host LAN</span><span class="mono" style="color:${isHostOffline() ? 'var(--status-error)' : 'var(--status-ok)'}">${isHostOffline() ? 'Off' : 'On'}</span></button>
+          </div>
+          <div style="margin-top:auto;border-top:1px solid var(--border-hairline);padding-top:10px;display:flex;flex-direction:column;gap:4px;">
+            <div style="font-size:12px;color:var(--text-muted);padding:0 4px">Chế độ phát</div>
+            <button class="cc-nav-btn" data-action="nav" data-screen="standard"><span>Tiêu chuẩn</span><span class="keycap">1</span></button>
+            <button class="cc-nav-btn" data-action="nav" data-screen="focus"><span>Focus Vinyl</span><span class="keycap">2</span></button>
+            <button class="cc-nav-btn" data-action="nav" data-screen="orbital"><span>Orbital</span><span class="keycap">3</span></button>
+          </div>` : ''}
+        </aside>`;
+
+        // Right Contextual Signal-Path & Live Queue Inspector (Desktop)
+        const inspector = `<aside class="cc-inspector">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:13px;font-weight:500">Đường dẫn tín hiệu</span>
+            <span class="chip chip-ok mono">WASAPI</span>
+          </div>
+          <div style="padding:12px;border-radius:10px;background:var(--bg-surface);border:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:6px;" class="mono">
+            <div style="font-size:11px;color:var(--text-muted)">Nguồn: ${cur.source === 'local' ? 'Ổ đĩa cục bộ' : 'Host LAN (Direct)'}</div>
+            <div style="font-size:12px;color:var(--text-primary)">${cur.codec} · ${cur.spec}</div>
+            <div style="font-size:11px;color:var(--text-secondary)">Symphonia → DSP Bypass → Shared/Excl</div>
+          </div>
+          <div style="border-top:1px solid var(--border-hairline);padding-top:12px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:13px;font-weight:500">Hàng đợi (${F.tracks.length})</span>
+              <button class="btn btn-quiet" style="height:26px;padding:0 8px" data-action="nav" data-screen="standard">Mở lớn</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;">
+              ${F.tracks.map((tr, i) => `
+                <div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;background:${i === state.trackIndex ? 'var(--bg-raised)' : 'var(--bg-surface)'};border:1px solid var(--border-hairline);cursor:pointer;" data-action="play-idx" data-idx="${i}">
+                  ${coverHtml(tr, 32)}
+                  <div style="min-width:0;flex:1">
+                    <div class="trunc" style="font-size:12px;font-weight:500">${tr.title}</div>
+                    <div class="trunc mono" style="font-size:11px;color:var(--text-muted)">${tr.codec} · ${fmt(tr.durationSec)}</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>
+        </aside>`;
+
+        let page = '';
+        if (state.stress === 'loading') {
+          page = `<div class="skeleton-bar" style="height:44px"></div><div class="skeleton-bar" style="height:260px;border-radius:12px"></div>`;
+        } else if (state.screen === 'home') {
+          if (state.stress === 'empty') {
+            page = `<div style="padding:36px;border-radius:14px;background:var(--bg-surface);border:1px solid var(--border-hairline);display:flex;flex-direction:column;gap:10px;max-width:480px;">
+              <h2 style="font-size:18px;font-weight:500">Thư viện chưa có nguồn nhạc</h2>
+              <p style="font-size:13px;color:var(--text-secondary)">Gắn thư mục cục bộ hoặc ghép nối Windows Host để hợp nhất thư viện tại đây.</p>
+              <div style="display:flex;gap:8px;margin-top:4px">
+                <button class="btn btn-primary" data-action="reset-stress">Thêm thư mục cục bộ</button>
+                <button class="btn btn-secondary" data-action="nav" data-screen="connect">Ghép nối Host</button>
+              </div>
+            </div>`;
+          } else {
+            page = `
+              <div style="display:grid;grid-template-columns:${isPort ? '1fr' : '1fr 1fr'};gap:10px;">
+                <div style="padding:14px 16px;border-radius:12px;background:var(--bg-surface);border:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
+                  <div><div style="font-size:12px;color:var(--text-muted)">${isPort ? 'Điện thoại này' : 'Thư viện cục bộ'}</div><div class="mono" style="font-size:18px;font-weight:500">882 bài · 130 album</div></div>
+                  <button class="btn btn-secondary" style="height:32px;min-height:32px" data-action="nav" data-screen="library">Mở</button>
+                </div>
+                <div style="padding:14px 16px;border-radius:12px;background:var(--bg-surface);border:1px solid var(--border-hairline);display:flex;justify-content:space-between;align-items:center;">
+                  <div><div style="font-size:12px;color:var(--text-muted)">Windows Host LAN</div><div class="mono" style="font-size:15px;font-weight:500;color:${isHostOffline() ? 'var(--status-error)' : 'var(--status-ok)'}">${isHostOffline() ? 'Ngoại tuyến' : 'Sẵn sàng · 48620'}</div></div>
+                  <button class="btn btn-secondary" style="height:32px;min-height:32px" data-action="nav" data-screen="connect">Quản lý</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h2 style="font-size:16px;font-weight:500">Album nghe gần đây</h2>
+                <button class="btn btn-quiet" style="height:28px;min-height:28px" data-action="nav" data-screen="library">Tất cả bài hát</button>
+              </div>
+              <div style="display:grid;grid-template-columns:${isPort ? 'repeat(2,1fr)' : 'repeat(4,1fr)'};gap:12px;">
+                ${F.tracks.slice(0, 4).map((tr, i) => `
+                  <div style="padding:10px;border-radius:12px;background:var(--bg-surface);border:1px solid var(--border-hairline);cursor:pointer;display:flex;flex-direction:column;gap:8px;" data-action="play-idx" data-idx="${i}">
+                    ${coverHtml(tr, isPort ? 140 : 148)}
+                    <div class="trunc" style="font-size:13px;font-weight:500">${tr.title}</div>
+                    <div class="mono" style="font-size:11px;color:var(--text-muted)">${tr.codec} · ${tr.source === 'local' ? 'Local' : 'Host'}</div>
+                  </div>`).join('')}
+              </div>
+              <div style="margin-top:4px">
+                <div style="font-size:15px;font-weight:500;margin-bottom:10px">Bộ sưu tập Playlist (Editorial 7 thẻ)</div>
+                ${editorialGalleryHtml()}
+              </div>`;
+          }
+        } else if (state.screen === 'library') {
+          const rows = filteredTracks();
+          // Compact 2-row header on Android (<= 110px vs old 6-row 48% bloat!)
+          page = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="proto-group" style="background:var(--bg-surface);border-color:var(--border-hairline)">
+                <button class="proto-btn ${state.librarySource === 'all' ? 'active' : ''}" data-action="source" data-source="all">Tất cả</button>
+                <button class="proto-btn ${state.librarySource === 'local' ? 'active' : ''}" data-action="source" data-source="local">Local</button>
+                <button class="proto-btn ${state.librarySource === 'host' ? 'active' : ''}" data-action="source" data-source="host">Host</button>
+              </div>
+              <input type="text" data-action="lib-search" value="${state.librarySearch}" placeholder="Tìm nhanh (Ctrl+K)" style="flex:1;min-width:160px;height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--border-hairline);background:var(--bg-surface);color:var(--text-primary);font-size:13px;" />
+            </div>
+            <div style="background:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:12px;overflow:hidden;">
+              <div class="cc-table-head"><span>#</span><span>Bài hát & Nghệ sĩ</span><span>Album</span><span>Định dạng</span><span style="text-align:right">Thời lượng</span></div>
+              ${rows.length === 0
+                ? `<div style="padding:32px;text-align:center;color:var(--text-secondary)">Thư viện trống hoặc không khớp bộ lọc. <button class="btn btn-secondary" style="margin-left:8px" data-action="reset-stress">Đặt lại</button></div>`
+                : rows.map((tr, idx) => {
+                    const offlineDim = isHostOffline() && tr.source === 'host';
+                    return `<div class="cc-table-row" style="${offlineDim ? 'opacity:0.5;' : ''}" data-action="play-idx" data-idx="${F.tracks.indexOf(tr)}">
+                      ${!isPort ? `<span class="mono" style="font-size:12px;color:var(--text-muted)">${idx + 1}</span>` : coverHtml(tr, 38)}
+                      <div style="min-width:0"><div class="trunc" style="font-size:13px;font-weight:500">${tr.title}</div><div class="trunc" style="font-size:12px;color:var(--text-secondary)">${tr.artist}</div></div>
+                      ${!isPort ? `<div class="trunc" style="font-size:12px;color:var(--text-secondary)">${tr.album}</div>` : ''}
+                      ${!isPort ? `<span class="mono" style="font-size:11px;color:${offlineDim ? 'var(--status-error)' : 'var(--text-muted)'}">${offlineDim ? 'Host Offline' : `${tr.codec} · ${tr.spec}`}</span>` : ''}
+                      <span class="mono" style="font-size:12px;color:var(--text-muted);text-align:right">${fmt(tr.durationSec)}</span>
+                    </div>`;
+                  }).join('')}
+            </div>`;
+        } else if (state.screen === 'album') {
+          const alb = F.tracks[0];
+          page = `<div style="display:flex;gap:18px;align-items:center;padding:18px;border-radius:14px;background:var(--bg-surface);border:1px solid var(--border-hairline);flex-wrap:wrap;">
+            ${coverHtml(alb, isPort ? 110 : 148)}
+            <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;gap:8px;"><span class="chip mono">${alb.codec} ${alb.spec}</span><span class="chip mono">5 bài · Local</span></div>
+              <h1 style="font-size:22px;font-weight:500">${alb.album}</h1>
+              <div style="color:var(--text-secondary);font-size:13px">${alb.artist}</div>
+              <div style="display:flex;gap:8px;margin-top:6px"><button class="btn btn-primary" data-action="play-idx" data-idx="0">Phát ngay</button><button class="btn btn-secondary" data-action="nav" data-screen="standard">Signal Path</button></div>
+            </div>
+          </div>
+          <div style="background:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:12px;overflow:hidden;">
+            ${F.tracks.map((tr, i) => `<div class="cc-table-row" data-action="play-idx" data-idx="${i}">
+              ${!isPort ? `<span class="mono" style="color:var(--text-muted)">${i + 1}</span>` : coverHtml(tr, 36)}
+              <div style="min-width:0"><div class="trunc" style="font-weight:500">${tr.title}</div><div class="trunc" style="font-size:12px;color:var(--text-secondary)">${tr.artist}</div></div>
+              ${!isPort ? `<span class="trunc" style="font-size:12px;color:var(--text-muted)">${tr.source === 'local' ? 'Local' : 'Host'}</span>` : ''}
+              ${!isPort ? `<span class="mono" style="font-size:11px;color:var(--text-muted)">${tr.codec}</span>` : ''}
+              <span class="mono" style="font-size:12px;color:var(--text-muted);text-align:right">${fmt(tr.durationSec)}</span>
+            </div>`).join('')}
+          </div>`;
+        } else if (state.screen === 'playlist') {
+          page = `<h1 style="font-size:20px;font-weight:500">Playlist Studio</h1>${editorialGalleryHtml()}`;
+        } else if (state.screen === 'connect') {
+          page = renderConnectScreen();
+        }
+
+        const bottomNav = isPort
+          ? `<nav class="android-bottom-nav">
+              ${[['home','Trang chủ'],['library','Thư viện'],['playlist','Playlist'],['connect','Kết nối']].map(([id, lbl]) => `<button class="android-nav-btn ${state.screen === id ? 'active' : ''}" data-action="nav" data-screen="${id}">${lbl}</button>`).join('')}
+            </nav>`
+          : '';
+
+        return `<div class="cc-shell">${rail}<main class="cc-main">${page}</main>${inspector}</div>${renderMiniPlayer()}${bottomNav}`;
+      }
+    });
+  </script>
+</body>
+</html>

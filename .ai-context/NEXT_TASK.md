@@ -1,5 +1,10 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 GATE G02 (`M02_TECHNICAL_PASS_DESIGN_APPROVAL_PENDING` · CHỜ OWNER CHỌN CONCEPT & DUYỆT M03):**
+  1. Product Owner mở trang so sánh trực quan [`qa/design/not-2.0-m02-concepts/index.html`](../qa/design/not-2.0-m02-concepts/index.html) (hoặc từng prototype `concept-a`, `concept-b`, `concept-c`) và xem [`docs/not-2.0/m02/NOT_2_0_M02_GATE_VERDICT.md`](../docs/not-2.0/m02/NOT_2_0_M02_GATE_VERDICT.md) cùng [`docs/not-2.0/m02/NOT_2_0_M02_TO_M03_HANDOFF.md`](../docs/not-2.0/m02/NOT_2_0_M02_TO_M03_HANDOFF.md).
+  2. Phê duyệt lựa chọn Design Concept (A / B / C / Tổng hợp A+B/C đề xuất) + các quyết định IA (`IA-DEC-01..03`) và chính sách Updater M09 (`ADR-007`: Option U-A full ~8–12 MiB vs Option U-B custom Rust delta).
+  3. Khi Product Owner phê duyệt **M03**, bắt đầu triển khai Tauri 2 Core Shell + Full Native Rust Audio Engine (thêm MP3/AAC/OGG/Opus vào `not-audio`, EQ/ReplayGain, SMTC, ACRA Analyzer Channel, Secondary MiniPlayer window) từ nhánh `feature/not-2.0-tauri-poc`.
+
 - **NỐT 2.0 GATE G01 / R11 (`M01_R11_TECHNICAL_PASS_PHYSICAL_PENDING` · CHỜ OWNER DUYỆT M02 & UAT VẬT LÝ):**
   1. Product Owner xem xét [`docs/not-2.0/NOT_2_0_M01_R11_GATE_VERDICT.md`](../docs/not-2.0/NOT_2_0_M01_R11_GATE_VERDICT.md) và [`docs/not-2.0/NOT_2_0_M01_R11_FINAL_VERIFICATION_REPORT.md`](../docs/not-2.0/NOT_2_0_M01_R11_FINAL_VERIFICATION_REPORT.md).
   2. Thực hiện checklist vật lý tổng hợp cho **Honor X9e Pro** & **USB DAC** (QR camera, 30x lock/unlock, đổi IP DHCP router thật, reconnect 24h, soak 2h) và quyết định xử lý `public/assets/aistudio/` (`REVIEW_REQUIRED`).
