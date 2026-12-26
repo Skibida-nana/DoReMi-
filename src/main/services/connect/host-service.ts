@@ -1,5 +1,8 @@
-import { fstat, read } from 'node:fs';
+import fs, { fstat, read } from 'node:fs';
 import fsPromises from 'node:fs/promises';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import http from 'node:http';
 import {
@@ -257,6 +260,7 @@ export class ConnectHostService {
     this.lyricsService = options.lyricsService;
     this.secrets = options.secrets;
     this.enableMdns = options.enableMdns !== false;
+    this.userDataDir = options.userDataDir;
 
     const initialCfg = this.connectRepo.getHostConfig();
     this.cachedConfig = initialCfg;
@@ -1848,6 +1852,7 @@ export class ConnectHostService {
           protocolVersion: 1,
           features: {
             hostShuffle: true, hostRecommendation: true, persistentDeviceIdentity: true,
+            trackWaveform: true,
             remoteAccess: this.remoteState === 'READY' && this.remoteGateway.isRunning(),
           },
           minSupportedApiVersion: CONNECT_MIN_SUPPORTED_API_VERSION,
@@ -2066,6 +2071,7 @@ export class ConnectHostService {
           protocolVersion: 1,
           features: {
             hostShuffle: true, hostRecommendation: true, persistentDeviceIdentity: true,
+            trackWaveform: true,
             remoteAccess: this.remoteState === 'READY' && this.remoteGateway.isRunning(),
           },
           minSupportedApiVersion: CONNECT_MIN_SUPPORTED_API_VERSION,
@@ -2451,6 +2457,11 @@ export class ConnectHostService {
         sendJson(res, 200, cleanPayload);
         return;
       }
+
+      if (parts.length === 2 && parts[1] === 'waveform') {
+        await this.handleTrackWaveformRequest(res, dto);
+        return;
+      }
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && subPath.startsWith('/stream/')) {
@@ -2473,6 +2484,172 @@ export class ConnectHostService {
     }
 
     sendJson(res, 404, { code: 'NOT_FOUND', message: 'Endpoint not found.' });
+  }
+
+  private readonly userDataDir: string;
+  private readonly inflightWaveforms = new Map<string, Promise<number[] | null>>();
+  private waveformQueue: Promise<void> = Promise.resolve();
+  private static readonly WAVEFORM_CACHE_MAX_FILES = 256;
+  private static readonly WAVEFORM_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+  private static readonly WAVEFORM_TIMEOUT_MS = 8_000;
+
+  private resolveFfmpegBinary(): string {
+    const candidates = [
+      process.env.DOREMI_FFMPEG_PATH,
+      process.env.FFMPEG_PATH,
+      process.env.DOREMI_REAL_FFMPEG_DIR
+        ? path.join(process.env.DOREMI_REAL_FFMPEG_DIR, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+        : undefined,
+      process.resourcesPath
+        ? path.join(process.resourcesPath, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+        : undefined,
+    ].filter((v): v is string => Boolean(v && v.trim()));
+    for (const cand of candidates) {
+      if (fs.existsSync(cand)) return cand;
+    }
+    return 'ffmpeg';
+  }
+
+  private async pruneWaveformCache(cacheDir: string): Promise<void> {
+    try {
+      const names = await fsPromises.readdir(cacheDir);
+      const entries: Array<{ fullPath: string; size: number; mtimeMs: number }> = [];
+      let totalBytes = 0;
+      for (const name of names) {
+        if (!name.endsWith('.json')) continue;
+        const fullPath = path.join(cacheDir, name);
+        try {
+          const st = await fsPromises.stat(fullPath);
+          totalBytes += st.size;
+          entries.push({ fullPath, size: st.size, mtimeMs: st.mtimeMs });
+        } catch {
+          // ignore race
+        }
+      }
+      if (entries.length <= ConnectHostService.WAVEFORM_CACHE_MAX_FILES &&
+          totalBytes <= ConnectHostService.WAVEFORM_CACHE_MAX_BYTES) {
+        return;
+      }
+      entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      while (
+        entries.length > ConnectHostService.WAVEFORM_CACHE_MAX_FILES ||
+        totalBytes > ConnectHostService.WAVEFORM_CACHE_MAX_BYTES
+      ) {
+        const oldest = entries.shift();
+        if (!oldest) break;
+        await fsPromises.unlink(oldest.fullPath).catch(() => {});
+        totalBytes -= oldest.size;
+      }
+    } catch {
+      // ignore cache prune errors
+    }
+  }
+
+  private async handleTrackWaveformRequest(res: http.ServerResponse, dto: RemoteTrackDto): Promise<void> {
+    const resolved = await this.fsGuard.resolveAuthorizedAudioFile(dto.trackId);
+    if (!resolved.ok) {
+      if (!res.headersSent && !res.destroyed && !res.writableEnded) {
+        sendJson(res, 403, { code: resolved.code, message: resolved.message });
+      }
+      return;
+    }
+    const { handle, size, mtimeMs, realPath } = resolved;
+    await handle.close().catch(() => {});
+
+    const cacheDir = path.join(this.userDataDir, 'waveform-cache');
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${dto.trackId}|${Math.round(mtimeMs)}|${size}`)
+      .digest('hex');
+    const cacheFile = path.join(cacheDir, `${cacheKey}.json`);
+
+    try {
+      const raw = await fsPromises.readFile(cacheFile, 'utf8');
+      const parsed = JSON.parse(raw) as { ok?: boolean; peaks?: number[] };
+      if (parsed?.ok && Array.isArray(parsed.peaks) && parsed.peaks.length > 0) {
+        if (!res.headersSent && !res.destroyed && !res.writableEnded) {
+          sendJson(res, 200, { ok: true, peaks: parsed.peaks });
+        }
+        return;
+      }
+    } catch {
+      // cache miss
+    }
+
+    let pending = this.inflightWaveforms.get(cacheKey);
+    if (!pending) {
+      const runSerialized = this.waveformQueue.then(async () => {
+        const targetBins = 128;
+        const durSec = Math.max(1, dto.durationMs ? dto.durationMs / 1000 : 180);
+        const totalExpectedSamples = Math.max(targetBins, Math.round(durSec * 8000));
+        const bucketPeaks = new Float64Array(targetBins);
+        let sampleIdx = 0;
+
+        const ok = await new Promise<boolean>((resolve) => {
+          const ff = spawn(
+            this.resolveFfmpegBinary(),
+            ['-v', 'error', '-nostdin', '-i', realPath, '-vn', '-ac', '1', '-ar', '8000', '-f', 'f32le', 'pipe:1'],
+            { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+          );
+          let settled = false;
+          const finish = (result: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(result);
+          };
+          let leftover: Buffer = Buffer.alloc(0);
+          const timer = setTimeout(() => {
+            try { ff.kill(); } catch {}
+            finish(false);
+          }, ConnectHostService.WAVEFORM_TIMEOUT_MS);
+
+          ff.stdout.on('data', (chunk: Buffer) => {
+            const data = leftover.length > 0 ? Buffer.concat([leftover, chunk]) : chunk;
+            const alignedLen = data.length - (data.length % 4);
+            leftover = alignedLen < data.length ? data.subarray(alignedLen) : Buffer.alloc(0);
+            for (let off = 0; off < alignedLen; off += 4) {
+              const amp = Math.abs(data.readFloatLE(off));
+              const bin = Math.min(targetBins - 1, Math.floor((sampleIdx * targetBins) / totalExpectedSamples));
+              if (amp > bucketPeaks[bin]) bucketPeaks[bin] = amp;
+              sampleIdx += 1;
+            }
+          });
+          ff.on('error', () => finish(false));
+          ff.on('close', (code) => finish(code === 0 && sampleIdx > 0));
+        });
+
+        if (!ok) return null;
+        let maxPeak = 0;
+        for (let i = 0; i < targetBins; i += 1) {
+          if (bucketPeaks[i] > maxPeak) maxPeak = bucketPeaks[i];
+        }
+        const scale = maxPeak > 0.001 ? 1 / maxPeak : 1;
+        const peaks = Array.from(bucketPeaks, (v) => Number(Math.max(0.04, Math.min(1, v * scale)).toFixed(4)));
+        await fsPromises.mkdir(cacheDir, { recursive: true }).catch(() => {});
+        await fsPromises.writeFile(cacheFile, JSON.stringify({ ok: true, peaks }), 'utf8').catch(() => {});
+        await this.pruneWaveformCache(cacheDir);
+        return peaks;
+      });
+      this.waveformQueue = runSerialized.then(() => undefined, () => undefined);
+      pending = runSerialized;
+      this.inflightWaveforms.set(cacheKey, pending);
+      void pending.finally(() => {
+        if (this.inflightWaveforms.get(cacheKey) === pending) {
+          this.inflightWaveforms.delete(cacheKey);
+        }
+      });
+    }
+
+    const peaks = await pending;
+    if (res.headersSent || res.destroyed || res.writableEnded) {
+      return;
+    }
+    if (!peaks) {
+      sendJson(res, 503, { code: 'WAVEFORM_UNAVAILABLE', message: 'Track waveform is temporarily unavailable.' });
+      return;
+    }
+    sendJson(res, 200, { ok: true, peaks });
   }
 
   private async withLiveTrackMetadata(

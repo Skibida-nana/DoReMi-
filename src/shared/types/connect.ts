@@ -331,6 +331,7 @@ export interface HostCapabilitiesDto {
     hostRecommendation: boolean;
     persistentDeviceIdentity: boolean;
     remoteAccess: boolean;
+    trackWaveform?: boolean;
   };
   minSupportedApiVersion: string;
   appName: string;

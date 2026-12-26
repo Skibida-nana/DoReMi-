@@ -132,6 +132,7 @@ test('Windows Host v2.0 Cross-Platform: Capabilities, Persistent Device Identity
       hostShuffle: true,
       hostRecommendation: true,
       persistentDeviceIdentity: true,
+      trackWaveform: true,
       remoteAccess: true,
     });
 
@@ -562,4 +563,44 @@ test('M01-R02: LanDirectProvider.refreshListenAddresses refreshes active LAN add
   assert.ok(Array.isArray(refreshed));
   assert.deepEqual(provider.getListenAddresses(), refreshed);
   assert.ok(refreshed.length >= 1, 'Expected at least 1 advertised LAN/loopback address');
+});
+
+test('M01-R04: Host exposes hardened trackWaveform capability & bounded endpoint without hardcoded dev paths', async () => {
+  const hostSrc = await fs.readFile(path.join(process.cwd(), 'src/main/services/connect/host-service.ts'), 'utf8');
+  assert.equal(/D:\\\\ffmpeg-/i.test(hostSrc), false, 'Hardcoded dev FFmpeg path must not exist');
+  assert.match(hostSrc, /WAVEFORM_CACHE_MAX_FILES/);
+  assert.match(hostSrc, /res\.headersSent \|\| res\.destroyed \|\| res\.writableEnded/);
+
+  const ref = { port: 0 };
+  const env = await createPhase63Env(ref);
+  try {
+    const lanPort = env.host.getSnapshot().listeningPort!;
+    const capRes = await rawLanReq(lanPort, '/api/v1/capabilities', 'GET', {});
+    assert.equal(capRes.status, 200);
+    const cap = JSON.parse(capRes.text);
+    assert.equal(cap.features?.trackWaveform, true);
+
+    const inv = env.host.createInvitation({ autoApproveSingleUse: true });
+    const enrollRes = await rawLanReq(
+      lanPort,
+      '/api/v1/enrollment/requests',
+      'POST',
+      {},
+      {
+        inviteCode: inv.inviteCode,
+        deviceName: 'Waveform QA',
+        platform: 'android',
+        clientNonce: crypto.randomBytes(16).toString('hex'),
+        clientInstallationId: 'm01-waveform-qa-device-001',
+      },
+    );
+    assert.equal(enrollRes.status, 200);
+    const token = JSON.parse(enrollRes.text).deviceToken as string;
+    const wfRes = await rawLanReq(lanPort, '/api/v1/library/tracks/00000000-0000-4000-8000-000000000099/waveform', 'GET', {
+      Authorization: `Bearer ${token}`,
+    });
+    assert.ok(wfRes.status === 404 || wfRes.status === 403 || wfRes.status === 503);
+  } finally {
+    await env.cleanup();
+  }
 });
