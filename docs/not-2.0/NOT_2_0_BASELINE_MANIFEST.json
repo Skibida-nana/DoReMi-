@@ -1,0 +1,69 @@
+{
+  "program": "NOT 2.0",
+  "session": "M00",
+  "executionMode": "ANTIGRAVITY_ONLY",
+  "verdict": "M00_PARTIAL_PHYSICAL_BLOCKERS",
+  "generatedAt": "2026-12-26T21:10:00+07:00",
+  "workspaces": {
+    "windows": {
+      "path": "G:\\Source code DoReMi",
+      "activeBranch": "fix/windows-host-v2-clean-baseline",
+      "headCommit": "990af83ba2a95c81b4627f8f83a7cc532fea6b09",
+      "stableBranch": "release/windows-v1.2.0",
+      "stableCommit": "daf090173104ec2b513994eafcfd6d4a78d41f42",
+      "stableTag": "v1.2.0",
+      "hostV2LegacyBranch": "feat/windows-host-v2.0-cross-platform",
+      "hostV2LegacyCommit": "d6fd3fbfba25b29aa405d2329cd2b4c831f22c9a",
+      "wipCheckpointBranch": "checkpoint/windows-host-v2-wip-20261226",
+      "wipCheckpointCommit": "ea6c4c819d3ce7224669bd8da154ede3cff1417f",
+      "remoteOrigin": "https://github.com/Skibida-nana/DoReMi-.git"
+    },
+    "androidPhone": {
+      "path": "G:\\NOT-Android-Phone",
+      "activeBranch": "feat/android-phone-v1.0.0",
+      "headCommit": "9e097bd9f90cf2fab7aa6bc3be3713755dd24316",
+      "checkpointTag": "checkpoint/android-rc14-hotfix2-wave1",
+      "remoteOrigin": "G:\\Source code DoReMi",
+      "applicationId": "com.losslessplayer.android",
+      "versionName": "1.0.0-rc.14-hotfix.2",
+      "versionCode": 10116
+    }
+  },
+  "stableProtection": {
+    "releaseDir": "G:\\Source code DoReMi\\release\\v1.2.0",
+    "setupExeSha256": "a5815cc8671e7c4c92a713240de5ae54b78142c175e5069588239844a2492b10",
+    "portableExeSha256": "18fdfd5a88b47291b9e9cb8eb4cfc1bac776da8a55e8009079ba60638af6cf1a",
+    "unpackedNotExeSha256": "e32ce88968c3c83ef9b1b4173a8b9ceaf1543d9a8a4679d79b13397f450b552e",
+    "liveLibraryDbSha256": "80f939b38d0e8db777cd4b18191b20687726c6a897e5f0321ccfbe6fa0f1bc91",
+    "consistentBackupDir": "G:\\Source code DoReMi\\backups\\m00-consistent-backup-20261226",
+    "consistentBackupDbSha256": "93eec309b4d6738273e7c71ab8d9c04d48af92ac00d79b3a493aca74919bb7e9",
+    "cloneVerifyIntegrity": "ok",
+    "cloneVerifyForeignKeyViolations": 0,
+    "cloneVerifyCounts": {
+      "tracks": 882,
+      "distinctAlbums": 130,
+      "distinctArtists": 107,
+      "playlists": 5,
+      "playlistTracks": 93,
+      "favorites": 3,
+      "listeningSessions": 1129,
+      "listeningEvents": 1132,
+      "trackArtwork": 882,
+      "trackLyrics": 882,
+      "schemaMigrations": 13
+    }
+  },
+  "regressionSummary": {
+    "windowsLint": "PASS",
+    "windowsVerifySqlite": "PASS",
+    "windowsCodecsVerify": "PASS",
+    "windowsCargoWorkspace": { "status": "PASS", "passed": 37, "failed": 0, "ignored": 3 },
+    "windowsFullNodeWave1Ref": { "status": "PASS", "passed": 488, "failed": 0, "skipped": 14, "total": 502 },
+    "windowsFullElectronWave1Ref": { "status": "PASS", "passed": 488, "failed": 0, "skipped": 14, "total": 502 },
+    "androidTsc": "PASS",
+    "androidGradleWave1Ref": "PASS",
+    "androidTsWave1Ref": { "status": "FAIL", "passed": 77, "failed": 1, "failedTest": "tests/android-aph-regression.test.ts:127" },
+    "honorX9eProPhysical": "NOT_RUN / BLOCKED (0 ADB devices)",
+    "hardwareDacWasapiExclusive": "NOT_RUN / BLOCKED (no DAC attached)"
+  }
+}

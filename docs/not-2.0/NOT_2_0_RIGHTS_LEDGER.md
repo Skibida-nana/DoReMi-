@@ -1,0 +1,20 @@
+# NỐT 2.0 — RIGHTS & THIRD-PARTY DEPENDENCY LEDGER (M00)
+
+- **Ngày kiểm kê:** 2026-12-26
+- **Trạng thái phân loại:** `VERIFIED` · `NOTICE_REQUIRED` · `REVIEW_REQUIRED` · `DISTRIBUTION_BLOCKED` · `UNKNOWN`
+
+| Nhóm / Thư viện | Phiên bản / Đường dẫn | Giấy phép | Đóng gói hiện tại | Trạng thái | Hành động bắt buộc trước Release |
+|---|---|---|---|---|---|
+| Electron & Chromium | `45.4.1` | MIT + BSD-3-Clause/LGPL/MPL | `release/v1.2.0/` | `VERIFIED` (v1.2) / `REMOVED_IN_2_0` | Loại bỏ hoàn toàn khỏi NỐT 2.0 (Tauri 2 dùng WebView2 hệ thống) |
+| **Symphonia suite (9 crates)** | `0.5.5` (`Cargo.lock`) | **MPL-2.0** | `addon.node` & `libnot_core.so` | `NOTICE_REQUIRED` | Bắt buộc ghi thông báo MPL-2.0 & hướng dẫn lấy mã nguồn `symphonia` trong `THIRD_PARTY_NOTICES.md` & gói cài |
+| `encoding_rs` | `0.8.44` (`Cargo.lock`) | `(Apache-2.0 OR MIT) AND BSD-3-Clause` | `addon.node` & `libnot_core.so` | `NOTICE_REQUIRED` | Bổ sung attribution BSD-3-Clause |
+| Rust crates khác (`napi`, `windows`, `tokio`/Tauri tương lai) | `Cargo.lock` (`81` crates tổng) | MIT / Apache-2.0 / ISC / Zlib | `addon.node` / tương lai `NOT.exe` | `NOTICE_REQUIRED` | Sinh SBOM Cargo (`cargo-about`/`cargo-license`) vào `THIRD_PARTY_NOTICES.md` ở M09 |
+| Crate nội bộ (`not-audio`, `not-core`, `not-windows`) | `0.1.0` | `UNSPECIFIED` trong `Cargo.toml` | Internal | `REVIEW_REQUIRED` | Thêm trường `license` rõ ràng trong workspace `Cargo.toml` |
+| `@mgz-dev/alac` | `0.1.1` | MIT + `NOTICE` (`alicebob/alac`, `David Hammerton 2005`) | `app.asar` | `NOTICE_REQUIRED` | `electron-builder.yml` mới copy `LICENSE`, thiếu `NOTICE` (hoặc loại bỏ nếu Tauri dùng Symphonia ALAC thuần Rust) |
+| `electron-updater` | `6.8.11` | MIT | `app.asar` | `NOTICE_REQUIRED` (v1.2) / `REPLACED_IN_2_0` | Thay bằng Tauri updater ở NỐT 2.0 |
+| NPM prod deps khác (`react`, `lucide-react`, `@fontsource/poppins`, `jsqr`, `qrcode`, `better-sqlite3`, `music-metadata`) | `package-lock.json` | MIT / ISC / OFL-1.1 / Apache-2.0 | Renderer / ASAR | `VERIFIED` / `NOTICE_REQUIRED` | Giữ `OFL-1.1` cho `@fontsource/poppins`; kiểm tra `Python-2.0`/`BlueOak-1.0.0` trong Android NPM tree |
+| AndroidX & Media3 & ZXing | `core-ktx:1.15.0`, `media3:1.5.1`, `zxing:3.5.3` | Apache-2.0 | Android APK | `NOTICE_REQUIRED` | Thay `G:\NOT-Android-Phone\THIRD_PARTY_NOTICES.md` (hiện đang là bản sao cũ của Windows `1.0.0-rc.9`) |
+| `resources/codecs/manifest.json` | `2026.03.13` | Metadata only | `manifest.json` | `VERIFIED` | 0 file `.exe` nhúng; giữ chính sách không nhúng binary GPL |
+| FFmpeg máy dev (`D:\ffmpeg-...-full_build`) | `9.1` (`GPL-3.0`) | **GPL-3.0** | Không đóng gói | `DISTRIBUTION_BLOCKED` (nếu nhúng) | Tuyệt đối không đóng gói; nhánh sạch `990af83` không hardcode đường dẫn này |
+| **`public/assets/aistudio/`** (5 file) | `image_5b9390c8.png`, `image_79333423.png`, 3 file `Paste_November_23_*` | `UNKNOWN` | Không đóng gói (`Vite root = src/renderer`) | `REVIEW_REQUIRED` | Chưa xóa trong M00; xin PO duyệt cách ly/xóa sạch khỏi repo |
+| Nhạc cá nhân / `library.db` / `keystore.properties` | Ngoài repo / ignored | Tài sản riêng | Không đóng gói | `DISTRIBUTION_BLOCKED` | Không dùng làm fixture CI; giữ ngoài Git |

@@ -1,0 +1,17 @@
+platform,build_ref,environment,metric,sample_type,raw_samples,median,p95,unit,status,method_and_notes
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,installer_size,single,135937305,135937305,135937305,bytes,MEASURED,NOT-1.2.0-x64-setup.exe
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,portable_size,single,123255376,123255376,123255376,bytes,MEASURED,NOT-1.2.0-x64-portable.exe
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,unpacked_installed_size,single,428760970,428760970,428760970,bytes,MEASURED,release/v1.2.0/win-unpacked total bytes
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,cold_start_ms,5_runs,"889.8|857.3|871.2|903.8|896.6",889.8,903.8,ms,MEASURED,DOREMI_SMOKE_TEST=1 on isolated temp userData (5/5 ok)
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,idle_ram_working_set_mib,process_tree,403.48,403.48,403.48,MiB,MEASURED,--diagnostic-profile 4 processes after 5s
+windows,v1.2.0/daf0901,PC i5-14600K 31.65GB Win11-26300 Balanced,idle_ram_private_mib,process_tree,269.50,269.50,269.50,MiB,MEASURED,--diagnostic-profile 4 processes after 5s
+windows,fix/windows-host-v2-clean-baseline/990af83,PC i5-14600K 31.65GB Win11-26300 Balanced,local_track_switch_canplay_ms,30_runs,"min=5.8|max=51.3",8.2,12.0,ms,MEASURED,44.1kHz 16-bit synthetic WAV via Electron renderer <audio> canplay; NOT physical DAC output
+windows,v1.2.0,Hardware DAC / WASAPI Exclusive,dac_bit_perfect_playback,physical,NOT_RUN,NA,NA,NA,NOT_RUN_BLOCKED,No external USB DAC attached in M00
+windows,fix/windows-host-v2-clean-baseline,PC + Honor X9e Pro,lan_track_switch_30x,physical,NOT_RUN,NA,NA,ms,NOT_RUN_BLOCKED,Honor X9e Pro not attached via ADB in M00
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD (1080x2400),apk_size,single,10130716,10130716,10130716,bytes,MEASURED,NOT-Android-Phone-1.0.0-rc.14-hotfix.2.apk
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless,cold_start_total_time_ms,5_runs,"1536|1052|1261|1040|631",1052,1536,ms,MEASURED,adb shell am start -W with am force-stop between runs
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless,cold_start_wait_time_ms,5_runs,"1587|1057|1269|1044|642",1057,1587,ms,MEASURED,adb shell am start -W WaitTime
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless,ram_total_pss_kb,single,90324,90324,90324,KB,MEASURED,adb shell dumpsys meminfo (Java 19324 + Native 16932 + Code 15348)
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless,ram_total_rss_kb,single,263324,263324,263324,KB,MEASURED,adb shell dumpsys meminfo
+android,1.0.0-rc.14-hotfix.2/9e097bd,NOT_Phone_QA AVD headless Skia,gfx_frame_p50_ms,21_frames,36,36,2000,ms,MEASURED,dumpsys gfxinfo (8/21 janky on headless SwiftShader)
+android,1.0.0-rc.14-hotfix.2/9e097bd,Honor X9e Pro physical,physical_battery_thermal_24h_reconnect,physical,NOT_RUN,NA,NA,NA,NOT_RUN_BLOCKED,0 physical ADB devices attached in M00

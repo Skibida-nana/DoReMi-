@@ -1,5 +1,7 @@
 # ROADMAP.md — DoReMi Master Roadmap
 
+- **26/12/2026 · NỐT 2.0 Master Execution Plan (`BASELINE_SAVED — M00_PENDING`)** Đã lưu nguyên văn bản kế hoạch chuẩn NỐT 2.0 (Revision 1.0, `48,001 B`, SHA-256 `86a5e6ef1960ea3bb7c832f3201eb39745593b6b7f843b6a068cb3c935a838c8`) tại [`docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md`](../docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md).
+
 - **04/12/2026 · NRC** Product Owner phê duyệt Rust Hybrid Windows-first, Android `PAUSED`, và NRC-01.1 → NRC-02 PoC cô lập nếu physical baseline còn mở. NRC-03 và Tauri migration ở ngoài phạm vi đã duyệt. [NRC master roadmap](../docs/native-core/NRC_MASTER_ROADMAP.md) · [Owner Review](../docs/native-core/NRC_02_FINAL_REPORT.md)
 
 > **Cập nhật trạng thái 02/12/2026.** Phase 6.6 đã `PRODUCT_OWNER_UAT_PASS` trên FIX4-R3. Phase 6.7/6.8 `UNKNOWN`. Giữ nguyên scope và số Phase 07/08/09. [Checkpoint](../docs/phase-6/PHASE_6.6.7_UAT_FIX4_R3_REPORT.md)

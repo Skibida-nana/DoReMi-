@@ -1,0 +1,43 @@
+# NỐT 2.0 — FEATURE TRACEABILITY MATRIX (M00)
+
+- **Nguồn đối chiếu:** `docs/phase-7/DOREMI_FEATURE_INVENTORY.md` (`F01`–`F32`), `docs/stabilization/stage-0/NOT_STAGE0_ISSUE_LEDGER.md` (`STG0-01`..`16`), `fix/windows-host-v2-clean-baseline` (`990af83`), `G:\NOT-Android-Phone` (`9e097bd`).
+- **Ghi chú tài liệu thiếu:** `NOT_2_0_UAT_CHECKLIST.md` (76 ca UAT) và `NOT_FEATURE_INVENTORY_20261226.md` **chưa có trong workspace** tại thời điểm M00; bảng dưới đây ánh xạ đầy đủ `F01`–`F32` + `STG0-01`..`16` và đánh dấu `COVERAGE_GAP` những chỗ cần đối chiếu lại khi nhận được file 76 ca UAT.
+
+| ID | Tên chức năng | Windows Status | Android Status | Module / File chính | Evidence / Test ID | Ưu tiên | Hướng NỐT 2.0 | Phiên |
+|---|---|---|---|---|---|---|---|---|
+| F01 | Home & Editorial Gallery 7 thẻ | `PROTECTED` / `VERIFIED_WORKING` | `VERIFIED_WORKING` | `HomePage.tsx`, `EditorialPlaylistGallery.tsx` | `editorial-typography`, `gallery-motion`, `01-home` | MUST | `KEEP` / `IMPROVE` (Taste/Unslop nhẹ, giữ 7 thẻ) | M06 |
+| F02 | Library Browse (Songs/Albums/Artists/Folders) | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `LibraryPage.tsx`, `ui-store.ts`, `NotLibraryDatabase.kt` | `library-service`, `488/488` | MUST | `MIGRATE` sang Rust SQLite paging | M04, M06 |
+| F03 | Import / Scan / Watcher | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `library-service.ts`, `NotLibraryScanner.kt` | `metadata-scanner`, `library-service` | MUST | `MIGRATE` Rust scanner + watch | M04 |
+| F04 | Missing File, Relink, Exclusions | `VERIFIED_WORKING` | `KNOWN_FAIL` (`STG0-05` no remove) | `LibrarySourcesAndMissingModal.tsx`, `exclusion-repository.ts` | `phase3-library-playlist-relink` | MUST | `FIX` (`STG0-05`) + `MIGRATE` | M01, M04 |
+| F05 | Multi-select & Batch Actions | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `LibraryPage.tsx` | `phase3-library-playlist-relink` | MUST | `KEEP` | M06 |
+| F06 | Search (Unicode/VN không dấu) | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `SearchPage.tsx`, `vietnamese-search.ts` | `vietnamese-search`, `phase611` | MUST | `IMPROVE` | M04, M06 |
+| F07 | Playlist Create/Edit/Reorder/Art | `PROTECTED` / `VERIFIED_WORKING` | `KNOWN_FAIL` (`STG0-05` remote FK) | `PlaylistDetailPage.tsx`, `playlist-repository.ts`, `NotLibraryDatabase.kt` | `phase3-library-playlist-relink`, `uxr-stage2` | MUST | `FIX` (`STG0-05`) + `MIGRATE` | M01, M04 |
+| F08 | Favorites | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `playlist-repository.ts`, `NotLibraryDatabase.kt` | `phase3-library-playlist-relink` | MUST | `KEEP` + `MIGRATE` | M04 |
+| F09 | Album Detail | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `AlbumDetailPage.tsx` | `phase611-fixes-and-playback` | MUST | `KEEP` / `IMPROVE` identity | M04, M06 |
+| F10 | Artist Detail | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `ArtistDetailPage.tsx` | Indirect coverage (`COVERAGE_GAP`) | MUST | `IMPROVE` | M06 |
+| F11 | Now Playing (Standard) | `PROTECTED` / `VERIFIED_WORKING` | `VERIFIED_WORKING` | `NowPlayingPage.tsx`, `HybridWaveformSeekBar.tsx` | `r19-playback-recovery`, `03-now-playing` | MUST | `KEEP` / `IMPROVE` | M06 |
+| F12 | MiniPlayer & Transport Bar | `PROTECTED` / `VERIFIED_WORKING` | `KNOWN_FAIL` (`STG0-12`) | `MiniPlayer.tsx`, `DesktopMiniPlayerApp.tsx` | `audio-engine`; Android `android-aph-regression:127` FAIL | MUST | `FIX` (`STG0-12`) + `MIGRATE` | M01, M06 |
+| F13 | Queue, Shuffle, Repeat, Autoplay | `VERIFIED_WORKING` | `KNOWN_FAIL` (`STG0-03`, `STG0-13`) | `PlaybackQueuePanel.tsx`, `AndroidPlaybackCoordinator.kt` | `phase2-playback-queue` | MUST | `FIX` (`STG0-03`, `STG0-13`) + `MIGRATE` | M01, M04 |
+| F14 | Focus Vinyl (Arc + 260-bar Spectrum) | `PROTECTED` / `VERIFIED_WORKING` | `VERIFIED_WORKING` | `VinylTurntable.tsx`, `FocusMinimalLyrics.tsx`, `MobileFocusVinylView.tsx` | `r19-playback-recovery`, `05-focus-vinyl` | MUST | `KEEP` (bảo vệ vòng cung) | M06 |
+| F15 | Orbital (360° Spectrum + Dual Wave) | `PROTECTED` / `VERIFIED_WORKING` | `VERIFIED_WORKING` | `NowPlayingPage.tsx`, `NveSpectrumCanvas.tsx` | `nve-imp03-04-integration`, `06-orbital` | MUST | `KEEP` | M06 |
+| F16 | Lyrics (Custom > Sidecar .lrc > Embedded) | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `lyrics-service.ts`, `FocusMinimalLyrics.tsx` | `lyrics-service`, `stage5-cjk-lyrics` | MUST | `MIGRATE` Rust lyrics | M04 |
+| F17 | Track Info / Metadata Override / Artwork | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `TrackMetadataModal.tsx`, `artwork-service.ts` | `metadata-override`, `artwork-service` | MUST | `MIGRATE` | M04 |
+| F18 | Audio Lab (Graphic/Parametric EQ, Bypass) | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `AudioLabPage.tsx`, `QuickEqPopover.tsx`, `NotDspAudioProcessor.kt` | `phase7-audio-dsp`, `NotDspAudioProcessorTest` | MUST | `KEEP` + `MIGRATE` | M03, M06 |
+| F19 | Statistics & Listening History | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `StatisticsPage.tsx`, `statistics-service.ts` | `stage5-profile-stats` | MUST | `MIGRATE` | M04 |
+| F20 | Profile & Personalization (Themes/Fonts/BG) | `PROTECTED` / `VERIFIED_WORKING` | `VERIFIED_WORKING` | `ProfilePage.tsx`, `theme-presets.ts`, `system-appearance-service.ts` | `fix1-protected-parity`, `editorial-typography` | MUST | `KEEP` + `MIGRATE` | M03, M06 |
+| F21 | Settings & Offline User Guide / About | `VERIFIED_WORKING` | `VERIFIED_WORKING` | `SettingsPage.tsx`, `UserGuideSection.tsx` | `phase521-ui-guide-sync` | MUST | `IMPROVE` | M06 |
+| F22 | Codec Manager & External CLI Probe | `VERIFIED_WORKING` | `NOT_IMPLEMENTED` | `codec-manager.ts` | `codecs:verify`, `codec-manager` | MUST | `KEEP` isolated Trust Policy | M09 |
+| F23 | Native Rust Audio (WASAPI / Symphonia) | `PROTECTED` / `IMPLEMENTED_NOT_VERIFIED` (DAC `NOT_RUN`) | `VERIFIED_WORKING` (`libnot_core.so`) | `not-audio`, `not-windows`, `not-android-jni` | `cargo test` (`37/37`), DAC `NOT_RUN` | MUST | `MIGRATE` (tách `rlib` cho Tauri) | M03 |
+| F24 | Native Audio Analyzer (Spectrum/LUFS) | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `analyzer-ipc.ts`, `not-windows/src/analyzer.rs` | `not-native-analyzer-audit` (`4/4`) | MUST | `MIGRATE` Tauri channel | M03 |
+| F25 | Connect Host & Client (LAN + Pairing) | `VERIFIED_WORKING` | `KNOWN_FAIL` (`STG0-03/04/07/10/11`) | `host-service.ts`, `connect-client.ts`, `NotConnectClient.kt` | `windows-host-v2-cross-platform` | MUST | `FIX` + `MIGRATE` sang Rust | M01, M05 |
+| F26 | Host Power & Resource Budgets (ADPO/IRO) | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `host-power-manager.ts`, `not-core/src/resource.rs` | `phase65-power-management`, `resource.rs` | MUST | `KEEP` + `MIGRATE` | M03, M05 |
+| F27 | Backup / Restore (User-facing + Auto) | `VERIFIED_WORKING` (backend) | `KNOWN_FAIL` (`STG0-05` UUID restore) | `backup-safety.ts`, `NotLibraryDatabase.kt` | `phase73-backup-safety` (`3/3`), M00 clone test | MUST | `FIX` + `IMPROVE` UI restore | M01, M04, M09 |
+| F28 | Incremental Update (IUR) & What's New | `PROTECTED` / `VERIFIED_WORKING` | `DEFERRED` | `update-service.ts`, `controlled-nsis-updater.ts` | `iur-update-system` (`11/11`) | MUST | `MIGRATE` Tauri updater + ADR | M09 |
+| F29 | Playback Diagnostics | `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `diagnostics-service.ts` | `phase667-fix4-playback-diagnostics` | MUST | `KEEP` | M03, M08 |
+| F30 | Remote Internet (Tailscale Funnel) | `VERIFIED_WORKING` | `NOT_RUN` (Physical 4G/5G) | `remote-gateway-service.ts`, `tailscale-funnel-provider.ts` | `phase63-remote-security` | DEFER | `DEFER` (khóa mặc định trên candidate 2.0) | M01, M09 |
+| F31 | Google Drive Cloud Music | `PROTECTED` (v1.2) / `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `cloud-drive-manager.ts`, `GoogleDriveAndroidClient.kt` | `unified-fix5-recovery` | DEFER | `DEFER` (khóa mặc định trên candidate 2.0; ghi rõ delta vs v1.2.0) | M01, M09 |
+| F32 | NỐT Recap | `PROTECTED` (v1.2) / `VERIFIED_WORKING` | `IMPLEMENTED_NOT_VERIFIED` | `recap-service.ts` | `ecu08..11` | DEFER | `DEFER` (khóa mặc định trên candidate 2.0; ghi rõ delta vs v1.2.0) | M01, M09 |
+| NEW-1 | Moments MVP (Gated) | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | — | Chưa có | NEW | `VALIDATE` (sau M04–06, cờ khóa mặc định) | M07 |
+| NEW-2 | Adaptive Library MVP (Gated) | `NOT_IMPLEMENTED` | `NOT_IMPLEMENTED` | — | Chưa có | NEW | `VALIDATE` (sau M04–06, cờ khóa mặc định) | M07 |
+
+- **Khoảng trống coverage chính:** `ArtistDetailPage`, `AlbumDetailPage` identity đa phiên bản, Hardware DAC WASAPI Exclusive, Android 24h/4G/5G/60-min lock-screen physical UAT (`STG0-16`), và đối chiếu 76 ca UAT khi có `NOT_2_0_UAT_CHECKLIST.md`.

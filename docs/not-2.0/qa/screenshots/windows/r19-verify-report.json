@@ -1,0 +1,261 @@
+{
+  "screens": [
+    "01-floating-player-static-waveform.png",
+    "02-desktop-mini-static-waveform.png",
+    "03-now-playing-standard-dark.png",
+    "04-now-playing-quick-eq-open.png",
+    "05-focus-vinyl-dense-spectrum.png",
+    "06-orbital-lyrics-closed.png",
+    "07-orbital-lyrics-opened.png",
+    "08-now-playing-standard-maximized.png",
+    "09-now-playing-standard-light.png"
+  ],
+  "modes": {
+    "standard": {
+      "modeClick": {
+        "found": true,
+        "cx": 1019,
+        "cy": 24,
+        "covered": false,
+        "hitDesc": "SPAN.",
+        "w": 86,
+        "h": 28
+      },
+      "activeMode": "standard",
+      "optionsClick": {
+        "found": true,
+        "cx": 714,
+        "cy": 728,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 36,
+        "h": 36
+      },
+      "optionsOpen": true,
+      "repeatClick": {
+        "found": true,
+        "cx": 588,
+        "cy": 424,
+        "covered": false,
+        "hitDesc": "P.truncate text-[11px] text-[var(--text-muted)]",
+        "w": 262,
+        "h": 48
+      },
+      "repeatUpdated": "one",
+      "quickEqRects": [
+        {
+          "x": 899,
+          "y": 724,
+          "w": 57,
+          "pe": "auto",
+          "vis": "visible"
+        }
+      ],
+      "quickEqClick": {
+        "found": true,
+        "cx": 928,
+        "cy": 740,
+        "covered": false,
+        "hitDesc": "now-playing-quick-eq-btn",
+        "w": 57,
+        "h": 32
+      },
+      "quickEqOpen": true,
+      "quickEqToggled": true,
+      "queueClick": {
+        "found": true,
+        "cx": 1060,
+        "cy": 740,
+        "covered": false,
+        "hitDesc": "svg.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "queueOpen": true,
+      "queueClosedByToggle": true,
+      "specClick": {
+        "found": true,
+        "cx": 1022,
+        "cy": 740,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "specToggled": true
+    },
+    "focus": {
+      "modeClick": {
+        "found": true,
+        "cx": 1097,
+        "cy": 24,
+        "covered": false,
+        "hitDesc": "SPAN.hidden sm:inline",
+        "w": 66,
+        "h": 28
+      },
+      "activeMode": "focus",
+      "optionsClick": {
+        "found": true,
+        "cx": 907,
+        "cy": 393,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 36,
+        "h": 36
+      },
+      "optionsOpen": true,
+      "repeatClick": {
+        "found": true,
+        "cx": 1033,
+        "cy": 230,
+        "covered": false,
+        "hitDesc": "P.truncate text-[11px] text-[var(--text-muted)]",
+        "w": 262,
+        "h": 48
+      },
+      "repeatUpdated": "one",
+      "quickEqRects": [
+        {
+          "x": 935,
+          "y": 377,
+          "w": 57,
+          "pe": "auto",
+          "vis": "visible"
+        }
+      ],
+      "quickEqClick": {
+        "found": true,
+        "cx": 963,
+        "cy": 393,
+        "covered": false,
+        "hitDesc": "now-playing-quick-eq-btn",
+        "w": 57,
+        "h": 32
+      },
+      "quickEqOpen": true,
+      "quickEqToggled": true,
+      "queueClick": {
+        "found": true,
+        "cx": 1054,
+        "cy": 393,
+        "covered": false,
+        "hitDesc": "svg.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "queueOpen": true,
+      "queueClosedByToggle": false,
+      "specClick": {
+        "found": true,
+        "cx": 1090,
+        "cy": 393,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "specToggled": true
+    },
+    "orbital": {
+      "modeClick": {
+        "found": true,
+        "cx": 1168,
+        "cy": 24,
+        "covered": false,
+        "hitDesc": "SPAN.hidden sm:inline",
+        "w": 72,
+        "h": 28
+      },
+      "activeMode": "orbital",
+      "optionsClick": {
+        "found": true,
+        "cx": 554,
+        "cy": 717,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 36,
+        "h": 36
+      },
+      "optionsOpen": true,
+      "repeatClick": {
+        "found": true,
+        "cx": 428,
+        "cy": 413,
+        "covered": false,
+        "hitDesc": "P.truncate text-[11px] text-[var(--text-muted)]",
+        "w": 262,
+        "h": 48
+      },
+      "repeatUpdated": "one",
+      "quickEqRects": [
+        {
+          "x": 627,
+          "y": 701,
+          "w": 57,
+          "pe": "auto",
+          "vis": "visible"
+        }
+      ],
+      "orbitalFooterHtml": [
+        "orbital-horizontal-soundwave",
+        "orbital-360-spectrum",
+        "orbital-safe-zone-footer",
+        "orbital-track-title",
+        "orbital-track-artist",
+        "orbital-controls-row",
+        "orbital-controls-minimal",
+        "orbital-controls-prev",
+        "orbital-controls-play-pause",
+        "orbital-controls-next",
+        "orbital-controls-options",
+        "orbital-controls-queue",
+        "orbital-spectrum-toggle",
+        "orbital-fullscreen-toggle"
+      ],
+      "quickEqClick": {
+        "found": true,
+        "cx": 655,
+        "cy": 717,
+        "covered": false,
+        "hitDesc": "now-playing-quick-eq-btn",
+        "w": 57,
+        "h": 32
+      },
+      "quickEqOpen": true,
+      "quickEqToggled": true,
+      "queueClick": {
+        "found": true,
+        "cx": 594,
+        "cy": 717,
+        "covered": false,
+        "hitDesc": "svg.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "queueOpen": true,
+      "queueClosedByToggle": true,
+      "specClick": {
+        "found": true,
+        "cx": 705,
+        "cy": 717,
+        "covered": false,
+        "hitDesc": "path.[object SVGAnimatedString]",
+        "w": 32,
+        "h": 32
+      },
+      "specToggled": true
+    }
+  },
+  "staticWaveform": {
+    "mini": {
+      "barsLen1": 0,
+      "barsLen2": 0,
+      "sameGeometry": true,
+      "posAdvanced": false,
+      "liveEnergy1": 0,
+      "liveEnergy2": 0
+    }
+  },
+  "orbitalSnapMode": "orbital"
+}

@@ -1,5 +1,11 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 M01 — CONSOLIDATED STABILIZATION (`ANTIGRAVITY_ONLY` · CHỜ OWNER DUYỆT CỔNG G00):**
+  1. Xem xét [`docs/not-2.0/NOT_2_0_M00_RUN_REPORT.md`](../docs/not-2.0/NOT_2_0_M00_RUN_REPORT.md) (`M00_PARTIAL_PHYSICAL_BLOCKERS`) và cung cấp `NOT_2_0_UAT_CHECKLIST.md` (76 ca) nếu cần đối chiếu đầy đủ.
+  2. Khi được duyệt vào **M01**: sửa `STG0-03..14` trên `fix/windows-host-v2-clean-baseline` & `G:\NOT-Android-Phone` (`9e097bd`), khóa an toàn WAN/Google Drive/Recap trên candidate, và kết nối Honor X9e Pro qua ADB nếu sẵn sàng.
+
+- **NỐT 2.0 MASTER PLAN (`BASELINE_SAVED — M00_PENDING`):** Bản kế hoạch chuẩn đã lưu tại [`docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md`](../docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md); sẵn sàng cho phiên **M00** khi Product Owner chỉ thị triển khai.
+
 - **WAVE 1 COMPLETE — CHỜ PRODUCT OWNER DUYỆT (`Execution Mode: ANTIGRAVITY_ONLY` · `FEATURE_FREEZE_ACTIVE — STABILIZATION_MODE`):**
   1. Đọc và phê duyệt báo cáo tổng hợp Wave 1 tại [`docs/stabilization/wave-1/NOT_WAVE1_INTEGRATED_REPORT.md`](../docs/stabilization/wave-1/NOT_WAVE1_INTEGRATED_REPORT.md) (`NOT_WAVE1_MANIFEST.json`).
   2. Phê duyệt phương án xử lý `public/assets/aistudio/` (`NEEDS_REVIEW`) và (nếu cần push Android) cung cấp remote Git riêng cho `G:\NOT-Android-Phone`.

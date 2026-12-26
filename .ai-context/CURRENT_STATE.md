@@ -1,5 +1,12 @@
 # CURRENT_STATE.md — Bộ nhớ ngắn hạn NỐT
 
+- **26/12/2026 · NỐT 2.0 M00 BASELINE & READINESS (`ANTIGRAVITY_ONLY` · `M00_PARTIAL_PHYSICAL_BLOCKERS`)** · Hoàn tất phiên kiểm kê & sẵn sàng kiến trúc M00:
+  - **Baseline & Backup:** Windows Stable `v1.2.0` (`daf0901`, `8/8` SHA-256) và `%APPDATA%\Lossless Player\library.db` (`80f939b3...`) nguyên vẹn; tạo online backup nhất quán `backups/m00-consistent-backup-20261226/` (`93eec309...`) và xác minh restore bản sao (`integrity=ok`, `fk=0`, `882` tracks). Clean Host v2 tại `fix/windows-host-v2-clean-baseline` (`990af83`); Android tại `G:\NOT-Android-Phone` (`9e097bd`, `1.0.0-rc.14-hotfix.2`).
+  - **Kiểm chứng & Benchmark:** Windows `lint`/`verify:sqlite`/`codecs:verify`/`cargo test` (`37/37` passed, `3` ignored) PASS; `NOT.exe` cold start median `889.8 ms`, Idle RAM `403.48 MiB` WS / `269.50 MiB` Priv; Android `tsc` PASS, `NOT_Phone_QA` cold start median `1052 ms`, RAM `90,324 KB` PSS; chụp `15` ảnh Windows + `2` ảnh Android. Honor X9e Pro & DAC `NOT_RUN / BLOCKED`.
+  - **Tài liệu M00:** Đầy đủ 13 tài liệu tại [`docs/not-2.0/`](../docs/not-2.0/NOT_2_0_M00_RUN_REPORT.md) (`M00_PARTIAL_PHYSICAL_BLOCKERS`).
+
+- **26/12/2026 · NỐT 2.0 MASTER PLAN BASELINE SAVED (`BASELINE_SAVED — M00_PENDING`)** · Đã lưu nguyên văn [`docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md`](../docs/not-2.0/NOT_2_0_MASTER_EXECUTION_PLAN.md) (`48,001 B`, SHA-256 `86a5e6ef...`) làm tài liệu baseline NỐT 2.0 (chưa sửa source code).
+
 - **26/12/2026 · WAVE 1 BASELINE & SOURCE INTEGRITY (`Execution Mode: ANTIGRAVITY_ONLY` · `FEATURE_FREEZE_ACTIVE` · `WAVE_1_COMPLETE — READY_FOR_OWNER_REVIEW`)** · Hoàn tất Wave 1 toàn diện:
   - **Protect & Checkpoint (WP-A)**: Xác minh Windows Stable `v1.2.0` (`daf0901`, `release/v1.2.0/` `8/8` SHA-256 MATCH) và `%APPDATA%\Lossless Player\library.db` (`80f939b3...`) nguyên vẹn; sao lưu và tạo checkpoint nhánh `checkpoint/windows-host-v2-wip-20261226` (`ea6c4c8`) cho WIP waveform (`STG0-06`). Trên Android (`G:\NOT-Android-Phone`), phân loại `1.000` mục, tạo snapshot `backups/wave1-android-rc14-hotfix2-snapshot-20261226/`, gia cố `.gitignore`, commit sạch `9e097bd` & tag `checkpoint/android-rc14-hotfix2-wave1` (không push).
   - **Clean Windows Host v2 Branch (WP-B)**: Tạo `fix/windows-host-v2-clean-baseline` từ `1f62719` (`feature/not-v1.2.0-unified-iur`, 100% parity runtime/UI với `daf0901`), cherry-pick sạch `2f2b9dd` (`a507297`) và `d6fd3fb` (`91d6f5c`), **0 dòng diff trong `src/renderer/`**, **0 file/symbol IPX 2.0**, không có đường dẫn FFmpeg máy dev.
