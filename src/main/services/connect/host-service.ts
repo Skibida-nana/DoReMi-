@@ -13,6 +13,7 @@ import {
   buildRemoteTrackId,
 } from '../../../shared/contracts/connect-api';
 import { normalizeFullFingerprint } from '../../../shared/contracts/connect-pairing';
+import { assertCandidateFeatureEnabled } from '../../../shared/contracts/feature-gates';
 import { buildPlaybackProposal, parseProposalRequest } from './playback-proposal';
 import { ConnectWorkBarrier } from './connect-work-barrier';
 import {
@@ -1118,6 +1119,7 @@ export class ConnectHostService {
     confirmPublicExposure?: boolean;
     preferredPublicPort?: 443 | 8443 | 10000;
   }): Promise<HostSnapshot> {
+    assertCandidateFeatureEnabled('remoteInternet');
     const activationSignal = this.remoteWorkAbort.signal;
     await this.enqueueTransition(async () => {
       if (this.shuttingDown || activationSignal.aborted) return;

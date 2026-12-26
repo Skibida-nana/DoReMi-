@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS } from '../../shared/contracts/channels';
+import { assertCandidateFeatureEnabled } from '../../shared/contracts/feature-gates';
 import { SUPPORTED_AUDIO_EXTENSIONS } from '../../shared/contracts/media-protocol';
 import {
   DIAGNOSTICS_CHROMIUM_SWITCHES,
@@ -943,6 +944,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.RECAP_GET_SNAPSHOT, (_event, rawQuery: unknown) => {
+    assertCandidateFeatureEnabled('recap');
     if (!recapService) throw new Error('RecapService chưa được khởi tạo.');
     const query = (rawQuery && typeof rawQuery === 'object' ? rawQuery : { type: 'yearly' }) as RecapPeriodQuery;
     return recapService.getRecapSnapshot(query);
@@ -953,6 +955,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.RECAP_SAVE_ARCHIVE, (_event, rawSnapshot: unknown) => {
+    assertCandidateFeatureEnabled('recap');
     if (!recapService || !rawSnapshot || typeof rawSnapshot !== 'object') {
       throw new Error('Snapshot Recap không hợp lệ.');
     }
@@ -1012,6 +1015,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.CLOUD_IMPORT_OAUTH_CLIENT, async (event) => {
+    assertCandidateFeatureEnabled('googleDrive');
     if (!cloudDriveManager) throw new Error('CloudDriveManager chưa được khởi tạo.');
     const win = BrowserWindow.fromWebContents(event.sender);
     const opts: Electron.OpenDialogOptions = {
@@ -1029,6 +1033,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.CLOUD_CONNECT, async () => {
+    assertCandidateFeatureEnabled('googleDrive');
     if (!cloudDriveManager) throw new Error('CloudDriveManager chưa được khởi tạo.');
     return cloudDriveManager.auth.startLoopbackAuthorization();
   });
@@ -1046,6 +1051,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.CLOUD_ADD_FOLDER, async (_event, rawInput: unknown) => {
+    assertCandidateFeatureEnabled('googleDrive');
     if (!cloudDriveManager || !rawInput || typeof rawInput !== 'object') {
       throw new Error('Tham số thư mục Google Drive không hợp lệ.');
     }
@@ -1140,6 +1146,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
   }
 
   ipcMain.handle(IPC_CHANNELS.CLOUD_START_DOWNLOAD, (_event, rawInput: unknown) => {
+    assertCandidateFeatureEnabled('googleDrive');
     if (!cloudDriveManager || !rawInput || typeof rawInput !== 'object') {
       throw new Error('Dữ liệu tải xuống không hợp lệ.');
     }
@@ -1686,6 +1693,7 @@ export function registerIpcHandlers(options: RegisterIpcOptions): void {
     });
 
     handleConnect(IPC_CHANNELS.CONNECT_HOST_ENABLE_REMOTE_ACCESS, (_event, rawOpts?: unknown) => {
+      assertCandidateFeatureEnabled('remoteInternet');
       const obj = rawOpts && typeof rawOpts === 'object' ? (rawOpts as Record<string, unknown>) : {};
       const rawPort = obj.preferredPublicPort;
       const preferredPublicPort =

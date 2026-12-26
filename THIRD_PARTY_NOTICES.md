@@ -21,3 +21,11 @@ Trong gói Windows, văn bản giấy phép của các dependency trực tiếp 
 ## 2. Optional External Codecs (Không đóng gói kèm DoReMi)
 - DoReMi **không** đóng gói nhị phân của `FFmpeg`, `FLAC`, `WavPack`, `LAME`, `Opus`, `Ogg Vorbis`, `refalac`, hay các DLL độc quyền bên ngoài vào bộ cài (`resources/codecs/` chỉ chứa `manifest.json`).
 - Lớp Codec Engine tách biệt hoàn toàn (`Isolated`) khỏi luồng phát nhạc mặc định của ứng dụng.
+
+## 3. Native Rust Audio Core & Build/Updater Dependencies (STG0-09 Compliance)
+| Package / Crate | License | Vai trò & Ghi chú tuân thủ |
+|---|---|---|
+| `symphonia` (`symphonia-core`, `symphonia-bundle-*`, `symphonia-format-*`, `symphonia-codec-*`) | `MPL-2.0` | Native Rust audio decoding & probing (`native/`). Nếu phân phối nhị phân có sửa đổi các tệp `MPL-2.0`, mã nguồn tương ứng phải được cung cấp theo điều khoản MPL-2.0. |
+| `encoding_rs` | `Apache-2.0 OR MIT` | Giải mã chuỗi ký tự thẻ tag trong Rust core |
+| `electron-updater` | `MIT` | Cơ chế cập nhật ứng dụng Electron |
+| `@mgz-dev/alac` (`NOTICE`) | `Apache-2.0` / `MIT` | Tệp `NOTICE` đi kèm được đóng gói trong `resources/licenses/` |
