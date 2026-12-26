@@ -98,6 +98,8 @@ pub struct Output {
     control: Arc<Control>,
     pub mode: Mode,
     pub device: String,
+    pub device_name: Option<String>,
+    pub buffer_frames: u32,
     pub fallback: Option<OutputError>,
 }
 
@@ -107,10 +109,17 @@ pub struct RenderSource {
     pub dsp: Option<RenderDsp>,
 }
 
+struct ReadyInfo {
+    mode: Mode,
+    device_id: String,
+    device_name: Option<String>,
+    buffer_frames: u32,
+    fallback: Option<OutputError>,
+}
+
 impl Output {
-    /// Starts WASAPI render thread. Unlike legacy Electron UtilityProcess wrapper,
-    /// activation timeout returns `Err(OutputError::ActivationTimeout)` gracefully
-    /// instead of calling `std::process::abort()` so in-process Tauri never crashes.
+    /// Starts WASAPI render thread. Activation timeout returns `Err(OutputError::ActivationTimeout)`
+    /// gracefully instead of calling `std::process::abort()` so in-process Tauri never crashes.
     pub fn start(
         source: RenderSource,
         device: Option<String>,
@@ -151,19 +160,20 @@ impl Output {
             })
             .map_err(|_| OutputError::Failed)?;
         match reply.recv_timeout(Duration::from_secs(2)) {
-            Ok(Ok((mode, device, fallback))) => Ok(Self {
+            Ok(Ok(info)) => Ok(Self {
                 thread: Some(thread),
                 control,
-                mode,
-                device,
-                fallback,
+                mode: info.mode,
+                device: info.device_id,
+                device_name: info.device_name,
+                buffer_frames: info.buffer_frames,
+                fallback: info.fallback,
             }),
             Ok(Err(error)) => {
                 let _ = thread.join();
                 Err(error)
             }
             Err(_) => {
-                // Signal stop and detach the blocked driver activation thread without aborting the app.
                 control.stop.store(true, Ordering::Release);
                 Err(OutputError::ActivationTimeout)
             }
@@ -188,6 +198,7 @@ impl Output {
     pub fn failure(&self) -> Option<OutputError> {
         match self.control.failure.load(Ordering::Acquire) {
             0 => None,
+            x if x == OutputError::DeviceNotFound as u8 => Some(OutputError::DeviceNotFound),
             x if x == OutputError::DeviceInUse as u8 => Some(OutputError::DeviceInUse),
             x if x == OutputError::DeviceInvalidated as u8 => Some(OutputError::DeviceInvalidated),
             x if x == OutputError::UnsupportedFormat as u8 => Some(OutputError::UnsupportedFormat),
@@ -393,7 +404,7 @@ fn run(
     requested: Mode,
     allow_fallback: bool,
     control: &Control,
-    ready: impl FnOnce((Mode, String, Option<OutputError>)) -> bool,
+    ready: impl FnOnce(ReadyInfo) -> bool,
 ) -> Result<()> {
     let format = source.format;
     let _apartment = Apartment::enter()?;
@@ -406,7 +417,8 @@ fn run(
             classified
         }
     })?;
-    let id = endpoint::id(&device)?;
+    let device_id = endpoint::id(&device)?;
+    let device_name = endpoint::friendly_name(&device);
     let (stream, fallback) = match initialize(&device, format, requested) {
         Ok(stream) => (stream, None),
         Err(error)
@@ -422,6 +434,7 @@ fn run(
         Err(error) => return Err(error),
     };
     let mode = stream.mode;
+    let buffer_frames = stream.frames;
     let mut exclusive_clock = if mode == Mode::Exclusive {
         Some(ExclusiveClock::new(&stream.client)?)
     } else {
@@ -445,7 +458,13 @@ fn run(
     unsafe {
         stream.client.Start()?;
     }
-    if !ready((mode, id, fallback)) {
+    if !ready(ReadyInfo {
+        mode,
+        device_id,
+        device_name,
+        buffer_frames,
+        fallback,
+    }) {
         return Ok(());
     }
     let _mmcss = unsafe { AvSetMmThreadCharacteristicsW(w!("Audio"), &mut 0) }

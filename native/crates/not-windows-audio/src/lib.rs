@@ -32,10 +32,18 @@ impl fmt::Display for AudioError {
 
 impl std::error::Error for AudioError {}
 
-pub use dsp::{AudioDspBand, AudioDspInput, AudioDspTarget, AudioVisualization, DspSettings};
+pub use dsp::{
+    AudioDspBand, AudioDspInput, AudioDspTarget, AudioVisualization, DspSettings,
+    EqPresetDefinition, EqSlotConfig, FFT_SPECTRUM_BARS_32, FFT_SPECTRUM_BARS_64, GRAPHIC_HZ,
+    LIVE_WAVEFORM_BARS, PersistentDspState, builtin_eq_presets,
+};
 pub use endpoint::{AudioEndpointInfo, EndpointMonitor};
 pub use engine::{
     PlaybackEngine, PlaybackEvent, PlaybackSnapshot, PlaybackState, TelemetryFrame,
+};
+pub use not_core::playback::{
+    EqSlotId, PlaybackRequestId, RepeatMode, SignalPathReport, SleepTimerMode, SleepTimerStatus,
+    TransportQueueItem,
 };
 pub use output::{Mode as OutputMode, Output, OutputError};
 pub use track::{

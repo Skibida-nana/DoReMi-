@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
     Media::Audio::{
-        DEVICE_STATE, DEVICE_STATE_ACTIVE, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator,
-        IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator, eMultimedia,
-        eRender,
+        DEVICE_STATE, DEVICE_STATE_ACTIVE, EDataFlow, ERole, IAudioClient, IMMDevice,
+        IMMDeviceEnumerator, IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator,
+        WAVEFORMATEX, eMultimedia, eRender,
     },
     System::Com::{
         CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -25,8 +25,6 @@ impl Apartment {
     pub fn enter() -> Result<Self> {
         let should_uninit = unsafe {
             let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
-            // S_OK (0) or S_FALSE (1) MUST be balanced by CoUninitialize().
-            // RPC_E_CHANGED_MODE means COM is already initialized in STA on this thread and MUST NOT call CoUninitialize().
             if hr.is_err() && hr != windows::Win32::Foundation::RPC_E_CHANGED_MODE {
                 hr.ok()?;
             }
@@ -63,6 +61,39 @@ pub fn id(device: &IMMDevice) -> Result<String> {
     unsafe { device.GetId().and_then(owned_string) }
 }
 
+pub fn friendly_name(device: &IMMDevice) -> Option<String> {
+    unsafe {
+        device
+            .OpenPropertyStore(STGM_READ)
+            .and_then(|properties| properties.GetValue(&PKEY_Device_FriendlyName))
+            .and_then(|value| PropVariantToStringAlloc(&value))
+            .and_then(owned_string)
+            .ok()
+    }
+}
+
+struct CoWaveFormatGuard(*mut WAVEFORMATEX);
+impl Drop for CoWaveFormatGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { CoTaskMemFree(Some(self.0.cast())) };
+        }
+    }
+}
+
+pub fn query_mix_format(device: &IMMDevice) -> Option<(u32, u16, u16)> {
+    unsafe {
+        let client: IAudioClient = device.Activate(CLSCTX_ALL, None).ok()?;
+        let ptr = client.GetMixFormat().ok()?;
+        if ptr.is_null() {
+            return None;
+        }
+        let _guard = CoWaveFormatGuard(ptr);
+        let fmt = &*ptr;
+        Some((fmt.nSamplesPerSec, fmt.nChannels, fmt.wBitsPerSample))
+    }
+}
+
 fn owned_string(pointer: PWSTR) -> Result<String> {
     let value = unsafe { pointer.to_string() };
     unsafe { CoTaskMemFree(Some(pointer.0.cast())) };
@@ -75,6 +106,9 @@ pub struct AudioEndpointInfo {
     pub id: String,
     pub name: String,
     pub is_default: bool,
+    pub mix_sample_rate_hz: Option<u32>,
+    pub mix_channels: Option<u16>,
+    pub mix_bits_per_sample: Option<u16>,
 }
 
 #[implement(IMMNotificationClient)]
@@ -140,10 +174,14 @@ impl EndpointMonitor {
         self.changed.swap(false, Ordering::AcqRel)
     }
 
-    pub fn list(&self) -> Result<Vec<AudioEndpointInfo>> {
-        let default = endpoint(&self.enumerator, None)
+    pub fn default_id(&self) -> Option<String> {
+        endpoint(&self.enumerator, None)
             .and_then(|device| id(&device))
-            .ok();
+            .ok()
+    }
+
+    pub fn list(&self) -> Result<Vec<AudioEndpointInfo>> {
+        let default = self.default_id();
         let devices = unsafe {
             self.enumerator
                 .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?
@@ -151,19 +189,16 @@ impl EndpointMonitor {
         let mut result = Vec::new();
         for i in 0..unsafe { devices.GetCount()? }.min(256) {
             let device = unsafe { devices.Item(i)? };
-            let id = id(&device)?;
-            let name = unsafe {
-                device
-                    .OpenPropertyStore(STGM_READ)
-                    .and_then(|properties| properties.GetValue(&PKEY_Device_FriendlyName))
-                    .and_then(|value| PropVariantToStringAlloc(&value))
-                    .and_then(owned_string)
-                    .unwrap_or_else(|_| id.clone())
-            };
+            let dev_id = id(&device)?;
+            let name = friendly_name(&device).unwrap_or_else(|| dev_id.clone());
+            let mix = query_mix_format(&device);
             result.push(AudioEndpointInfo {
-                is_default: default.as_ref() == Some(&id),
-                id,
+                is_default: default.as_ref() == Some(&dev_id),
+                id: dev_id,
                 name,
+                mix_sample_rate_hz: mix.map(|m| m.0),
+                mix_channels: mix.map(|m| m.1),
+                mix_bits_per_sample: mix.map(|m| m.2),
             });
         }
         Ok(result)

@@ -61,8 +61,14 @@ pub struct AudioTrackInfo {
 #[serde(rename_all = "camelCase")]
 pub struct AudioOutputInfo {
     pub device_id: String,
+    pub device_name: Option<String>,
     pub mode: String,
     pub fallback_reason: Option<String>,
+    pub sample_rate_hz: u32,
+    pub valid_bits: u32,
+    pub container_bits: u32,
+    pub channels: u32,
+    pub buffer_frames: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -402,6 +408,7 @@ impl AudioTrack {
             self.buffer.high_watermark_frames,
         )
         .map_err(|error| AudioError::new(error.code(), "Failed to start WASAPI output"))?;
+        let (_, valid_bits, container_bits) = encoding_details(format.encoding());
         let info = AudioOutputInfo {
             mode: if output.mode == Mode::Exclusive {
                 "exclusive"
@@ -410,7 +417,13 @@ impl AudioTrack {
             }
             .into(),
             device_id: output.device.clone(),
+            device_name: output.device_name.clone(),
             fallback_reason: output.fallback.map(|error| error.code().into()),
+            sample_rate_hz: format.sample_rate_hz(),
+            valid_bits,
+            container_bits,
+            channels: u32::from(format.channels()),
+            buffer_frames: output.buffer_frames,
         };
         self.output = Some(output);
         self.state = if self.eof {

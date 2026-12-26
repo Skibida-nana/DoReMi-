@@ -115,6 +115,7 @@ fn real_wasapi_playback_seek_transitions_telemetry_and_exclusive_probe() {
             if let PlaybackEvent::TrackEnded {
                 generation,
                 track_path,
+                ..
             } = ev
             {
                 ended_clone.lock().unwrap().push((generation, track_path));
