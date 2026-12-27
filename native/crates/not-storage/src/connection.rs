@@ -94,6 +94,34 @@ impl StorageDb {
             Ok(())
         })
     }
+
+    /// Safely migrates a read-only source DB into `self.path` by temporarily releasing
+    /// the Windows file lock on `self.conn` and reopening atomically after promotion.
+    pub fn replace_with_migrated_source(
+        &self,
+        source_ro_db: &Path,
+        backup_dir: &Path,
+    ) -> Result<crate::migration_service::MigrationVerificationReport, StorageError> {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("Storage mutex poisoned".into()))?;
+        *guard = Connection::open_in_memory()?;
+        let report = crate::migration_service::migrate_database_to_isolated_target(
+            source_ro_db,
+            &self.path,
+            backup_dir,
+        )?;
+        let reopened = Connection::open(&self.path)?;
+        reopened.busy_timeout(Duration::from_millis(5000))?;
+        reopened.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;",
+        )?;
+        *guard = reopened;
+        Ok(report)
+    }
 }
 
 pub fn verify_connection_integrity(conn: &Connection) -> Result<IntegrityReport, StorageError> {
