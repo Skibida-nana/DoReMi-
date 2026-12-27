@@ -1,0 +1,37 @@
+{
+  "milestone": "M03",
+  "gate": "G03",
+  "generatedAt": "2026-12-27T06:42:00Z",
+  "branch": "feature/not-2.0-m03-native-runtime",
+  "artifacts": {
+    "mainExecutable": {
+      "path": "qa/packaged/not-2.0-m03-native-reference/not-2-m03-native.exe",
+      "sizeBytes": 13366784,
+      "sizeMiB": 12.75,
+      "sha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903"
+    },
+    "nsisInstaller": {
+      "path": "qa/packaged/not-2.0-m03-native-reference/NOT-2.0-M03-Native-x64-setup.exe",
+      "sizeBytes": 5169923,
+      "sizeMiB": 4.93,
+      "sha256": "EA65981EDE8C67439DFEBCE444711A5E7EBFECE78942C1020A86C2CD40277C5B"
+    }
+  },
+  "runtimeDependencies": {
+    "electronPresent": false,
+    "nodeRuntimePresent": false,
+    "napiPresent": false,
+    "devServerPresent": false,
+    "ffmpegRuntimePresent": false,
+    "signingStatus": "unsigned-qa-reference",
+    "toolchain": "rustc 1.100.1 / Tauri 2.13.1 / Vite 6.4.6 / WebView2 Evergreen"
+  },
+  "protectedBaselinesUnchanged": {
+    "v120InstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "prodLibraryDbSha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19",
+    "m00BackupDbSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "m02ExeSha256": "7CBD923A77DAD1B22ABA6DEB3C509F69A8750C5AC916D6711D1B54E5AC8B37C3",
+    "m02InstallerSha256": "E926EDCEAFB6873A037F5AF17D12611A25D2DF0DB99B5E33417022921AD2936B",
+    "androidRepoHead": "637f740299bfe7c158b9f8958e4cd8f22403fc29"
+  }
+}

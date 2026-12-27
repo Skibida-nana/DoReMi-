@@ -1,0 +1,239 @@
+{
+  "capturedAt": "2026-12-27T06:39:06.442Z",
+  "results": [
+    {
+      "name": "01-home-editorial-dark-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 457541,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\01-home-editorial-dark-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.601,
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 7,
+        "route": "home",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "02-home-editorial-light-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 497008,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\02-home-editorial-light-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.601,
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 7,
+        "route": "home",
+        "themeMode": "light",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "03-now-playing-standard-dark-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 407248,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\03-now-playing-standard-dark-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.601,
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "04-now-playing-standard-light-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 355492,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\04-now-playing-standard-light-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.601,
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "light",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "05-focus-vinyl-dark-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 717687,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\05-focus-vinyl-dark-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 1.479,
+        "displayMode": "focus",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 0.659
+      }
+    },
+    {
+      "name": "06-focus-vinyl-1920x1080",
+      "winDims": "1936 x 1119",
+      "sizeBytes": 1386441,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\06-focus-vinyl-1920x1080.png",
+      "domReport": {
+        "discToViewportHeightRatio": 1.5,
+        "displayMode": "focus",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 0.658
+      }
+    },
+    {
+      "name": "07-focus-vinyl-1024x680",
+      "winDims": "1040 x 719",
+      "sizeBytes": 558336,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\07-focus-vinyl-1024x680.png",
+      "domReport": {
+        "discToViewportHeightRatio": 1.213,
+        "displayMode": "focus",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 680,
+          "width": 1024
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 0.657
+      }
+    },
+    {
+      "name": "08-orbital-closed-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 399656,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\08-orbital-closed-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.551,
+        "displayMode": "orbital",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "09-orbital-lyrics-open-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 414730,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\09-orbital-lyrics-open-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.518,
+        "displayMode": "orbital",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "10-audio-lab-qa-1280x720",
+      "winDims": "1296 x 759",
+      "sizeBytes": 99223,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\10-audio-lab-qa-1280x720.png",
+      "domReport": {
+        "discToViewportHeightRatio": 0.601,
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "lab",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0,
+        "visibleLabelAreaFraction": 1
+      }
+    },
+    {
+      "name": "11-mini-player-standard",
+      "winDims": "380 x 145",
+      "sizeBytes": 22600,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\11-mini-player-standard.png",
+      "domReport": null
+    },
+    {
+      "name": "12-mini-player-compact",
+      "winDims": "276 x 69",
+      "sizeBytes": 9094,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\12-mini-player-compact.png",
+      "domReport": null
+    },
+    {
+      "name": "13-focus-vinyl-fullscreen",
+      "winDims": "1920 x 1080",
+      "sizeBytes": 1365589,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m03\\screenshots\\13-focus-vinyl-fullscreen.png",
+      "domReport": {
+        "discToViewportHeightRatio": 1.5,
+        "displayMode": "focus",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 1080,
+          "width": 1920
+        },
+        "vinylMountCount": 1,
+        "visibleLabelAreaFraction": 0.658
+      }
+    }
+  ]
+}

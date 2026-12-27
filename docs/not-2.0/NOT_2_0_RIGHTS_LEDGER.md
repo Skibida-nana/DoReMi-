@@ -25,3 +25,10 @@
 - **Windows `THIRD_PARTY_NOTICES.md` & `electron-builder.yml` (`db76bf4`)**: Added `symphonia` (`MPL-2.0`), `encoding_rs` (`Apache-2.0 OR MIT`), `electron-updater` (`MIT`), and `@mgz-dev/alac/NOTICE` (`ALAC_NOTICE_PACKAGED=True` in `win-unpacked/resources/licenses/@mgz-dev/alac/NOTICE`).
 - **Android `THIRD_PARTY_NOTICES.md` (`c77bc5c`)**: Added AndroidX, Media3 (`Apache-2.0`), ZXing (`Apache-2.0`), and Rust JNI (`symphonia` MPL-2.0, `encoding_rs`, `jni`) notices.
 - **`public/assets/aistudio/`**: Untouched (`REVIEW_REQUIRED` quarantine before any public distribution).
+
+---
+
+## M03 Compliance Update (2026-12-27 · `feature/not-2.0-m03-native-runtime`)
+- **`rusty-opus` (`1.2.3`)**: Pure-Rust Opus decoder added to `not-audio` under **`BSD-3-Clause`** (`zero` C/FFmpeg dependency); must be included in `THIRD_PARTY_NOTICES.md` at M09 release packaging.
+- **Symphonia Lossy Decoders (`0.5.5`)**: Enabled `mp3`, `mpa`, `aac`, `ogg`, `vorbis`, `mkv` alongside `flac`, `alac`, `wav`, `aiff`, `isomp4`, `pcm`, `adpcm` (`MPL-2.0`, `NOTICE_REQUIRED`).
+- **Tauri 2.13.1 & `windows` (`0.58.0`)**: MIT / Apache-2.0 (`NOTICE_REQUIRED` via Cargo SBOM at M09). Zero Electron, Node.js, or FFmpeg runtime binaries packaged in `qa/packaged/not-2.0-m03-native-reference/`.

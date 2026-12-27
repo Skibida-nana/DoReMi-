@@ -1,0 +1,21 @@
+{
+  "auditedAt": "2026-12-27T06:39:13.201Z",
+  "capabilitiesClean": true,
+  "mainPermissionsCount": 13,
+  "miniPermissionsCount": 9,
+  "cspStrict": true,
+  "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob: asset: http://asset.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'none'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';",
+  "isolationGuardExitCode": 91,
+  "isolationGuardPassed": true,
+  "electronPresent": false,
+  "nodeRuntimePresent": false,
+  "napiPresent": false,
+  "ffmpegDevPathPresent": false,
+  "protectedHashes": {
+    "prodLibraryDbSha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19",
+    "m00BackupDbSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "v120InstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m02ExeSha256": "7CBD923A77DAD1B22ABA6DEB3C509F69A8750C5AC916D6711D1B54E5AC8B37C3",
+    "m02InstallerSha256": "E926EDCEAFB6873A037F5AF17D12611A25D2DF0DB99B5E33417022921AD2936B"
+  }
+}

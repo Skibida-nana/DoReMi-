@@ -50,3 +50,12 @@
 - **`M02-UPD-001` (`OWNER_DECISION_M09`)**: Stock `tauri-plugin-updater` provides Ed25519 signed full NSIS updates (`~8–12 MiB` projected) without built-in `.blockmap` deltas (`ADR-007`).
 - **`M02-UI-P0` (`LOGGED_FOR_M06`)**: UI Audit across 36 real screenshots logged P0 defects to fix in M06: Android Now Playing Light Mode contrast + fallback artwork purple blob, Windows Orbital error banner collision, Android landscape Home MiniPlayer overlap, Windows dark MiniPlayer bleed-through, Android Library 6-row chrome bloat + mixed VI/EN i18n, and duplicate global `keydown` handler in `App.tsx`.
 - **Carried Physical Pending (`STG0-16`)**: Physical USB DAC (Exclusive 192/384 kHz) & Honor X9e Pro (Wi-Fi mDNS, QR camera, DHCP swap, 2h soak, 24h reconnect) remain pending physical UAT.
+
+---
+
+## M03 Update (2026-12-27 · `feature/not-2.0-m03-native-runtime`)
+- **`M02-AUDIO-001` (`RESOLVED_IN_M03`)**: Enabled all 7 protected codecs (`FLAC`, `ALAC`, `WAV PCM`, `MP3`, `AAC`, `OGG Vorbis`, `Opus` via `rusty-opus 1.2.3`) in `not-audio` with zero runtime FFmpeg; verified 3/3 suites in `m03_codec_matrix.rs`.
+- **`M03-COM-001` (`RESOLVED_IN_M03`)**: Fixed COM `Apartment(bool)` in `not-windows-audio/src/endpoint.rs` to call `CoUninitialize()` only when `CoInitializeEx()` succeeded (`S_OK`), preventing STA corruption on WebView2 threads.
+- **`M03-VIS-001` (`RESOLVED_IN_M03`)**: Fixed Sev0 missing right-chord/right-region parent containers for `FocusMinimalLyrics` (`focus-group-lyrics`) and `OrbitalMinimalLyrics` (`orbital-lyrics-panel`) in `tauri-m03/src/App.tsx`; re-verified **13/13 PASS** on real WebView2 screenshots.
+- **`M03-VIS-002` (`LOGGED_FOR_M06`, Sev3)**: Non-blocking visual polish items noted by Visual Heritage Auditor: dim `orbital-horizontal` wave behind lower muted Orbital lyrics (`09`), and refine M03 reference header overlap over Focus tonearm shaft (`05`/`07`).
+- **Carried Physical / Time Pending (`STG0-16`)**: External USB DAC bit-perfect hardware test, physical Honor X9e Pro UAT, OS `125%/150%` DPI toggle, and 2-hour continuous soak remain `NOT_RUN / PHYSICAL_PENDING`.

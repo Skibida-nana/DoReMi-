@@ -1,0 +1,13 @@
+Metric,Tauri_M03_Native_Ref,Tauri_M02_POC,Windows_M01_R11_Electron,Scope_Note
+Cold_Start_Median_ms,419.99,390.63,N/A,M03 includes full SMTC+React Heritage UI; M02 was minimal POC
+Warm_Start_Median_ms,421.1,393.18,N/A,Stripped PATH standalone execution
+Idle_Working_Set_MiB,382.63,380.87,N/A,Full process tree including WebView2
+Idle_Private_Memory_MiB,261.81,224.75,N/A,Full process tree including WebView2
+Idle_CPU_Pct,0,0.25,N/A,4s idle sampling window
+Playback_VizOff_Working_Set_MiB,384.82,N/A,N/A,Native Rust WASAPI FLAC playback on lab route
+Playback_VizOff_CPU_Pct,10.36,N/A,N/A,Telemetry off-screen / no canvas
+Playback_Focus_VizOn_Working_Set_MiB,427.57,N/A,N/A,Focus Vinyl 260-bar FFT + curved LRC + VinylTurntable
+Playback_Focus_VizOn_CPU_Pct,30.94,N/A,N/A,64-band Rust FFT Channel active
+Main_Executable_MiB,12.75,16.15,N/A,Single native binary without Electron/Node/N-API
+Installer_Size_MiB,4.93,6.29,N/A,NSIS currentUser bundle
+Residual_Processes_After_Exit,0,0,0,Clean shutdown verified

@@ -1,5 +1,10 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 GATE G03 (`M03_TECHNICAL_PASS_PHYSICAL_PENDING` · DỪNG CHỜ PRODUCT OWNER DUYỆT TRƯỚC M04):**
+  1. Product Owner xem xét [`docs/not-2.0/m03/NOT_2_0_M03_GATE_VERDICT.md`](../docs/not-2.0/m03/NOT_2_0_M03_GATE_VERDICT.md), [`docs/not-2.0/m03/NOT_2_0_M03_VISUAL_HERITAGE_VERIFICATION.md`](../docs/not-2.0/m03/NOT_2_0_M03_VISUAL_HERITAGE_VERIFICATION.md) (kèm 13 ảnh chụp WebView2 thật tại `docs/not-2.0/m03/screenshots/`), và [`docs/not-2.0/m03/NOT_2_0_M03_TO_M04_HANDOFF.md`](../docs/not-2.0/m03/NOT_2_0_M03_TO_M04_HANDOFF.md).
+  2. Thử nghiệm thực tế (tùy chọn trước M04): chạy [`qa/packaged/not-2.0-m03-native-reference/not-2-m03-native.exe`](../qa/packaged/not-2.0-m03-native-reference/not-2-m03-native.exe) trên USB DAC ngoài, DPI `125%/150%`, và soak 2 giờ.
+  3. Khi Product Owner phê duyệt **G03**, bắt đầu **M04 — Rust Library & SQLite Migration** từ nhánh `feature/not-2.0-m03-native-runtime` (giữ nguyên `isolation.rs` guard `exit 91`).
+
 - **NỐT 2.0 M03 IN PROGRESS (`ANTIGRAVITY_ONLY` · Branch `feature/not-2.0-m03-native-runtime` · Target Gate `G03`):**
   1. **Đã hoàn thành:** `M03-R00` (Preflight, chốt M02 commit `e67113e`, xác minh SHA-256 bảo vệ dữ liệu) & `M03-D00` (`NOT_2_0_DESIGN_HERITAGE_LOCK.md` + `NOT_2_0_DESIGN_DECISION_LEDGER.md` + cập nhật 7 tài liệu kế hoạch/verdict/handoff).
   2. **Đang triển khai tiếp theo (`M03-R01..R14`):** Củng cố Native Rust Audio Crates (`not-audio`, `not-core`, `not-windows-audio`), mở rộng đầy đủ codec thuộc protected scope (`FLAC`, `ALAC`, `WAV`, `MP3`, `AAC`, `OGG Vorbis`, `Opus`), hoàn thiện `PlaybackEngine` + WASAPI + DSP/EQ/ReplayGain/Signal Path + Telemetry/Waveform/Spectrum + Typed Platform Adapter + Tauri Desktop Shell (`SMTC`, `NỐT Mini` secondary window, tray, single-instance) + Shared Renderer Compatibility theo `NOT_2_0_DESIGN_HERITAGE_LOCK.md`, benchmark, stress test, đóng gói `qa/packaged/not-2.0-m03-native-reference/` và dừng tại Gate **G03** (không tự chuyển M04).

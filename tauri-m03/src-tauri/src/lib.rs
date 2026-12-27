@@ -27,6 +27,9 @@ struct CliFlags {
     data_dir: Option<PathBuf>,
     fixtures_dir: Option<PathBuf>,
     viewport: Option<(u32, u32)>,
+    fullscreen: bool,
+    url_query: Option<String>,
+    open_mini: Option<String>,
     external_files: Vec<String>,
 }
 
@@ -38,17 +41,26 @@ fn parse_cli_flags() -> CliFlags {
         data_dir: None,
         fixtures_dir: None,
         viewport: None,
+        fullscreen: false,
+        url_query: None,
+        open_mini: None,
         external_files: Vec::new(),
     };
     for arg in args.iter().skip(1) {
         if arg == "--smoke" {
             flags.smoke = true;
+        } else if arg == "--fullscreen" {
+            flags.fullscreen = true;
         } else if let Some(v) = arg.strip_prefix("--smoke-hold-ms=") {
             flags.smoke_hold_ms = v.parse().unwrap_or(0);
         } else if let Some(v) = arg.strip_prefix("--data-dir=") {
             flags.data_dir = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--fixtures-dir=") {
             flags.fixtures_dir = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--url-query=") {
+            flags.url_query = Some(v.to_string());
+        } else if let Some(v) = arg.strip_prefix("--open-mini=") {
+            flags.open_mini = Some(v.to_string());
         } else if let Some(v) = arg.strip_prefix("--viewport=") {
             if let Some((w, h)) = v.split_once('x')
                 && let (Ok(pw), Ok(ph)) = (w.parse::<u32>(), h.parse::<u32>())
@@ -174,6 +186,9 @@ pub fn run() {
     let smoke_mode = flags.smoke;
     let smoke_hold_ms = flags.smoke_hold_ms;
     let cli_viewport = flags.viewport;
+    let cli_fullscreen = flags.fullscreen;
+    let cli_url_query = flags.url_query;
+    let cli_open_mini = flags.open_mini;
 
     let builder = tauri::Builder::default()
         .manage(runtime_state)
@@ -235,10 +250,24 @@ pub fn run() {
                 if let Some((w, h)) = cli_viewport {
                     let _ = main_win.set_size(tauri::LogicalSize::new(w, h));
                 }
+                if cli_fullscreen {
+                    let _ = main_win.set_fullscreen(true);
+                }
+                if let Some(q) = cli_url_query {
+                    let clean_q = q.trim_start_matches('?').replace('\'', "");
+                    let _ = main_win.eval(&format!("window.location.replace('/?{clean_q}');"));
+                }
                 if let Ok(hwnd) = main_win.hwnd() {
                     let controller = smtc::SmtcController::attach(app.handle(), hwnd.0 as isize);
                     let _ = smtc_slot.set(controller);
                 }
+            }
+            if let Some(mini_mode) = cli_open_mini {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    let _ = m03::mini_player_open(handle, Some(mini_mode), Some(true));
+                });
             }
 
             // 1. Tray Integration

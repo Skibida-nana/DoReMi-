@@ -1,7 +1,7 @@
 # NỐT 2.0 — MASTER EXECUTION PLAN
 ## Product Evolution · Native Architecture Migration · Stable Release
 
-Ngày lập 26/12/2026 (VN) | Revision 1.0 | PROPOSED — chờ Product Owner duyệt phạm vi. NỐT 2.0 là tên chương trình; số version Windows/Android chốt ở M00 theo tag/versionCode thực tế. Đây là kế hoạch, không phải kết quả chạy hoặc PASS.
+Ngày lập 26/12/2026 (VN) | Revision 1.2 (M03 Gate G03 Complete: `M03_TECHNICAL_PASS_PHYSICAL_PENDING`, 2026-12-27) | Design Direction: `NỐT DESIGN EVOLUTION` (`NOT_2_0_DESIGN_HERITAGE_LOCK.md`). Đây là kế hoạch, không phải kết quả chạy hoặc PASS.
 
 ## 0. Quyết định điều hành
 

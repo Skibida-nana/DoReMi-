@@ -44,6 +44,18 @@
 
 ---
 
+## M03 Native Runtime Traceability Update (2026-12-27 · Gate G03)
+
+| ID | M03 Tauri/Rust Status | Evidence |
+|---|---|---|
+| `F01`, `F11`, `F12`, `F14`, `F15` | `VERIFIED_HERITAGE_LOCKED` (Shared Renderer in `tauri-m03`) | `13/13` real WebView2 screenshots (`NOT_2_0_M03_VISUAL_HERITAGE_VERIFICATION.md`) |
+| `F18`, `F20`, `F23`, `F24`, `F26`, `F29` | `IMPLEMENTED_VERIFIED_M03` (Rust Core + Tauri IPC + SMTC + ACRA) | `44/44` native workspace + `9/9` shell tests PASS; DAC hardware `PHYSICAL_PENDING` |
+| `F02..F10`, `F13`, `F16`, `F17`, `F19`, `F27` | `DEFERRED_M04` (QA fixtures used in M03; prod DB isolated `exit 91`) | `feature_get_domain_status` |
+| `F25` | `DEFERRED_M05` (Host POC preserved from M02; full migration M05) | `feature_get_domain_status` |
+| `F30`, `F31`, `F32` | `FEATURE_FROZEN` (WAN, Google Drive, Recap explicitly blocked) | `feature_assert_not_frozen` PASS |
+
+---
+
 ## M01 Update (2026-12-26)
 - **Database & Library (`L01–L09`)**: Android `NotLibraryDatabase` v2 (`6409291`), `removeTracksFromLibrary`, Windows SQLite/backup tests (7/7 PASS) -> `VERIFIED_WORKING` (automated), clone restore verified.
 - **Connect & Network (`N01–N12`)**: Dynamic stream target resolution, `LanDirectProvider.refreshListenAddresses()`, active-transport disconnect, 1s LAN probe, badge unlatch (`f0cbfea`, `b964f6b`) -> `IMPLEMENTED_NOT_VERIFIED` on physical Honor/DHCP/24h; `VERIFIED_WORKING` in automated suites.
