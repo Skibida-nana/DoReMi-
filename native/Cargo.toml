@@ -2,6 +2,7 @@
 members = [
   "crates/not-audio",
   "crates/not-core",
+  "crates/not-storage",
   "crates/not-windows",
   "crates/not-windows-audio",
 ]
