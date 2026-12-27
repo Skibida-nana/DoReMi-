@@ -203,12 +203,26 @@ export function installTauriLosslessApi(opts?: TauriMiniBridgeOptions): void {
           latestPlayback =
             snap.state === 'playing' ? await notTauriApi.pause() : await notTauriApi.resume();
           break;
-        case 'next':
-          latestPlayback = await notTauriApi.next();
+        case 'next': {
+          const q = await notTauriApi.getQueueState();
+          if (q.current) {
+            await notTauriApi.queueNext();
+            latestPlayback = await notTauriApi.getPlaybackSnapshot();
+          } else {
+            latestPlayback = await notTauriApi.next();
+          }
           break;
-        case 'previous':
-          latestPlayback = await notTauriApi.previous();
+        }
+        case 'previous': {
+          const q = await notTauriApi.getQueueState();
+          if (q.current) {
+            await notTauriApi.queuePrevious();
+            latestPlayback = await notTauriApi.getPlaybackSnapshot();
+          } else {
+            latestPlayback = await notTauriApi.previous();
+          }
           break;
+        }
         case 'seek':
           if (typeof action.value === 'number') {
             latestPlayback = await notTauriApi.seek(action.value);
