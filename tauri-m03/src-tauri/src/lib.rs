@@ -1,0 +1,420 @@
+pub mod commands;
+pub mod isolation;
+pub mod m03;
+pub mod smtc;
+
+use std::{
+    env,
+    path::PathBuf,
+    sync::{Arc, Mutex, OnceLock},
+    time::Instant,
+};
+
+use not_windows_audio::{PlaybackEngine, PlaybackEvent, TelemetryFrame};
+use tauri::{
+    Emitter, Manager, RunEvent,
+    ipc::Channel,
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+use commands::AppRuntimeState;
+
+struct CliFlags {
+    smoke: bool,
+    smoke_hold_ms: u64,
+    data_dir: Option<PathBuf>,
+    fixtures_dir: Option<PathBuf>,
+    viewport: Option<(u32, u32)>,
+    external_files: Vec<String>,
+}
+
+fn parse_cli_flags() -> CliFlags {
+    let args: Vec<String> = env::args().collect();
+    let mut flags = CliFlags {
+        smoke: env::var("NOT_M03_SMOKE").is_ok_and(|v| v == "1"),
+        smoke_hold_ms: 0,
+        data_dir: None,
+        fixtures_dir: None,
+        viewport: None,
+        external_files: Vec::new(),
+    };
+    for arg in args.iter().skip(1) {
+        if arg == "--smoke" {
+            flags.smoke = true;
+        } else if let Some(v) = arg.strip_prefix("--smoke-hold-ms=") {
+            flags.smoke_hold_ms = v.parse().unwrap_or(0);
+        } else if let Some(v) = arg.strip_prefix("--data-dir=") {
+            flags.data_dir = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--fixtures-dir=") {
+            flags.fixtures_dir = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--viewport=") {
+            if let Some((w, h)) = v.split_once('x')
+                && let (Ok(pw), Ok(ph)) = (w.parse::<u32>(), h.parse::<u32>())
+            {
+                flags.viewport = Some((pw.clamp(960, 3840), ph.clamp(640, 2160)));
+            }
+        } else if !arg.starts_with("--") {
+            if let Ok(clean) = commands::validate_audio_path(arg) {
+                flags.external_files.push(clean);
+            }
+        }
+    }
+    flags
+}
+
+fn find_repo_root() -> Option<PathBuf> {
+    let mut cur = env::current_exe().ok()?.parent()?.to_path_buf();
+    for _ in 0..8 {
+        if cur.join("qa").join("fixtures").join("not-2.0-m03-codecs").exists()
+            || cur.join("qa").join("fixtures").join("not-2.0-m02-audio").exists()
+        {
+            return Some(cur);
+        }
+        if !cur.pop() {
+            break;
+        }
+    }
+    let cwd = env::current_dir().ok()?;
+    let mut cur = cwd;
+    for _ in 0..5 {
+        if cur.join("qa").join("fixtures").join("not-2.0-m03-codecs").exists()
+            || cur.join("qa").join("fixtures").join("not-2.0-m02-audio").exists()
+        {
+            return Some(cur);
+        }
+        if !cur.pop() {
+            break;
+        }
+    }
+    None
+}
+
+pub fn run() {
+    let boot_started = Instant::now();
+    let flags = parse_cli_flags();
+
+    // MANDATORY PREFLIGHT ISOLATION GUARD BEFORE ANY TAURI / SQLITE / FILE INIT
+    let profile = match isolation::init_isolated_profile(flags.data_dir.clone()) {
+        Ok(p) => p,
+        Err(err) => {
+            eprintln!("FATAL PREFLIGHT GUARD FAILURE: {err}");
+            std::process::exit(91);
+        }
+    };
+
+    let repo_root = find_repo_root();
+    let default_fixtures_dir = flags.fixtures_dir.clone().unwrap_or_else(|| {
+        repo_root
+            .as_ref()
+            .map(|r| {
+                let m03_dir = r.join("qa").join("fixtures").join("not-2.0-m03-codecs");
+                if m03_dir.exists() {
+                    m03_dir
+                } else {
+                    r.join("qa").join("fixtures").join("not-2.0-m02-audio")
+                }
+            })
+            .unwrap_or_else(|| profile.data_dir.join("fixtures"))
+    });
+    let m02_fixtures_dir = repo_root
+        .as_ref()
+        .map(|r| r.join("qa").join("fixtures").join("not-2.0-m02-audio"))
+        .unwrap_or_else(|| profile.data_dir.join("fixtures-m02"));
+    let telemetry_channels: Arc<Mutex<std::collections::HashMap<String, Channel<TelemetryFrame>>>> =
+        Arc::new(Mutex::new(std::collections::HashMap::new()));
+    let telemetry_channel_cb = Arc::clone(&telemetry_channels);
+    let app_handle_slot: Arc<Mutex<Option<tauri::AppHandle>>> = Arc::new(Mutex::new(None));
+    let app_handle_for_events = Arc::clone(&app_handle_slot);
+    let smtc_slot: Arc<OnceLock<Arc<smtc::SmtcController>>> = Arc::new(OnceLock::new());
+    let smtc_for_events = Arc::clone(&smtc_slot);
+
+    let engine = PlaybackEngine::spawn(
+        Some(Arc::new(move |ev| {
+            if let PlaybackEvent::StateChanged { ref snapshot } = ev
+                && let Some(controller) = smtc_for_events.get()
+            {
+                controller.update_from_snapshot(snapshot);
+            }
+            if let Some(handle) = app_handle_for_events.lock().unwrap().as_ref() {
+                let _ = handle.emit("playback:event", &ev);
+            }
+        })),
+        Some(Arc::new(move |frame| {
+            for ch in telemetry_channel_cb.lock().unwrap().values() {
+                let _ = ch.send(frame.clone());
+            }
+        })),
+    )
+    .expect("spawn native Rust PlaybackEngine");
+
+    let initial_selected: std::collections::HashSet<PathBuf> = flags
+        .external_files
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+
+    let runtime_state = AppRuntimeState {
+        selected_audio_paths: Mutex::new(initial_selected),
+        pending_external_files: Mutex::new(flags.external_files.clone()),
+        profile: profile.clone(),
+        engine: Mutex::new(engine),
+        smtc: smtc_slot.clone(),
+        telemetry_channels,
+        user_telemetry_wanted: Mutex::new(true),
+        waveform_jobs: m03::WaveformJobs::default(),
+        analyze_jobs: m03::AnalyzeJobs::default(),
+        shortcuts_registered: Mutex::new(Vec::new()),
+        tray_ready: Mutex::new(false),
+        default_fixtures_dir: default_fixtures_dir.clone(),
+        m02_fixtures_dir,
+    };
+
+    let smoke_mode = flags.smoke;
+    let smoke_hold_ms = flags.smoke_hold_ms;
+    let cli_viewport = flags.viewport;
+
+    let builder = tauri::Builder::default()
+        .manage(runtime_state)
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+            let mut opened = Vec::new();
+            let state = app.state::<AppRuntimeState>();
+            for arg in argv.iter().skip(1) {
+                if !arg.starts_with("--")
+                    && let Ok(clean) = commands::validate_audio_path(arg)
+                {
+                    state.selected_audio_paths.lock().unwrap().insert(PathBuf::from(&clean));
+                    opened.push(clean);
+                }
+            }
+            if !opened.is_empty() {
+                state.pending_external_files.lock().unwrap().extend(opened.clone());
+                let _ = app.emit("shell:external-files", &opened);
+            }
+            let _ = app.emit(
+                "shell:single-instance",
+                serde_json::json!({ "argv": argv, "cwd": cwd }),
+            );
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        let key = shortcut.to_string();
+                        let state = app.state::<AppRuntimeState>();
+                        if key.contains("MediaPlayPause") {
+                            let engine = state.engine.lock().unwrap();
+                            if let Ok(snap) = engine.snapshot() {
+                                if snap.state == not_windows_audio::PlaybackState::Playing {
+                                    let _ = engine.pause();
+                                } else {
+                                    let _ = engine.resume();
+                                }
+                            }
+                        } else if key.contains("MediaTrackNext") {
+                            let _ = state.engine.lock().unwrap().next();
+                        } else if key.contains("MediaTrackPrevious") {
+                            let _ = state.engine.lock().unwrap().previous();
+                        }
+                        let _ = app.emit("shell:media-shortcut", key);
+                    }
+                })
+                .build(),
+        )
+        .setup(move |app| {
+            *app_handle_slot.lock().unwrap() = Some(app.handle().clone());
+
+            if let Some(main_win) = app.get_webview_window("main") {
+                if let Some((w, h)) = cli_viewport {
+                    let _ = main_win.set_size(tauri::LogicalSize::new(w, h));
+                }
+                if let Ok(hwnd) = main_win.hwnd() {
+                    let controller = smtc::SmtcController::attach(app.handle(), hwnd.0 as isize);
+                    let _ = smtc_slot.set(controller);
+                }
+            }
+
+            // 1. Tray Integration
+            if let Ok(show_i) = MenuItem::with_id(app, "tray_show", "Show / Hide NỐT POC", true, None::<&str>)
+                && let Ok(pp_i) = MenuItem::with_id(app, "tray_play_pause", "Play / Pause", true, None::<&str>)
+                && let Ok(next_i) = MenuItem::with_id(app, "tray_next", "Next Track", true, None::<&str>)
+                && let Ok(quit_i) = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)
+                && let Ok(menu) = Menu::with_items(app, &[&show_i, &pp_i, &next_i, &quit_i])
+            {
+                let mut tb = TrayIconBuilder::with_id("not-m03-tray")
+                    .menu(&menu)
+                    .tooltip("NỐT 2.0 M03 Native Reference");
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    tb = tb.icon(icon);
+                }
+                if tb
+                    .on_menu_event(|app, event| {
+                        let id = event.id.as_ref();
+                        let _ = app.emit("shell:tray-action", id);
+                        match id {
+                            "tray_show" => {
+                                if let Some(w) = app.get_webview_window("main") {
+                                    if w.is_visible().unwrap_or(true) {
+                                        let _ = w.hide();
+                                    } else {
+                                        let _ = w.show();
+                                        let _ = w.set_focus();
+                                    }
+                                }
+                            }
+                            "tray_play_pause" => {
+                                let state = app.state::<AppRuntimeState>();
+                                let engine = state.engine.lock().unwrap();
+                                if let Ok(s) = engine.snapshot() {
+                                    if s.state == not_windows_audio::PlaybackState::Playing {
+                                        let _ = engine.pause();
+                                    } else {
+                                        let _ = engine.resume();
+                                    }
+                                }
+                            }
+                            "tray_next" => {
+                                let state = app.state::<AppRuntimeState>();
+                                let _ = state.engine.lock().unwrap().next();
+                            }
+                            "tray_quit" => {
+                                app.exit(0);
+                            }
+                            _ => {}
+                        }
+                    })
+                    .build(app)
+                    .is_ok()
+                {
+                    *app.state::<AppRuntimeState>().tray_ready.lock().unwrap() = true;
+                }
+            }
+
+            // 2. Media global shortcuts (best-effort non-fatal if held by another app)
+            let mut reg = Vec::new();
+            for key in ["MediaPlayPause", "MediaTrackNext", "MediaTrackPrevious"] {
+                if app.global_shortcut().register(key).is_ok() {
+                    reg.push(key.to_string());
+                }
+            }
+            *app.state::<AppRuntimeState>()
+                .shortcuts_registered
+                .lock()
+                .unwrap() = reg;
+
+            // 4. Optional smoke mode: emit deterministic readiness JSON and exit after hold_ms
+            if smoke_mode {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    // Wait briefly for WebView2 initial navigation/render settle
+                    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                    let startup_ms = boot_started.elapsed().as_secs_f64() * 1000.0;
+                    let devices = handle
+                        .state::<AppRuntimeState>()
+                        .engine
+                        .lock()
+                        .unwrap()
+                        .list_devices()
+                        .map(|d| d.len())
+                        .unwrap_or(0);
+                    let report = serde_json::json!({
+                        "status": "NOT_M03_TAURI_SMOKE_OK",
+                        "startupMs": startup_ms,
+                        "identifier": isolation::POC_APP_IDENTIFIER,
+                        "profileRoot": handle.state::<AppRuntimeState>().profile.root_dir,
+                        "electronPresent": false,
+                        "nodeRuntimePresent": false,
+                        "napiPresent": false,
+                        "wasapiDeviceCount": devices,
+                        "trayReady": *handle.state::<AppRuntimeState>().tray_ready.lock().unwrap(),
+                        "smtcReady": handle.state::<AppRuntimeState>().smtc.get().is_some_and(|s| s.is_ready()),
+                    });
+                    println!("NOT_M03_TAURI_SMOKE_OK {}", report);
+                    if smoke_hold_ms > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(smoke_hold_ms)).await;
+                    }
+                    handle.exit(0);
+                });
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                let state = window.state::<AppRuntimeState>();
+                state.telemetry_channels.lock().unwrap().remove(window.label());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_shell_info,
+            commands::window_action,
+            commands::shutdown_app,
+            commands::list_fixture_files,
+            commands::pick_audio_path,
+            commands::audio_list_devices,
+            commands::audio_get_snapshot,
+            commands::audio_load_queue,
+            commands::audio_play,
+            commands::audio_pause,
+            commands::audio_resume,
+            commands::audio_stop,
+            commands::audio_seek,
+            commands::audio_next,
+            commands::audio_previous,
+            commands::audio_set_volume,
+            commands::audio_set_output_config,
+            commands::audio_set_telemetry_enabled,
+            commands::audio_subscribe_telemetry,
+            commands::audio_unsubscribe_telemetry,
+            commands::audio_verify_reference,
+            commands::audio_get_waveform,
+            commands::security_probe_isolation_guard,
+            m03::audio_transport,
+            m03::audio_list_eq_presets,
+            m03::audio_set_eq_enabled,
+            m03::audio_set_eq_slot,
+            m03::audio_apply_eq_preset,
+            m03::audio_set_dsp_state,
+            m03::audio_set_fade,
+            m03::audio_set_replay_gain,
+            m03::audio_set_repeat_mode,
+            m03::audio_set_sleep_timer,
+            m03::audio_set_resource_mode,
+            m03::audio_get_signal_path,
+            m03::audio_get_waveform_cancellable,
+            m03::audio_cancel_waveform,
+            m03::audio_analyze_spectrum,
+            m03::audio_cancel_analyze,
+            m03::mini_player_get_state,
+            m03::mini_player_open,
+            m03::mini_player_close,
+            m03::mini_player_set_mode,
+            m03::mini_player_set_always_on_top,
+            m03::mini_player_focus_main,
+            m03::system_get_appearance,
+            m03::shell_get_preferences,
+            m03::shell_save_preferences,
+            m03::shell_consume_external_files,
+            m03::feature_get_domain_status,
+            m03::feature_assert_not_frozen,
+            m03::shell_report_render_ready,
+            m03::security_probe_audio_path,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building NỐT 2.0 M03 Native Reference");
+
+    builder.run(|app_handle, event| {
+        if let RunEvent::Exit = event {
+            let state = app_handle.state::<AppRuntimeState>();
+            state.engine.lock().unwrap().shutdown();
+            let _ = state.telemetry_channels.lock().unwrap().clear();
+        }
+    });
+}
