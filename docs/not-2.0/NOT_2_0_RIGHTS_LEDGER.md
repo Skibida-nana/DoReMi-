@@ -32,3 +32,12 @@
 - **`rusty-opus` (`1.2.3`)**: Pure-Rust Opus decoder added to `not-audio` under **`BSD-3-Clause`** (`zero` C/FFmpeg dependency); must be included in `THIRD_PARTY_NOTICES.md` at M09 release packaging.
 - **Symphonia Lossy Decoders (`0.5.5`)**: Enabled `mp3`, `mpa`, `aac`, `ogg`, `vorbis`, `mkv` alongside `flac`, `alac`, `wav`, `aiff`, `isomp4`, `pcm`, `adpcm` (`MPL-2.0`, `NOTICE_REQUIRED`).
 - **Tauri 2.13.1 & `windows` (`0.58.0`)**: MIT / Apache-2.0 (`NOTICE_REQUIRED` via Cargo SBOM at M09). Zero Electron, Node.js, or FFmpeg runtime binaries packaged in `qa/packaged/not-2.0-m03-native-reference/`.
+
+- **M04 Pure-Rust Storage Crates (`native/crates/not-storage`)**:
+  - `rusqlite 0.32.1` (`bundled+backup`, `libsqlite3-sys 0.30.1`): MIT (SQLite Public Domain).
+  - `lofty 0.22.4`: MIT / Apache-2.0.
+  - `unicode-normalization 0.1.26`: MIT / Apache-2.0.
+  - `walkdir 2.x`: Unlicense / MIT.
+  - `uuid 1.x`: MIT / Apache-2.0.
+  - `sha2 0.10.9` & `thiserror 2.0.24`: MIT / Apache-2.0.
+  - Zero `better-sqlite3`, Node.js, or Electron dependencies packaged in `qa/packaged/not-2.0-m04-library-reference/`.

@@ -1,0 +1,123 @@
+{
+  "capturedAt": "2026-12-27T07:06:54.707Z",
+  "results": [
+    {
+      "name": "01-m04-home-real-playlists",
+      "winDims": "1296 x 759",
+      "sizeBytes": 438144,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\01-m04-home-real-playlists.png",
+      "domReport": {
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 7,
+        "libraryTracks": 882,
+        "route": "home",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0
+      }
+    },
+    {
+      "name": "02-m04-library-songs-882",
+      "winDims": "1296 x 759",
+      "sizeBytes": 84862,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\02-m04-library-songs-882.png",
+      "domReport": {
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "libraryTracks": 882,
+        "route": "library",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0
+      }
+    },
+    {
+      "name": "03-m04-library-search-vietnamese",
+      "winDims": "1296 x 759",
+      "sizeBytes": 83531,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\03-m04-library-search-vietnamese.png",
+      "domReport": {
+        "displayMode": "standard",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "libraryTracks": 882,
+        "route": "library",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 0
+      }
+    },
+    {
+      "name": "04-m04-library-albums",
+      "winDims": "1296 x 759",
+      "sizeBytes": 58523,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\04-m04-library-albums.png",
+      "domReport": null
+    },
+    {
+      "name": "05-m04-library-artists",
+      "winDims": "1296 x 759",
+      "sizeBytes": 85271,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\05-m04-library-artists.png",
+      "domReport": null
+    },
+    {
+      "name": "06-m04-library-playlists",
+      "winDims": "1296 x 759",
+      "sizeBytes": 57705,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\06-m04-library-playlists.png",
+      "domReport": null
+    },
+    {
+      "name": "07-m04-library-favorites-history",
+      "winDims": "1296 x 759",
+      "sizeBytes": 72293,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\07-m04-library-favorites-history.png",
+      "domReport": null
+    },
+    {
+      "name": "08-m04-library-folders-backup",
+      "winDims": "1296 x 759",
+      "sizeBytes": 55392,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\08-m04-library-folders-backup.png",
+      "domReport": null
+    },
+    {
+      "name": "09-m04-now-playing-focus-vinyl",
+      "winDims": "1296 x 759",
+      "sizeBytes": 731392,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\09-m04-now-playing-focus-vinyl.png",
+      "domReport": {
+        "displayMode": "focus",
+        "electronPresent": false,
+        "galleryCards": 0,
+        "libraryTracks": 882,
+        "route": "now-playing",
+        "themeMode": "dark",
+        "viewport": {
+          "height": 720,
+          "width": 1280
+        },
+        "vinylMountCount": 1
+      }
+    },
+    {
+      "name": "10-m04-now-playing-orbital",
+      "winDims": "1296 x 759",
+      "sizeBytes": 430587,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04\\screenshots\\10-m04-now-playing-orbital.png",
+      "domReport": null
+    }
+  ]
+}

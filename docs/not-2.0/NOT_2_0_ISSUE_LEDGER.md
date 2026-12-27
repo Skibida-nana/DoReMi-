@@ -59,3 +59,11 @@
 - **`M03-VIS-001` (`RESOLVED_IN_M03`)**: Fixed Sev0 missing right-chord/right-region parent containers for `FocusMinimalLyrics` (`focus-group-lyrics`) and `OrbitalMinimalLyrics` (`orbital-lyrics-panel`) in `tauri-m03/src/App.tsx`; re-verified **13/13 PASS** on real WebView2 screenshots.
 - **`M03-VIS-002` (`LOGGED_FOR_M06`, Sev3)**: Non-blocking visual polish items noted by Visual Heritage Auditor: dim `orbital-horizontal` wave behind lower muted Orbital lyrics (`09`), and refine M03 reference header overlap over Focus tonearm shaft (`05`/`07`).
 - **Carried Physical / Time Pending (`STG0-16`)**: External USB DAC bit-perfect hardware test, physical Honor X9e Pro UAT, OS `125%/150%` DPI toggle, and 2-hour continuous soak remain `NOT_RUN / PHYSICAL_PENDING`.
+
+
+---
+
+## M04 Update (2026-12-27 · `feature/not-2.0-m04-storage-library`)
+- **`M04-DB-001` (`RESOLVED_IN_M04`)**: Eliminated `better-sqlite3` from Tauri runtime via `not-storage` (`rusqlite 0.32` + Online Backup API). Negative isolation test targeting `%APPDATA%\Lossless Player` aborts pre-open with `exit 91`; production DB SHA-256 (`DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19`) untouched.
+- **`M04-QUEUE-001` (`RESOLVED_IN_M04`)**: Resolved historical Search single-track playback stop by routing Search, Play Next (LIFO), Shuffle/Repeat, SMTC Next/Prev, Media Keys, and `NỐT Mini` through the single Rust `QueueAuthority -> PlaybackEngine` pipeline.
+- **Carried Physical / Time Pending (`STG0-16`)**: External USB DAC Exclusive hardware UAT, physical Honor X9e Pro UAT, OS `125%/150%` DPI toggle, and 2-hour continuous playback soak remain `NOT_RUN / PHYSICAL_PENDING`.

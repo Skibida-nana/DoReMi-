@@ -1,0 +1,39 @@
+{
+  "milestone": "M04",
+  "branch": "feature/not-2.0-m04-storage-library",
+  "gate": "G04",
+  "verdict": "M04_TECHNICAL_PASS_PHYSICAL_PENDING",
+  "packagedArtifacts": {
+    "executable": {
+      "path": "qa/packaged/not-2.0-m04-library-reference/not-2-m04-library.exe",
+      "bytes": 17482240,
+      "mib": 16.67,
+      "sha256": "D224703ED5F80417C991827E52AEDB23A9CEF13B44334C8043E85F87512E305A"
+    },
+    "installer": {
+      "path": "qa/packaged/not-2.0-m04-library-reference/NOT-2.0-M04-Library-x64-setup.exe",
+      "bytes": 6482727,
+      "mib": 6.18,
+      "sha256": "144F1CDF1BA5BDA04F78907CEAC3A1A186C2F36EA6C60D0362E1CF2747A30908"
+    }
+  },
+  "protectedBaselines": {
+    "prodLibraryDbSha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19",
+    "m00BackupDbSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "v120InstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m03ExeSha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903",
+    "m03InstallerSha256": "EA65981EDE8C67439DFEBCE444711A5E7EBFECE78942C1020A86C2CD40277C5B",
+    "androidHead": "637f740299bfe7c158b9f8958e4cd8f22403fc29"
+  },
+  "evidence": [
+    "docs/not-2.0/m04/evidence/not-storage-tests.log",
+    "docs/not-2.0/m04/evidence/native-workspace-tests.log",
+    "docs/not-2.0/m04/evidence/tauri-m04-full-tests.log",
+    "docs/not-2.0/m04/evidence/not-windows-check.log",
+    "docs/not-2.0/m04/evidence/root-lint.log",
+    "docs/not-2.0/m04/evidence/fix1-protected-parity.log",
+    "docs/not-2.0/m04/evidence/m04-r12-visual-metrics.json",
+    "docs/not-2.0/m04/evidence/m04-r13-security-audit.json",
+    "docs/not-2.0/m04/evidence/m04-r14-benchmark-raw.json"
+  ]
+}

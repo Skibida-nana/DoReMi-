@@ -1,0 +1,225 @@
+{
+  "measuredAt": "2026-12-27T07:08:12.860Z",
+  "environment": "Windows 11 x64 (Stripped PATH=C:\\Windows\\System32;C:\\Windows)",
+  "artifacts": {
+    "exePath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m04-library-reference\\not-2-m04-library.exe",
+    "exeBytes": 17482240,
+    "exeMiB": 16.67,
+    "exeSha256": "D224703ED5F80417C991827E52AEDB23A9CEF13B44334C8043E85F87512E305A",
+    "installerPath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m04-library-reference\\NOT-2.0-M04-Library-x64-setup.exe",
+    "installerBytes": 6482727,
+    "installerMiB": 6.18,
+    "installerSha256": "144F1CDF1BA5BDA04F78907CEAC3A1A186C2F36EA6C60D0362E1CF2747A30908"
+  },
+  "coldStartWallMs": {
+    "samples": [
+      386.22,
+      405.84,
+      392.71,
+      418.61,
+      387.43,
+      393,
+      401.66,
+      394.79,
+      386.06,
+      392.08
+    ],
+    "median": 392.86,
+    "p95": 418.61
+  },
+  "warmStartWallMs": {
+    "samples": [
+      410.41,
+      402.71,
+      388.65,
+      421.6,
+      396.61
+    ],
+    "median": 402.71,
+    "p95": 421.6
+  },
+  "m00MigrationColdStartWallMs": 523.91,
+  "bench10k": null,
+  "idleMetrics": {
+    "mode": "idle",
+    "processCount": 7,
+    "workingSetMiB": 383.71,
+    "privateMemoryMiB": 260.44,
+    "cpuPct": 0.71,
+    "procs": [
+      {
+        "id": 2804,
+        "name": "msedgewebview2",
+        "wsMiB": 122.22,
+        "privMiB": 35.89,
+        "cpuSec": 0.531
+      },
+      {
+        "id": 5052,
+        "name": "msedgewebview2",
+        "wsMiB": 73.63,
+        "privMiB": 34.42,
+        "cpuSec": 0.109
+      },
+      {
+        "id": 6680,
+        "name": "msedgewebview2",
+        "wsMiB": 20.63,
+        "privMiB": 7.48,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 9632,
+        "name": "msedgewebview2",
+        "wsMiB": 10.12,
+        "privMiB": 2.57,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 16096,
+        "name": "msedgewebview2",
+        "wsMiB": 39.7,
+        "privMiB": 11.83,
+        "cpuSec": 0.125
+      },
+      {
+        "id": 23452,
+        "name": "msedgewebview2",
+        "wsMiB": 79.2,
+        "privMiB": 160.17,
+        "cpuSec": 0.281
+      },
+      {
+        "id": 18124,
+        "name": "not-2-m04-library",
+        "wsMiB": 38.21,
+        "privMiB": 8.08,
+        "cpuSec": 0.125
+      }
+    ]
+  },
+  "libraryM00Metrics": {
+    "mode": "library-m00-882",
+    "processCount": 7,
+    "workingSetMiB": 394.82,
+    "privateMemoryMiB": 239.87,
+    "cpuPct": 1.08,
+    "procs": [
+      {
+        "id": 2216,
+        "name": "msedgewebview2",
+        "wsMiB": 121.53,
+        "privMiB": 37.18,
+        "cpuSec": 0.609
+      },
+      {
+        "id": 6912,
+        "name": "msedgewebview2",
+        "wsMiB": 20.53,
+        "privMiB": 7.46,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 13236,
+        "name": "msedgewebview2",
+        "wsMiB": 10.13,
+        "privMiB": 2.56,
+        "cpuSec": 0
+      },
+      {
+        "id": 15284,
+        "name": "msedgewebview2",
+        "wsMiB": 86.76,
+        "privMiB": 43.2,
+        "cpuSec": 0.094
+      },
+      {
+        "id": 15492,
+        "name": "msedgewebview2",
+        "wsMiB": 39.75,
+        "privMiB": 11.95,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 27352,
+        "name": "msedgewebview2",
+        "wsMiB": 76.31,
+        "privMiB": 127.27,
+        "cpuSec": 0.234
+      },
+      {
+        "id": 10480,
+        "name": "not-2-m04-library",
+        "wsMiB": 39.81,
+        "privMiB": 10.25,
+        "cpuSec": 0.156
+      }
+    ]
+  },
+  "playbackFocusMetrics": {
+    "mode": "playback-focus-m00",
+    "processCount": 7,
+    "workingSetMiB": 436.74,
+    "privateMemoryMiB": 415.73,
+    "cpuPct": 56.37,
+    "procs": [
+      {
+        "id": 3748,
+        "name": "msedgewebview2",
+        "wsMiB": 20.57,
+        "privMiB": 7.49,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 5232,
+        "name": "msedgewebview2",
+        "wsMiB": 40.99,
+        "privMiB": 12.21,
+        "cpuSec": 0.063
+      },
+      {
+        "id": 9212,
+        "name": "msedgewebview2",
+        "wsMiB": 111.14,
+        "privMiB": 62.53,
+        "cpuSec": 1.75
+      },
+      {
+        "id": 9620,
+        "name": "msedgewebview2",
+        "wsMiB": 123.39,
+        "privMiB": 36.17,
+        "cpuSec": 0.594
+      },
+      {
+        "id": 10440,
+        "name": "msedgewebview2",
+        "wsMiB": 10.13,
+        "privMiB": 2.57,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 29740,
+        "name": "msedgewebview2",
+        "wsMiB": 90.14,
+        "privMiB": 285.44,
+        "cpuSec": 2.391
+      },
+      {
+        "id": 7192,
+        "name": "not-2-m04-library",
+        "wsMiB": 40.39,
+        "privMiB": 9.32,
+        "cpuSec": 0.328
+      }
+    ]
+  },
+  "shortTrend30s": {
+    "note": "30s active Focus Vinyl + M00 DB trend only; 2-hour soak is NOT_RUN / TIME_PENDING",
+    "t0PrivMiB": 399.99,
+    "t15PrivMiB": 338.91,
+    "t30PrivMiB": 297.82,
+    "deltaMiB": -102.17
+  },
+  "residualAfterExit": 0
+}

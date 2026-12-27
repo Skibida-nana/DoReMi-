@@ -312,3 +312,12 @@ Appendix đi kèm: NOT_2_0_UAT_CHECKLIST.md gồm 76 test records có thao tác/
    - **Information Architecture Proposals (`IA-DEC-01..03`):** `NOT_AUTO_APPROVED` (`PENDING_OWNER_REVIEW`).
    - **M06 Production Design:** Must execute strictly under `NOT_2_0_DESIGN_HERITAGE_LOCK.md` and approved UX defect fixes, separating Windows accepted heritage from known Android P0 defects.
 
+
+
+---
+
+## 10. Revision 1.2 Addendum — Gate G04 Verdict (`M04` · 2026-12-27)
+
+- **Gate G04 Verdict:** **`M04_TECHNICAL_PASS_PHYSICAL_PENDING`** on branch `feature/not-2.0-m04-storage-library`.
+- **Delivered:** Pure-Rust `not-storage` crate (`rusqlite 0.32`, `lofty 0.22`, `unicode-normalization`), real 882-track M00 migration + fault-injection verification, stable Track/Source Identity (`ADR-009`), incremental scanner, single `QueueAuthority -> PlaybackEngine` pipeline, shared renderer integration (`10/10` real-data WebView2 screenshots PASS), `exit 91` production DB guard, and packaged NSIS reference (`qa/packaged/not-2.0-m04-library-reference/`, `6.18 MiB`).
+- **Scope Boundary:** M05 Host–Client migration, M06 Design Evolution, M07 Moments, and Stable release remain locked until Product Owner authorization after Gate G04.
