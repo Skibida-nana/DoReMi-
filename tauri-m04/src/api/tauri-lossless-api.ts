@@ -26,6 +26,7 @@ import type {
   StatisticsDashboardData,
 } from '../../../src/shared/types/stage5';
 import type { ResolvedTrackLyrics, TrackRecord } from '../../../src/shared/types/track';
+import { buildTauriConnectApi } from './tauri-connect-bridge';
 import {
   buildProfileMediaUrl,
   buildTrackArtworkUrl,
@@ -1118,6 +1119,7 @@ export function installTauriLosslessApi(): void {
       nativeListeners.add(cb);
       return () => nativeListeners.delete(cb);
     },
+    ...buildTauriConnectApi(),
   };
 
   (window as unknown as { losslessApi: LosslessDesktopApi }).losslessApi = api;

@@ -1,6 +1,7 @@
 [workspace]
 members = [
   "crates/not-audio",
+  "crates/not-connect",
   "crates/not-core",
   "crates/not-storage",
   "crates/not-windows",

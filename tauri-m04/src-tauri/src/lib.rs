@@ -2,6 +2,7 @@ pub mod commands;
 pub mod isolation;
 pub mod m03;
 pub mod m04;
+pub mod m05;
 pub mod smtc;
 
 use std::{
@@ -33,6 +34,10 @@ struct CliFlags {
     url_query: Option<String>,
     open_mini: Option<String>,
     external_files: Vec<String>,
+    headless_host: bool,
+    host_port: Option<u16>,
+    auto_start_host: bool,
+    host_fixtures_only: bool,
 }
 
 fn parse_cli_flags() -> CliFlags {
@@ -48,6 +53,10 @@ fn parse_cli_flags() -> CliFlags {
         url_query: None,
         open_mini: None,
         external_files: Vec::new(),
+        headless_host: false,
+        host_port: None,
+        auto_start_host: false,
+        host_fixtures_only: false,
     };
     for arg in args.iter().skip(1) {
         if arg == "--smoke" {
@@ -56,6 +65,14 @@ fn parse_cli_flags() -> CliFlags {
             flags.fullscreen = true;
         } else if arg == "--migrate-m00" {
             flags.migrate_m00 = true;
+        } else if arg == "--headless-host" {
+            flags.headless_host = true;
+        } else if arg == "--auto-start-host" {
+            flags.auto_start_host = true;
+        } else if arg == "--host-fixtures-only" {
+            flags.host_fixtures_only = true;
+        } else if let Some(v) = arg.strip_prefix("--host-port=") {
+            flags.host_port = v.parse().ok();
         } else if let Some(v) = arg.strip_prefix("--smoke-hold-ms=") {
             flags.smoke_hold_ms = v.parse().unwrap_or(0);
         } else if let Some(v) = arg.strip_prefix("--data-dir=") {
@@ -197,6 +214,60 @@ pub fn run() {
         .map(PathBuf::from)
         .collect();
 
+    let connect_host = Arc::new(m05::ConnectHostManager::new(
+        profile.config_dir.join("host-identity.json"),
+        "NỐT Desktop Host".to_string(),
+        flags.host_port.unwrap_or(48620),
+        storage_db.clone(),
+        default_fixtures_dir.clone(),
+    ));
+
+    if flags.headless_host {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime for headless host");
+        let status_file = profile.root_dir.join("host-status.json");
+        let audit_file = profile.root_dir.join("host-audit.json");
+        let control_file = profile.root_dir.join("host-control.cmd");
+        rt.block_on(async move {
+            let status = connect_host
+                .start_host(flags.host_port, None, Some(false), flags.host_fixtures_only)
+                .await
+                .expect("start headless ConnectHostServer");
+            let json_str = serde_json::to_string_pretty(&status).unwrap();
+            let _ = std::fs::write(&status_file, &json_str);
+            println!("{json_str}");
+            loop {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => break,
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                        if let Ok(cmd_raw) = std::fs::read_to_string(&control_file) {
+                            let _ = std::fs::remove_file(&control_file);
+                            let cmd = cmd_raw.trim();
+                            if cmd == "STOP" {
+                                break;
+                            } else if let Some(dev_id) = cmd.strip_prefix("REVOKE:") {
+                                let _ = connect_host.revoke_device(dev_id.trim()).await;
+                            }
+                        }
+                        let snap = connect_host.status_snapshot().await;
+                        let audit = connect_host.get_audit().await;
+                        let payload = serde_json::json!({
+                            "status": snap.status,
+                            "audit": audit,
+                        });
+                        if let Ok(s) = serde_json::to_string_pretty(&payload) {
+                            let _ = std::fs::write(&audit_file, s);
+                        }
+                    }
+                }
+            }
+            connect_host.stop_host().await;
+        });
+        return;
+    }
+
     let runtime_state = AppRuntimeState {
         selected_audio_paths: Mutex::new(initial_selected),
         pending_external_files: Mutex::new(flags.external_files.clone()),
@@ -216,7 +287,17 @@ pub fn run() {
         tray_ready: Mutex::new(false),
         default_fixtures_dir: default_fixtures_dir.clone(),
         m02_fixtures_dir,
+        connect_host: connect_host.clone(),
     };
+
+    if flags.auto_start_host {
+        let ch = connect_host.clone();
+        let port = flags.host_port;
+        let fixtures_only = flags.host_fixtures_only;
+        tauri::async_runtime::spawn(async move {
+            let _ = ch.start_host(port, None, Some(true), fixtures_only).await;
+        });
+    }
 
     let smoke_mode = flags.smoke;
     let smoke_hold_ms = flags.smoke_hold_ms;
@@ -608,13 +689,23 @@ pub fn run() {
             m04::shell_open_folder_picker,
             m04::shell_open_files_picker,
             m04::shell_show_in_folder,
+            m05::connect_host_get_status,
+            m05::connect_host_start,
+            m05::connect_host_stop,
+            m05::connect_host_regenerate_invite,
+            m05::connect_host_set_pairing_mode,
+            m05::connect_host_approve_enrollment,
+            m05::connect_host_reject_enrollment,
+            m05::connect_host_revoke_device,
+            m05::connect_host_get_audit,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building NỐT 2.0 M04 Library Reference");
+        .expect("error while building NỐT 2.0 M05 Ecosystem Reference");
 
     builder.run(|app_handle, event| {
         if let RunEvent::Exit = event {
             let state = app_handle.state::<AppRuntimeState>();
+            tauri::async_runtime::block_on(state.connect_host.stop_host());
             state.engine.lock().unwrap().shutdown();
             let _ = state.telemetry_channels.lock().unwrap().clear();
         }

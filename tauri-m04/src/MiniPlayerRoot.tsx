@@ -1,9 +1,7 @@
+import './bootstrap-tauri-api';
 import React, { useEffect } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { DesktopMiniPlayerApp } from '../../src/renderer/src/components/DesktopMiniPlayerApp';
-import { installTauriLosslessApi } from './api/tauri-lossless-api';
-
-installTauriLosslessApi();
 
 export function MiniPlayerRoot() {
   useEffect(() => {

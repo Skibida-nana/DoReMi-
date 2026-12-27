@@ -1,0 +1,40 @@
+{
+  "auditedAt": "2026-12-27T09:07:09.626Z",
+  "isolationGuardExit91Pass": true,
+  "wanFreezeVerified": true,
+  "androidHead": "637f740299bfe7c158b9f8958e4cd8f22403fc29",
+  "baselineHashes": {
+    "prodDb": {
+      "match": true,
+      "sha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19"
+    },
+    "m00Backup": {
+      "match": true,
+      "sha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9"
+    },
+    "stableInstaller": {
+      "match": true,
+      "sha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10"
+    },
+    "m03Exe": {
+      "match": true,
+      "sha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903"
+    },
+    "m04Exe": {
+      "match": true,
+      "sha256": "D224703ED5F80417C991827E52AEDB23A9CEF13B44334C8043E85F87512E305A"
+    },
+    "m04Setup": {
+      "match": true,
+      "sha256": "144F1CDF1BA5BDA04F78907CEAC3A1A186C2F36EA6C60D0362E1CF2747A30908"
+    },
+    "m04R20Exe": {
+      "match": true,
+      "sha256": "F6FEC828DF544097F60396F2BD13F0D8722AF3C71F6E4E140569738C58D5610B"
+    }
+  },
+  "hostIdleRssMB": 19.65,
+  "hostActiveRssMB": 20.59,
+  "loopbackStreamBytes": 1287240,
+  "loopbackStreamThroughputMBs": 39.41
+}

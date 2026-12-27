@@ -172,12 +172,22 @@ export interface AudioEngineDependencies {
   nativeTransport?: NativeAudioTransport | null;
 }
 
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>);
+}
+
 function isNativeCandidateCodec(track: TrackRecord): boolean {
   const codec = (track.codec || '').toUpperCase();
   const container = (track.container || '').toUpperCase();
   if (codec.includes('FLAC') || container === 'FLAC') return true;
   if (codec.includes('ALAC')) return true;
   if (codec.includes('WAV') || codec.includes('PCM') || container === 'WAV') return true;
+  if (isTauriRuntime()) {
+    if (codec.includes('MP3') || container === 'MP3') return true;
+    if (codec.includes('AAC') || container === 'M4A' || container === 'AAC' || container === 'MP4') return true;
+    if (codec.includes('VORBIS') || codec.includes('OGG') || container === 'OGG') return true;
+    if (codec.includes('OPUS') || container === 'OPUS') return true;
+  }
   return false;
 }
 

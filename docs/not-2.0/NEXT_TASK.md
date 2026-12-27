@@ -1,5 +1,4 @@
-# NỐT 2.0 — Next Task
+# NEXT TASK — NỐT 2.0
 
-- **Gate Status:** Stopped at **Owner Visual UAT (`M04_R20_TECHNICAL_PASS_OWNER_VISUAL_UAT_PENDING`)**.
-- **Required Before M05:** Product Owner visual review of `docs/not-2.0/m04-r20/comparison-gallery.html` and `not-2-m04-r20-stable-ui.exe` -> upgrade verdict to `M04_R20_ACCEPTED_READY_FOR_M05`.
-- **Next Milestone (Upon PO Approval):** **M05 — Full Host–Client Migration** (pure-Rust LAN HTTPS/WebSocket Host, QR/SPKI pairing, mDNS discovery, and Android M01-R11/M05 compatibility).
+1. Product Owner physical UAT on Honor X9e Pro + Windows PC per `docs/not-2.0/m05/NOT_2_0_M05_PHYSICAL_UAT_CHECKLIST.md`.
+2. Upon Gate G05 physical sign-off, proceed to **M06 (Design Evolution Production)** strictly under `docs/not-2.0/NOT_2_0_DESIGN_HERITAGE_LOCK.md`.

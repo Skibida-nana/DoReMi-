@@ -1,3 +1,4 @@
+import './bootstrap-tauri-api';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from '../../src/renderer/src/app/App';
@@ -5,27 +6,30 @@ import { libraryStore } from '../../src/renderer/src/stores/library-store';
 import { playerActions } from '../../src/renderer/src/stores/player-store';
 import { uiStore } from '../../src/renderer/src/stores/ui-store';
 import { MiniPlayerRoot } from './MiniPlayerRoot';
-import { installTauriLosslessApi } from './api/tauri-lossless-api';
 import { notTauriApi } from './api/tauri-adapter';
 import './styles.css';
-
-installTauriLosslessApi();
 
 const params = new URLSearchParams(window.location.search);
 const isMiniView = params.get('view') === 'mini';
 
+const nativeAudioBootPromise = isMiniView
+  ? Promise.resolve()
+  : playerActions
+      .initializeNativeAudio()
+      .then(() => playerActions.setPlaybackEngineMode('native'))
+      .catch(() => {});
+
 async function applyQueryDirectivesForVerification() {
   if (isMiniView) return;
+  await nativeAudioBootPromise;
   await new Promise((r) => setTimeout(r, 450));
-  await playerActions.initializeNativeAudio();
-  await playerActions.setPlaybackEngineMode('native');
 
   const theme = params.get('theme');
   if (theme === 'dark' || theme === 'light') {
     await uiStore.updatePreferences({ themeMode: theme, themeFollowSystem: false });
   }
   const route = params.get('route');
-  if (route === 'home' || route === 'library' || route === 'playlists' || route === 'now-playing' || route === 'settings' || route === 'audio-lab') {
+  if (route === 'home' || route === 'library' || route === 'playlists' || route === 'now-playing' || route === 'settings' || route === 'audio-lab' || route === 'server') {
     uiStore.navigate(route);
   }
   const mode = params.get('mode');

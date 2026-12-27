@@ -41,3 +41,10 @@
   - `uuid 1.x`: MIT / Apache-2.0.
   - `sha2 0.10.9` & `thiserror 2.0.24`: MIT / Apache-2.0.
   - Zero `better-sqlite3`, Node.js, or Electron dependencies packaged in `qa/packaged/not-2.0-m04-library-reference/`.
+
+
+## M05 Update — `not-connect` Crate Dependencies (2026-12-27)
+  - `axum 0.8.9`, `hyper 1.13.1`, `hyper-util 0.1.22`, `tower 0.5.3`: MIT.
+  - `tokio-rustls 0.26.6`, `rustls 0.23.49`, `rcgen 0.13.2`: Apache-2.0 / ISC / MIT.
+  - `mdns-sd 0.13.11`, `local-ip-address 0.6.15`: MIT / Apache-2.0.
+  - Zero Node.js sidecar, zero `better-sqlite3`, zero N-API in `not-2-m05-ecosystem.exe`.

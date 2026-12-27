@@ -1,0 +1,36 @@
+[package]
+name = "not-connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license = "UNSPECIFIED"
+
+[dependencies]
+not-core = { path = "../not-core" }
+not-audio = { path = "../not-audio" }
+not-storage = { path = "../not-storage" }
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+futures-core = "0.3"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "service"] }
+local-ip-address = "0.6"
+mdns-sd = "0.13"
+rand = "0.8"
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
+tokio-rustls = "0.26"
+tower = { version = "0.5", features = ["limit"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tempfile = "3"

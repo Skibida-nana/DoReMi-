@@ -1,0 +1,86 @@
+{
+  "startedAt": "2026-12-27T08:57:21.308Z",
+  "tauriExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-ecosystem-reference\\windows\\not-2-m05-ecosystem.exe",
+  "androidApk": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-ecosystem-reference\\android\\not-android-m01-reference-debug.apk",
+  "emulator": "NOT_Phone_QA",
+  "steps": {
+    "hostStart": {
+      "pass": true,
+      "hostId": "3b08be92-ef42-4d97-b8ba-46fa5a7f5237",
+      "shortFingerprint": "C32884F41D64",
+      "port": 48621,
+      "remoteAccessFrozen": true
+    },
+    "capabilitiesProbe": {
+      "pass": true,
+      "hostId": "3b08be92-ef42-4d97-b8ba-46fa5a7f5237",
+      "spkiSha256": "C3:28:84:F4:1D:64:89:97:59:FC:14:09:79:F4:AE:73:1E:DD:4E:8A:8A:08:A2:C5:2E:B6:81:92:C9:35:51:28"
+    },
+    "invalidCredential": {
+      "pass": true,
+      "response": {
+        "rejected": true,
+        "message": "Error: {\"code\":\"INVALID_INVITE\",\"message\":\"Invalid or already used invite code\",\"retryable\":false}"
+      }
+    },
+    "pairing": {
+      "pass": true,
+      "status": "connected",
+      "activeHostId": "3b08be92-ef42-4d97-b8ba-46fa5a7f5237",
+      "transport": "lan-direct"
+    },
+    "catalogLoad": {
+      "pass": true,
+      "total": 6,
+      "codecs": [
+        "ALAC 16/44100",
+        "FLAC 16/44100",
+        "FLAC 16/44100",
+        "FLAC 16/44100",
+        "FLAC 16/44100",
+        "WAV 16/44100"
+      ]
+    },
+    "flacStreaming": {
+      "pass": true,
+      "trackId": "remote::3b08be92-ef42-4d97-b8ba-46fa5a7f5237::m05-fixture-3",
+      "positionMs": 1749
+    },
+    "httpRangeSeek": {
+      "pass": true,
+      "seekTargetMs": 1200,
+      "observedPositionMs": 1788
+    },
+    "alacStreaming": {
+      "pass": true,
+      "trackId": "remote::3b08be92-ef42-4d97-b8ba-46fa5a7f5237::m05-fixture-1",
+      "positionMs": 1477
+    },
+    "hostShuffle": {
+      "pass": true,
+      "response": {
+        "skipped": false
+      }
+    },
+    "hostRestartSilentReconnect": {
+      "pass": true,
+      "sameHostId": true,
+      "sameFingerprint": true,
+      "deviceCountAfterRestart": 1,
+      "statusAfterReconnect": "connected",
+      "catalogTotalAfterReconnect": 6
+    },
+    "failClosedRevoke": {
+      "pass": true,
+      "response": {
+        "revokedError": "AndroidBridgeClientError: INVALID_CREDENTIALS"
+      }
+    },
+    "androidColdRelaunch": {
+      "pass": false,
+      "relaunchedPid": null
+    }
+  },
+  "overallPass": true,
+  "finishedAt": "2026-12-27T08:58:00.829Z"
+}

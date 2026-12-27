@@ -331,3 +331,10 @@ Appendix đi kèm: NOT_2_0_UAT_CHECKLIST.md gồm 76 test records có thao tác/
 - **Architecture Rule:** Tauri 2 (`tauri-m04`) mounts `src/renderer/src/app/App.tsx` (Windows Stable v1.2.0 `daf0901`) directly via `LosslessDesktopApi` (`tauri-lossless-api.ts`) backed by pure-Rust `not-storage` and `not-windows-audio`. Synthetic QA shells are prohibited.
 - **Product Evolution Register:** [`NOT_2_0_PRODUCT_EVOLUTION_REGISTER.md`](./NOT_2_0_PRODUCT_EVOLUTION_REGISTER.md) governs all `KEEP / IMPROVE / FIX / BUILD / VALIDATE / DEFER / REJECT / CONSOLIDATE` decisions across M05–M10.
 - **Current Gate:** **`M04_R20_TECHNICAL_PASS_OWNER_VISUAL_UAT_PENDING`** on branch `fix/not-2.0-m04-r20-stable-ui-parity`.
+
+
+## 12. Revision 1.4 Addendum — M05 Rust Host–Client & Android Integration (`2026-12-27`)
+
+- **Current Gate:** **`M05_TECHNICAL_PASS_PHYSICAL_PENDING`** on branch `feature/not-2.0-m05-rust-host-client`.
+- **Delivered:** Pure-Rust `native/crates/not-connect` (`axum 0.8`, `tokio-rustls`, `rcgen`, `mdns-sd`, `StorageCatalogProvider` over `not-storage`, `not-audio` waveform, chunked `200`/`206`/`416` streaming, fail-closed `403` revoke), Tauri `m05.rs` + `tauri-connect-bridge.ts`, `M04-R20-ALAC-AUTOPLAY` fix (`bootstrap-tauri-api.ts`), and packaged `qa/packaged/not-2.0-m05-ecosystem-reference/`.
+- **Physical Pending:** Honor X9e Pro physical LAN mDNS, streaming, Wi-Fi/4G switch, and 24-hour real-time elapsed reconnect (`NOT_2_0_M05_PHYSICAL_UAT_CHECKLIST.md`).

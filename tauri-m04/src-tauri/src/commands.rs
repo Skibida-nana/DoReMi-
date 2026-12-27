@@ -33,6 +33,7 @@ pub struct AppRuntimeState {
     pub tray_ready: Mutex<bool>,
     pub default_fixtures_dir: PathBuf,
     pub m02_fixtures_dir: PathBuf,
+    pub connect_host: Arc<crate::m05::ConnectHostManager>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -66,7 +67,7 @@ pub struct WindowStateDto {
 pub fn get_shell_info(state: State<'_, AppRuntimeState>) -> ShellInfoDto {
     let active_subs = state.telemetry_channels.lock().unwrap().len();
     ShellInfoDto {
-        app_name: "NỐT 2.0 M04 Library Reference".into(),
+        app_name: "NỐT 2.0 M05 Ecosystem Reference".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         identifier: state.profile.app_identifier.clone(),
         runtime: "tauri-2-rust-webview2".into(),

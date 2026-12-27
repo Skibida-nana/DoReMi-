@@ -160,3 +160,16 @@ Per Product Owner ruling (`M04-R20`):
   - `NowPlayingPage.tsx` Standard mode (`CrossfadeArtwork` — NO vinyl platter or tonearm), Focus Vinyl mode, and Orbital mode.
   - Liquid Glass layered surfaces (`.lp-glass-panel`, `.lp-glass-pill`, `lp-ambient-layer`, custom background blur/overlay, Dark/Light/OS themes) and `DesktopMiniPlayerApp` (`NỐT Mini`, transparent bottom-right).
   - Strict separation of developer QA diagnostics from user-facing UI.
+
+---
+
+## M05 Lock Update — M04-R20 Owner Visual UAT Sign-off (2026-12-27)
+
+```text
+M04-R20 OWNER VISUAL UAT
+12 PASS / 0 FAIL / 0 NOT_RUN
+```
+
+- **Official Renderer Baseline Locked:** `M04-R20` (`7e1eafc`) shared renderer (`src/renderer/src/app/App.tsx` + `tauri-m04/src/api/tauri-lossless-api.ts`) is hereby locked as the official desktop UI baseline for M05+.
+- **Approved Surface List:** Home, Sidebar & navigation, Editorial Playlist Gallery, Standard Now Playing, Focus Vinyl, Orbital, Liquid Glass, Transparency, Background/blur/overlay, Theme/accent, Floating Player & MiniPlayer, white-box removal, and QA label removal from main UI.
+- **M05 Non-Regression Rule:** Concept A/B/C remain research references only. M05 Host–Client network integration must not alter approved M04-R20 layout geometry or visual hierarchy.

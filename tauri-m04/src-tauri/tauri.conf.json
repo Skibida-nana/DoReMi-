@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "NOT 2.0 M04-R20 Stable UI Reference",
-  "version": "2.0.0-m04.r20",
-  "identifier": "com.notmusic.m04r20",
+  "productName": "NOT 2.0 M05 Ecosystem Reference",
+  "version": "2.0.0-m05.ecosystem",
+  "identifier": "com.notmusic.m05",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",

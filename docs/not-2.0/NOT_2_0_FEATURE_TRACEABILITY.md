@@ -105,3 +105,9 @@
 - **R20-C..E (Shared Renderer & Modes)**: Restored `src/renderer/src/app/App.tsx`, `Sidebar`, `TopHeader`, `HomePage`, `PlaylistsPage` (`EditorialPlaylistGallery`), `LibraryPage`, `NowPlayingPage` (Standard without vinyl/tonearm, Focus Vinyl, Orbital), `MiniPlayer`, `QueueDrawer`, `AudioLabPage`, `SettingsPage`.
 - **R20-F..G (Liquid Glass & White Box Fix)**: Restored `lp-ambient-layer`, `.lp-glass-*` blur/transparency, `lossless-media://localhost/` protocol handler, transparent bottom-right `mini-player`, and `#080A0F` main window backing.
 - **R20-H..L (QA Separation, Regression & Package)**: Removed all QA labels from user-facing UI; packaged `qa/packaged/not-2.0-m04-r20-stable-ui-reference/` (`not-2-m04-r20-stable-ui.exe` `17.34 MiB`, NSIS `6.58 MiB`); Cold Start `449.89 ms`, Focus Vinyl CPU `23.4%`, `exit 91` guard & all 7 baseline hashes untouched.
+
+
+## M05 Update — Rust Host–Client & Android Integration (2026-12-27 · `feature/not-2.0-m05-rust-host-client`)
+- **M05-R01 (`ALAC-AUTOPLAY`):** Fixed ES import hoisting via `tauri-m04/src/bootstrap-tauri-api.ts` + Tauri 7-codec native routing (`audio-engine.ts`); `0` `ERR_ALAC_DECODE` in live WebView2.
+- **M05-R02..R12 (`not-connect`):** Implemented pure-Rust TLS 1.2+ Host (ECDSA P-256 + IP SANs, SPKI pinning, One-Time Invite & Manual Approval, `429` lockout, `60s` token rotation grace, fail-closed `403` revoke + active-stream abort, `_doremi._tcp.local.` mDNS, `StorageCatalogProvider`, Host Shuffle).
+- **M05-R13..R23 (Android, Desktop & Packaging):** Verified unmodified Android M01-R11 APK (`637f740`) on `NOT_Phone_QA` + Gradle `testDebugUnitTest`; wired `ServerPage.tsx` via `tauri-connect-bridge.ts`; packaged `qa/packaged/not-2.0-m05-ecosystem-reference/`.

@@ -5,8 +5,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-pub const POC_APP_IDENTIFIER: &str = "com.notmusic.m04r20";
-pub const POC_PROFILE_FOLDER: &str = "NOT-2.0-M04-R20";
+pub const POC_APP_IDENTIFIER: &str = "com.notmusic.m05";
+pub const POC_PROFILE_FOLDER: &str = "NOT-2.0-M05";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

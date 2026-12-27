@@ -252,4 +252,19 @@ export const notTauriApi = {
   verifyBackup: (backupDir: string) => invoke<BackupManifest>('backup_verify', { backupDir }),
   restoreIsolatedBackup: (backupDir: string) => invoke<BackupManifest>('backup_restore_isolated', { backupDir }),
 
+  connectHostGetStatus: () => invoke<unknown>('connect_host_get_status'),
+  connectHostStart: (args?: { port?: number; displayName?: string; enableMdns?: boolean }) =>
+    invoke<unknown>('connect_host_start', args ?? {}),
+  connectHostStop: () => invoke<unknown>('connect_host_stop'),
+  connectHostRegenerateInvite: (ttlMs?: number) =>
+    invoke<unknown>('connect_host_regenerate_invite', { ttlMs }),
+  connectHostSetPairingMode: (mode: 'oneTimeInvite' | 'manualApproval') =>
+    invoke<unknown>('connect_host_set_pairing_mode', { mode }),
+  connectHostApproveEnrollment: (requestId: string) =>
+    invoke<unknown>('connect_host_approve_enrollment', { requestId }),
+  connectHostRejectEnrollment: (requestId: string) =>
+    invoke<unknown>('connect_host_reject_enrollment', { requestId }),
+  connectHostRevokeDevice: (deviceId: string) =>
+    invoke<unknown>('connect_host_revoke_device', { deviceId }),
+  connectHostGetAudit: () => invoke<unknown[]>('connect_host_get_audit'),
 };

@@ -1,0 +1,37 @@
+{
+  "milestone": "M05",
+  "gate": "G05",
+  "verdict": "M05_TECHNICAL_PASS_PHYSICAL_PENDING",
+  "branch": "feature/not-2.0-m05-rust-host-client",
+  "windows": {
+    "executable": "qa/packaged/not-2.0-m05-ecosystem-reference/windows/not-2-m05-ecosystem.exe",
+    "executableSha256": "B611B3434FC011317CB9401E79D0FCDE174E836112A5EDF39CE011042A4847B1",
+    "installer": "qa/packaged/not-2.0-m05-ecosystem-reference/windows/NOT-2.0-M05-Ecosystem-x64-setup.exe",
+    "installerSha256": "EAFC1D0BB9E847B868BE25500E13FFDAA6FB302ADF4D40E973FC96321F3BCBEA"
+  },
+  "android": {
+    "apk": "qa/packaged/not-2.0-m05-ecosystem-reference/android/not-android-m01-reference-debug.apk",
+    "apkSha256": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429",
+    "repoHead": "637f740299bfe7c158b9f8958e4cd8f22403fc29",
+    "modified": false
+  },
+  "protectedBaselinesIntact": {
+    "prodDbSha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19",
+    "m00BackupSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "stableInstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m03ExeSha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903",
+    "m04ExeSha256": "D224703ED5F80417C991827E52AEDB23A9CEF13B44334C8043E85F87512E305A",
+    "m04SetupSha256": "144F1CDF1BA5BDA04F78907CEAC3A1A186C2F36EA6C60D0362E1CF2747A30908",
+    "m04R20ExeSha256": "F6FEC828DF544097F60396F2BD13F0D8722AF3C71F6E4E140569738C58D5610B"
+  },
+  "evidence": [
+    "docs/not-2.0/m05/evidence/not-connect-tests.log",
+    "docs/not-2.0/m05/evidence/rust-workspace-tests.log",
+    "docs/not-2.0/m05/evidence/tauri-m05-tests.log",
+    "docs/not-2.0/m05/evidence/ts-lint-and-parity.log",
+    "docs/not-2.0/m05/evidence/android-unit-tests.log",
+    "docs/not-2.0/m05/evidence/m05-emulator-e2e.json",
+    "docs/not-2.0/m05/evidence/m05-alac-verification.json",
+    "docs/not-2.0/m05/evidence/m05-benchmark-audit.json"
+  ]
+}

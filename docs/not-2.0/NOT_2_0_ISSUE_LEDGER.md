@@ -76,3 +76,9 @@
 - **`M04-R20-WHITEBOX-001` (`RESOLVED_IN_R20`)**: Fixed top-left white rectangle artifact by adding `.transparent(true).shadow(false)` + bottom-right positioning to `mini-player` in `m03.rs`, `backgroundColor: "#080A0F"` on `main`, and `shell_set_window_theme`.
 - **`M04-R20-MEDIA-001` (`RESOLVED_IN_R20`)**: Fixed `lossless-media://localhost/` URI scheme routing in `lib.rs` so real album artwork, `Chill` 2×2 collage, `NỐT Mini` cover, and adaptive Liquid Glass backdrops render cleanly.
 - **`M04-R20-ALAC-AUTOPLAY` (`OPEN_FOR_M05_QA`)**: In automated `--migrate-m00 --url-query=...&autoplay=1` visual smoke captures, `(bé)` (ALAC) triggered `ERR_ALAC_DECODE` toast when `HTMLAudioElement` was reached before native mode lock; interactive native Rust playback (`not-audio` + `not-windows-audio`) remains verified PASS in workspace tests.
+
+
+## M05 Update (2026-12-27 · `feature/not-2.0-m05-rust-host-client`)
+- **`M04-R20-ALAC-AUTOPLAY` (`RESOLVED_IN_M05`):** Resolved ES module import hoisting in `tauri-m04/src/main.tsx` and `MiniPlayerRoot.tsx` using `bootstrap-tauri-api.ts`, initialized native audio immediately at boot, and enabled all 7 Rust codecs in `isNativeCandidateCodec` under Tauri. Verified `0` `ERR_ALAC_DECODE` in live packaged M05 WebView2 (`m05-alac-verification.json`).
+- **`M05-TLS-IPSAN-001` (`RESOLVED_IN_M05`):** Added `SanType::IpAddress` (`127.0.0.1`, `10.0.2.2`, and detected LAN IPv4s) to `not-connect/src/identity.rs` so Android's `HttpsURLConnection` hostname verifier accepts LAN/loopback IPs without relaxing TLS pinning.
+- **`M05-PHYSICAL-UAT-001` (`OPEN_PHYSICAL_PENDING`):** Physical Honor X9e Pro LAN mDNS, streaming, Wi-Fi/4G switch, and 24-hour real-time elapsed reconnect require physical hardware (`NOT_2_0_M05_PHYSICAL_UAT_CHECKLIST.md`).

@@ -1,0 +1,55 @@
+{
+  "capturedAt": "2026-12-27T09:08:03.911Z",
+  "alacAudit": {
+    "caseName": "03-now-playing-standard-alac",
+    "ready": false,
+    "errAlacDecodeCount": 0,
+    "smoke": null,
+    "dims": "1296 x 759",
+    "pngPath": "G:\\Source code DoReMi\\docs\\not-2.0\\m05\\screenshots\\03-now-playing-standard-alac.png"
+  },
+  "cases": [
+    {
+      "name": "01-home-dark",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 360412
+    },
+    {
+      "name": "02-playlists-editorial",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 630034
+    },
+    {
+      "name": "03-now-playing-standard-alac",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1143888
+    },
+    {
+      "name": "04-now-playing-focus-vinyl",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1342162
+    },
+    {
+      "name": "05-now-playing-orbital",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1322423
+    },
+    {
+      "name": "06-server-host-running",
+      "ready": false,
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 270458
+    }
+  ]
+}
