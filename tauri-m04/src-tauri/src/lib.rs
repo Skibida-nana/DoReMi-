@@ -227,6 +227,70 @@ pub fn run() {
 
     let builder = tauri::Builder::default()
         .manage(runtime_state)
+        .register_uri_scheme_protocol("lossless-media", |ctx, request| {
+            let uri = request.uri();
+            let raw_host = uri.host().unwrap_or("");
+            let raw_path = uri.path().trim_start_matches('/');
+            let (host, path) = if raw_host == "localhost" || raw_host == "lossless-media.localhost" || raw_host.is_empty() {
+                let mut parts = raw_path.splitn(2, '/');
+                (parts.next().unwrap_or(""), parts.next().unwrap_or(""))
+            } else {
+                (raw_host, raw_path)
+            };
+            let resp = |status: u16, mime: &str, body: Vec<u8>| {
+                tauri::http::Response::builder()
+                    .status(status)
+                    .header("Content-Type", mime)
+                    .header("Access-Control-Allow-Origin", "*")
+                    .body(body)
+                    .unwrap()
+            };
+            if path.contains("..") || path.contains('\\') || path.contains('\0') {
+                return resp(403, "text/plain", b"FORBIDDEN".to_vec());
+            }
+            let state = ctx.app_handle().state::<AppRuntimeState>();
+            match host {
+                "artwork" => {
+                    let id = path.split('/').next().unwrap_or("").to_ascii_lowercase();
+                    let custom = state
+                        .profile
+                        .data_dir
+                        .join("media")
+                        .join("artwork")
+                        .join(format!("{id}.img"));
+                    if custom.is_file()
+                        && let Ok(bytes) = std::fs::read(&custom)
+                    {
+                        return resp(200, "image/jpeg", bytes);
+                    }
+                    if let Ok(resolved) = not_storage::identity::resolve_track_source(&state.storage, &id)
+                        && let Some(file_path) = resolved.local_path
+                        && let Some((bytes, mime)) =
+                            not_storage::metadata::extract_track_artwork_bytes(std::path::Path::new(&file_path))
+                    {
+                        return resp(200, &mime, bytes);
+                    }
+                    const FALLBACK_ARTWORK_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E1B2E"/><stop offset="100%" stop-color="#0E1016"/></linearGradient></defs><rect width="256" height="256" rx="24" fill="url(#g)"/><circle cx="128" cy="128" r="82" fill="#171923" stroke="#8B5CF6" stroke-opacity="0.35" stroke-width="2"/><circle cx="128" cy="128" r="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/><circle cx="128" cy="128" r="24" fill="#8B5CF6"/><circle cx="128" cy="128" r="6" fill="#0E1016"/></svg>"##;
+                    resp(200, "image/svg+xml", FALLBACK_ARTWORK_SVG.to_vec())
+                }
+                "profile" => {
+                    let sub = path.split('/').next().unwrap_or("");
+                    let target = match sub {
+                        "avatar" => Some(state.profile.data_dir.join("media").join("profile").join("avatar.bin")),
+                        "background" => Some(state.profile.data_dir.join("media").join("profile").join("background.bin")),
+                        _ => None,
+                    };
+                    if let Some(p) = target
+                        && p.is_file()
+                        && let Ok(bytes) = std::fs::read(&p)
+                    {
+                        return resp(200, "application/octet-stream", bytes);
+                    }
+                    resp(404, "text/plain", b"NOT_FOUND".to_vec())
+                }
+                _ => resp(403, "text/plain", b"FORBIDDEN".to_vec()),
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             if let Some(win) = app.get_webview_window("main") {
@@ -470,6 +534,9 @@ pub fn run() {
             m03::mini_player_set_mode,
             m03::mini_player_set_always_on_top,
             m03::mini_player_focus_main,
+            m03::mini_player_publish_state,
+            m03::mini_player_dispatch_action,
+            m03::shell_set_window_theme,
             m03::system_get_appearance,
             m03::shell_get_preferences,
             m03::shell_save_preferences,
@@ -522,6 +589,25 @@ pub fn run() {
             m04::backup_create_isolated,
             m04::backup_verify,
             m04::backup_restore_isolated,
+            m04::library_get_full_snapshot,
+            m04::library_get_track_lyrics,
+            m04::library_save_custom_lyrics,
+            m04::library_remove_custom_lyrics,
+            m04::lyrics_import_file,
+            m04::artwork_import_custom,
+            m04::artwork_remove_custom,
+            m04::playlists_update,
+            m04::playlists_remove_entries,
+            m04::statistics_get,
+            m04::profile_get,
+            m04::profile_update_display_name,
+            m04::profile_import_media,
+            m04::profile_remove_media,
+            m04::preferences_get,
+            m04::preferences_update,
+            m04::shell_open_folder_picker,
+            m04::shell_open_files_picker,
+            m04::shell_show_in_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NỐT 2.0 M04 Library Reference");

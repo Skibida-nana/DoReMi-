@@ -97,3 +97,11 @@
 - **M04-R04/R05/R06 (Identity, Metadata & Incremental Scanner)**: Stable `track_id` / `source_id`, lazy streaming SHA-256 exact-copy foundation, `lofty 0.22` across all 7 protected codecs, non-destructive `remove_tracks_from_library`, offline `source_unavailable` protection, and `track_metadata_overrides` preservation; `2/2` tests PASS.
 - **M04-R07/R08/R09/R10 (Search, Collections, `QueueAuthority` & Session Restore)**: Vietnamese folded search (`12.74 ms` @ 10K tracks), NULL album normalization, atomic playlist reorder + `uxr.remote_*` preservation, single `QueueAuthority -> PlaybackEngine`, atomic non-auto-playing `SessionStore`; `3/3` tests PASS.
 - **M04-R12/R13/R14/R18 (Shared Renderer, Security, Benchmark & Packaged Reference)**: `10/10` real-data WebView2 screenshots PASS (`0` Sev0/Sev1), `exit 91` production DB guard, `392.86 ms` cold start median, `6.18 MiB` NSIS installer in `qa/packaged/not-2.0-m04-library-reference/`.
+
+
+---
+
+## M04-R20 Update — Stable UI Parity Restoration (2026-12-27 · `fix/not-2.0-m04-r20-stable-ui-parity`)
+- **R20-C..E (Shared Renderer & Modes)**: Restored `src/renderer/src/app/App.tsx`, `Sidebar`, `TopHeader`, `HomePage`, `PlaylistsPage` (`EditorialPlaylistGallery`), `LibraryPage`, `NowPlayingPage` (Standard without vinyl/tonearm, Focus Vinyl, Orbital), `MiniPlayer`, `QueueDrawer`, `AudioLabPage`, `SettingsPage`.
+- **R20-F..G (Liquid Glass & White Box Fix)**: Restored `lp-ambient-layer`, `.lp-glass-*` blur/transparency, `lossless-media://localhost/` protocol handler, transparent bottom-right `mini-player`, and `#080A0F` main window backing.
+- **R20-H..L (QA Separation, Regression & Package)**: Removed all QA labels from user-facing UI; packaged `qa/packaged/not-2.0-m04-r20-stable-ui-reference/` (`not-2-m04-r20-stable-ui.exe` `17.34 MiB`, NSIS `6.58 MiB`); Cold Start `449.89 ms`, Focus Vinyl CPU `23.4%`, `exit 91` guard & all 7 baseline hashes untouched.

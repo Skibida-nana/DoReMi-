@@ -104,6 +104,19 @@ export async function decodeTrackWaveformViaWebAudio(
   if (existing) return existing;
 
   const task = (async (): Promise<number[] | null> => {
+    const tauriPeakApi = (
+      window as unknown as {
+        losslessApi?: { getTrackWaveformPeaks?: (id: string, bins: number) => Promise<number[]> };
+      }
+    ).losslessApi?.getTrackWaveformPeaks;
+    if (tauriPeakApi) {
+      try {
+        const peaks = await tauriPeakApi(trackId, 256);
+        return Array.isArray(peaks) && peaks.length > 0 ? peaks : null;
+      } catch {
+        return null;
+      }
+    }
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

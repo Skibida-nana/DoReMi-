@@ -53,6 +53,21 @@ export function isValidTrackUuid(value: unknown): value is string {
   return typeof value === 'string' && TRACK_UUID_REGEX.test(value);
 }
 
+export function isTauriWebView(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+  );
+}
+
+export function buildMediaSchemeBase(host: string): string {
+  if (isTauriWebView()) {
+    const proto = window.location?.protocol === 'https:' ? 'https' : 'http';
+    return `${proto}://${MEDIA_PROTOCOL_SCHEME}.localhost/${host}`;
+  }
+  return `${MEDIA_PROTOCOL_SCHEME}://${host}`;
+}
+
 export function buildTrackMediaUrl(trackId: string): string {
   const gdrive = parseGdriveTrackId(trackId);
   if (gdrive) {
@@ -61,16 +76,7 @@ export function buildTrackMediaUrl(trackId: string): string {
   if (!isValidTrackUuid(trackId)) {
     throw new Error(`Invalid track UUID: ${String(trackId)}`);
   }
-  // Windows WebView2 (Tauri v2 / wry) maps custom URI schemes to http(s)://<scheme>.localhost/
-  // whereas Electron & Node tests use lossless-media://track/<uuid>.
-  if (
-    typeof window !== 'undefined' &&
-    '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
-  ) {
-    const proto = window.location?.protocol === 'https:' ? 'https' : 'http';
-    return `${proto}://${MEDIA_PROTOCOL_SCHEME}.localhost/${MEDIA_PROTOCOL_HOST}/${trackId}`;
-  }
-  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_PROTOCOL_HOST}/${trackId}`;
+  return `${buildMediaSchemeBase(MEDIA_PROTOCOL_HOST)}/${trackId}`;
 }
 
 /**
@@ -134,7 +140,7 @@ export function buildTrackArtworkUrl(
   if (versionHash && /^[0-9a-f]{4,64}$/i.test(versionHash)) {
     params.set('v', versionHash.slice(0, 16));
   }
-  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_ARTWORK_HOST}/${trackId.toLowerCase()}?${params.toString()}`;
+  return `${buildMediaSchemeBase(MEDIA_ARTWORK_HOST)}/${trackId.toLowerCase()}?${params.toString()}`;
 }
 
 export interface ParsedArtworkMediaRequest {
@@ -231,7 +237,7 @@ export function buildProfileMediaUrl(
     params.set('v', versionHash.slice(0, 16));
   }
   const query = params.toString();
-  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_PROFILE_HOST}/${kind}${query ? `?${query}` : ''}`;
+  return `${buildMediaSchemeBase(MEDIA_PROFILE_HOST)}/${kind}${query ? `?${query}` : ''}`;
 }
 
 export function buildEditorialFontMediaUrl(
@@ -246,7 +252,7 @@ export function buildEditorialFontMediaUrl(
     params.set('v', versionHash.slice(0, 16));
   }
   const query = params.toString();
-  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_PROFILE_HOST}/font/${fontId.toLowerCase()}${query ? `?${query}` : ''}`;
+  return `${buildMediaSchemeBase(MEDIA_PROFILE_HOST)}/font/${fontId.toLowerCase()}${query ? `?${query}` : ''}`;
 }
 
 export interface ParsedProfileMediaRequest {
@@ -322,7 +328,7 @@ export function buildPlaylistArtworkUrl(
     params.set('v', versionHash.slice(0, 16));
   }
   const query = params.toString();
-  return `${MEDIA_PROTOCOL_SCHEME}://${MEDIA_PLAYLIST_HOST}/${playlistId.toLowerCase()}${query ? `?${query}` : ''}`;
+  return `${buildMediaSchemeBase(MEDIA_PLAYLIST_HOST)}/${playlistId.toLowerCase()}${query ? `?${query}` : ''}`;
 }
 
 export interface ParsedPlaylistArtworkRequest {

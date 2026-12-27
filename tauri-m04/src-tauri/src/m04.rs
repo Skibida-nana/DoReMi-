@@ -22,11 +22,14 @@ use not_storage::{
     queue::{QueueContextDto, QueueStateDto},
     repositories::{
         AlbumSummaryDto, ArtistSummaryDto, ListeningHistoryDto, ListeningSessionInput,
-        MetadataOverrideInput, PlaylistDto, add_tracks_to_playlist, create_playlist,
-        delete_playlist, get_album_tracks, get_artist_tracks, get_library_summary,
-        list_favorite_track_ids, list_playlists, list_recent_history, query_albums, query_artists,
-        record_listening_session, rename_playlist, reorder_playlist_tracks,
-        restore_metadata_original, toggle_favorite, update_metadata_override, LibrarySummaryDto,
+        ListeningStatisticsSummaryDto, MetadataOverrideInput, PlaylistDto, ResolvedLyricsDto,
+        add_tracks_to_playlist, create_playlist, delete_playlist, get_album_tracks,
+        get_artist_tracks, get_library_summary, get_listening_statistics_summary,
+        get_track_lyrics, list_favorite_track_ids, list_playlists, list_recent_history,
+        query_albums, query_artists, record_listening_session, remove_custom_lyrics,
+        remove_entries_from_playlist, rename_playlist, reorder_playlist_tracks,
+        restore_metadata_original, save_custom_lyrics, toggle_favorite, update_metadata_override,
+        update_playlist, LibrarySummaryDto,
     },
     scanner::{
         LibraryRootDto, ScanProgressDto, ScanSummaryDto, add_library_root, list_library_roots,
@@ -37,6 +40,7 @@ use not_storage::{
 };
 use not_windows_audio::{PlaybackSnapshot, TransportQueueItem};
 use tauri::{AppHandle, Emitter, Manager, State, ipc::Channel};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::AppRuntimeState;
 
@@ -594,4 +598,314 @@ pub async fn backup_restore_isolated(
     .await
     .map_err(|e| format!("RESTORE_JOIN_FAILED: {e}"))?
     .map_err(err)
+}
+
+// ---- M04-R20 Full Shared Renderer Support Commands ----
+
+#[tauri::command]
+pub fn library_get_full_snapshot(
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let summary = get_library_summary(&state.storage).map_err(err)?;
+    let roots = list_library_roots(&state.storage).map_err(err)?;
+    let page = query_tracks_page(
+        &state.storage,
+        &TrackPageQuery {
+            limit: Some(10_000),
+            offset: Some(0),
+            ..Default::default()
+        },
+    )
+    .map_err(err)?;
+    Ok(serde_json::json!({
+        "summary": summary,
+        "roots": roots,
+        "tracks": page.items,
+        "total": page.total,
+    }))
+}
+
+#[tauri::command]
+pub fn library_get_track_lyrics(
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<Option<ResolvedLyricsDto>, String> {
+    get_track_lyrics(&state.storage, &track_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn library_save_custom_lyrics(
+    track_id: String,
+    format: String,
+    content: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<ResolvedLyricsDto, String> {
+    save_custom_lyrics(&state.storage, &track_id, &format, &content).map_err(err)
+}
+
+#[tauri::command]
+pub fn library_remove_custom_lyrics(
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<Option<ResolvedLyricsDto>, String> {
+    remove_custom_lyrics(&state.storage, &track_id).map_err(err)
+}
+
+#[tauri::command]
+pub async fn lyrics_import_file(
+    app: AppHandle,
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Lyrics", &["lrc", "txt"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|_| "DIALOG_FAILED")?;
+    let Some(fp) = picked else {
+        return Ok(serde_json::json!({ "canceled": true }));
+    };
+    let path = fp.into_path().map_err(|_| "INVALID_PATH")?;
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("LYRICS_READ_FAILED: {e}"))?;
+    let format = if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("lrc"))
+    {
+        "lrc"
+    } else {
+        "txt"
+    };
+    let saved = save_custom_lyrics(&state.storage, &track_id, format, &content).map_err(err)?;
+    Ok(serde_json::json!({
+        "canceled": false,
+        "lyrics": saved,
+        "detectedEncoding": "utf-8"
+    }))
+}
+
+#[tauri::command]
+pub async fn artwork_import_custom(
+    app: AppHandle,
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Images", &["jpg", "jpeg", "png", "webp"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|_| "DIALOG_FAILED")?;
+    let Some(fp) = picked else {
+        return Ok(serde_json::json!({ "canceled": true }));
+    };
+    let src = fp.into_path().map_err(|_| "INVALID_PATH")?;
+    let dir = state.profile.data_dir.join("media").join("artwork");
+    assert_storage_path_isolated(&dir).map_err(err)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let dst = dir.join(format!("{}.img", track_id.to_ascii_lowercase()));
+    std::fs::copy(&src, &dst).map_err(err)?;
+    Ok(serde_json::json!({ "canceled": false }))
+}
+
+#[tauri::command]
+pub fn artwork_remove_custom(
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<(), String> {
+    let dst = state
+        .profile
+        .data_dir
+        .join("media")
+        .join("artwork")
+        .join(format!("{}.img", track_id.to_ascii_lowercase()));
+    if dst.exists() {
+        let _ = std::fs::remove_file(&dst);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn playlists_update(
+    playlist_id: String,
+    name: Option<String>,
+    description: Option<String>,
+    state: State<'_, AppRuntimeState>,
+) -> Result<PlaylistDto, String> {
+    update_playlist(&state.storage, &playlist_id, name.as_deref(), description.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+pub fn playlists_remove_entries(
+    playlist_id: String,
+    track_ids: Vec<String>,
+    state: State<'_, AppRuntimeState>,
+) -> Result<PlaylistDto, String> {
+    remove_entries_from_playlist(&state.storage, &playlist_id, &track_ids).map_err(err)
+}
+
+#[tauri::command]
+pub fn statistics_get(state: State<'_, AppRuntimeState>) -> Result<ListeningStatisticsSummaryDto, String> {
+    get_listening_statistics_summary(&state.storage).map_err(err)
+}
+
+#[tauri::command]
+pub fn profile_get(state: State<'_, AppRuntimeState>) -> Result<serde_json::Value, String> {
+    let path = state.profile.config_dir.join("profile.json");
+    assert_storage_path_isolated(&path).map_err(err)?;
+    if path.is_file()
+        && let Ok(raw) = std::fs::read_to_string(&path)
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        return Ok(v);
+    }
+    Ok(serde_json::json!({
+        "displayName": "Người nghe NỐT",
+        "avatarUrl": null,
+        "updatedAt": ""
+    }))
+}
+
+#[tauri::command]
+pub fn profile_update_display_name(
+    display_name: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let path = state.profile.config_dir.join("profile.json");
+    assert_storage_path_isolated(&path).map_err(err)?;
+    let mut cur = profile_get(state)?;
+    if let Some(obj) = cur.as_object_mut() {
+        obj.insert("displayName".into(), serde_json::Value::String(display_name));
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&cur).map_err(err)?).map_err(err)?;
+    Ok(cur)
+}
+
+#[tauri::command]
+pub async fn profile_import_media(
+    app: AppHandle,
+    kind: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let kind_for_dialog = kind.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        if kind_for_dialog == "font" {
+            dialog.add_filter("Fonts", &["ttf", "otf", "woff2", "woff"]).blocking_pick_file()
+        } else {
+            dialog.add_filter("Images", &["jpg", "jpeg", "png", "webp", "gif"]).blocking_pick_file()
+        }
+    })
+    .await
+    .map_err(|_| "DIALOG_FAILED")?;
+    let Some(fp) = picked else {
+        return Ok(serde_json::json!({ "canceled": true }));
+    };
+    let src = fp.into_path().map_err(|_| "INVALID_PATH")?;
+    let dir = state.profile.data_dir.join("media").join("profile");
+    assert_storage_path_isolated(&dir).map_err(err)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let file_name = if kind == "avatar" {
+        "avatar.bin".to_string()
+    } else if kind == "background" {
+        "background.bin".to_string()
+    } else {
+        format!(
+            "font_{}.woff2",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        )
+    };
+    let dst = dir.join(&file_name);
+    std::fs::copy(&src, &dst).map_err(err)?;
+    Ok(serde_json::json!({
+        "canceled": false,
+        "kind": kind,
+        "fileName": file_name
+    }))
+}
+
+#[tauri::command]
+pub fn profile_remove_media(
+    kind: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<(), String> {
+    let file_name = if kind == "avatar" { "avatar.bin" } else { "background.bin" };
+    let dst = state.profile.data_dir.join("media").join("profile").join(file_name);
+    if dst.exists() {
+        let _ = std::fs::remove_file(&dst);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn preferences_get(state: State<'_, AppRuntimeState>) -> Result<serde_json::Value, String> {
+    let path = state.profile.config_dir.join("preferences.json");
+    assert_storage_path_isolated(&path).map_err(err)?;
+    if path.is_file()
+        && let Ok(raw) = std::fs::read_to_string(&path)
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        return Ok(v);
+    }
+    Ok(serde_json::Value::Null)
+}
+
+#[tauri::command]
+pub fn preferences_update(
+    prefs: serde_json::Value,
+    state: State<'_, AppRuntimeState>,
+) -> Result<serde_json::Value, String> {
+    let path = state.profile.config_dir.join("preferences.json");
+    assert_storage_path_isolated(&path).map_err(err)?;
+    std::fs::write(&path, serde_json::to_string_pretty(&prefs).map_err(err)?).map_err(err)?;
+    Ok(prefs)
+}
+
+#[tauri::command]
+pub async fn shell_open_folder_picker(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+        .await
+        .map_err(|_| "DIALOG_FAILED")?;
+    Ok(picked.and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn shell_open_files_picker(app: AppHandle) -> Result<Vec<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Audio", &["flac", "alac", "m4a", "wav", "mp3", "aac", "ogg", "opus"])
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|_| "DIALOG_FAILED")?;
+    Ok(picked
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .collect())
+}
+
+#[tauri::command]
+pub fn shell_show_in_folder(
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<bool, String> {
+    let resolved = resolve_track_source(&state.storage, &track_id).map_err(err)?;
+    let Some(path) = resolved.local_path else {
+        return Ok(false);
+    };
+    let _ = std::process::Command::new("explorer.exe")
+        .args(["/select,", &path])
+        .spawn();
+    Ok(true)
 }

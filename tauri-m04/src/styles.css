@@ -1,3 +1,8 @@
 @import "../../src/renderer/src/styles/index.css";
 @source "../src";
 @source "../../src/renderer/src";
+
+html,
+body {
+  background-color: transparent;
+}

@@ -1,0 +1,268 @@
+{
+  "capturedAt": "2026-12-27T07:59:11.075Z",
+  "results": [
+    {
+      "name": "01-home-dark",
+      "label": "Home (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 363710,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\01-home-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "home",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "02-home-light",
+      "label": "Home (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 368509,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\02-home-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "home",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "03-library-dark",
+      "label": "Library (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 250939,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\03-library-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "library",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "04-library-light",
+      "label": "Library (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 238255,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\04-library-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "library",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "05-playlists-gallery-dark",
+      "label": "Editorial Playlist Gallery (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 633154,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\05-playlists-gallery-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "playlists",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "06-playlists-gallery-light",
+      "label": "Editorial Playlist Gallery (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 671349,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\06-playlists-gallery-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "playlists",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "07-now-playing-standard-dark",
+      "label": "Standard Now Playing (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1138244,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\07-now-playing-standard-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "08-now-playing-standard-light",
+      "label": "Standard Now Playing (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1200674,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\08-now-playing-standard-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "09-focus-vinyl-dark",
+      "label": "Focus Vinyl (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1287752,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\09-focus-vinyl-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "10-focus-vinyl-light",
+      "label": "Focus Vinyl (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1185722,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\10-focus-vinyl-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "11-orbital-dark",
+      "label": "Orbital (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1310232,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\11-orbital-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "12-orbital-light",
+      "label": "Orbital (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 1146400,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\12-orbital-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "13-queue-open-dark",
+      "label": "Queue Drawer Open (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 433003,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\13-queue-open-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "home",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "14-audio-lab-dark",
+      "label": "Audio Lab EQ/DSP (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 232844,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\14-audio-lab-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "audio-lab",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "15-settings-dark",
+      "label": "Settings & Liquid Glass (Dark)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 226642,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\15-settings-dark.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "settings",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "16-settings-light",
+      "label": "Settings & Liquid Glass (Light)",
+      "winDims": "1296 x 759",
+      "sizeBytes": 213053,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\16-settings-light.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "settings",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "17-mini-player-standard",
+      "label": "NỐT Mini Floating Window",
+      "winDims": "364 x 136",
+      "sizeBytes": 24730,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\17-mini-player-standard.png",
+      "domReport": null
+    },
+    {
+      "name": "18-focus-vinyl-1920x1080",
+      "label": "Focus Vinyl (1920x1080)",
+      "winDims": "1936 x 1119",
+      "sizeBytes": 2857041,
+      "outPng": "G:\\Source code DoReMi\\docs\\not-2.0\\m04-r20\\screenshots\\18-focus-vinyl-1920x1080.png",
+      "domReport": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    }
+  ]
+}

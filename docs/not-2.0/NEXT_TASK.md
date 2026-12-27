@@ -1,5 +1,5 @@
 # NỐT 2.0 — Next Task
 
-- **Gate Status:** Stopped at **Gate G04** awaiting Product Owner sign-off.
-- **Next Milestone (Upon PO Approval):** **M05 — Full Host–Client Migration** (LAN HTTPS/WebSocket Host in Rust, QR/SPKI pairing, mDNS discovery, remote source resolution via M04 `identity.rs` / `source_records`, and Android M01-R11/M05 compatibility).
-- **Pending Physical UAT (`STG0-16`):** External USB DAC Exclusive mode & 2-hour playback soak.
+- **Gate Status:** Stopped at **Owner Visual UAT (`M04_R20_TECHNICAL_PASS_OWNER_VISUAL_UAT_PENDING`)**.
+- **Required Before M05:** Product Owner visual review of `docs/not-2.0/m04-r20/comparison-gallery.html` and `not-2-m04-r20-stable-ui.exe` -> upgrade verdict to `M04_R20_ACCEPTED_READY_FOR_M05`.
+- **Next Milestone (Upon PO Approval):** **M05 — Full Host–Client Migration** (pure-Rust LAN HTTPS/WebSocket Host, QR/SPKI pairing, mDNS discovery, and Android M01-R11/M05 compatibility).

@@ -146,3 +146,17 @@ Every renderer/shell integration milestone (`M03-R09`, `M06`, `M08`, `M10`) must
 2. **Windows DPI / Scaling Factors:** `100%` (`1.0`), `125%` (`1.25`), and `150%` (`1.5`).
 3. **Themes & Modes:** Dark Mode & Light Mode (+ System Follow) across **Editorial Playlist Gallery**, **Standard Now Playing**, **Focus Vinyl**, **Orbital (Lyrics Closed & Opened)**, **In-App Floating MiniPlayer**, and **Standalone `NỐT Mini` (`364×136` & `260×60`)**.
 4. **Platform Migration Rule:** If WebView2 / Tauri CSS rendering introduces any layout shift compared to Electron Chromium, fix the **CSS / WebView2 compatibility root cause** first—never alter protected NỐT design to work around a platform difference.
+
+
+---
+
+## M04-R20 Expansion — Full Stable v1.2.0 Renderer & UX Heritage Lock (2026-12-27)
+
+Per Product Owner ruling (`M04-R20`):
+- **Scope Expanded Beyond 3 Components:** Design Heritage Lock now protects the **entire Windows Stable v1.2.0 (`daf0901`) Shared Renderer, App Shell, Liquid Glass system, and UX journeys**, not only Focus Vinyl, Orbital, and Editorial Playlist Gallery.
+- **Locked Elements Added:**
+  - `App.tsx` + `Sidebar.tsx` (76px theme-aware glass rail + Now Playing auto-hide) + `TopHeader.tsx` (`nốt.` + Back/Forward history).
+  - `HomePage.tsx` (`Nghe gì hôm nay?`, `Chọn nhanh`) & `PlaylistsPage.tsx` (`EditorialPlaylistGallery`).
+  - `NowPlayingPage.tsx` Standard mode (`CrossfadeArtwork` — NO vinyl platter or tonearm), Focus Vinyl mode, and Orbital mode.
+  - Liquid Glass layered surfaces (`.lp-glass-panel`, `.lp-glass-pill`, `lp-ambient-layer`, custom background blur/overlay, Dark/Light/OS themes) and `DesktopMiniPlayerApp` (`NỐT Mini`, transparent bottom-right).
+  - Strict separation of developer QA diagnostics from user-facing UI.

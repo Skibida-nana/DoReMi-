@@ -321,3 +321,13 @@ Appendix đi kèm: NOT_2_0_UAT_CHECKLIST.md gồm 76 test records có thao tác/
 - **Gate G04 Verdict:** **`M04_TECHNICAL_PASS_PHYSICAL_PENDING`** on branch `feature/not-2.0-m04-storage-library`.
 - **Delivered:** Pure-Rust `not-storage` crate (`rusqlite 0.32`, `lofty 0.22`, `unicode-normalization`), real 882-track M00 migration + fault-injection verification, stable Track/Source Identity (`ADR-009`), incremental scanner, single `QueueAuthority -> PlaybackEngine` pipeline, shared renderer integration (`10/10` real-data WebView2 screenshots PASS), `exit 91` production DB guard, and packaged NSIS reference (`qa/packaged/not-2.0-m04-library-reference/`, `6.18 MiB`).
 - **Scope Boundary:** M05 Host–Client migration, M06 Design Evolution, M07 Moments, and Stable release remain locked until Product Owner authorization after Gate G04.
+
+
+---
+
+## 11. Revision 1.3 Addendum — M04-R20 Stable UI Parity & Product Evolution Principle (`2026-12-27`)
+
+- **Governing Principle:** **`PRESERVE WHAT WORKS — IMPROVE WHAT DOESN'T — ADD WHAT MATTERS.`**
+- **Architecture Rule:** Tauri 2 (`tauri-m04`) mounts `src/renderer/src/app/App.tsx` (Windows Stable v1.2.0 `daf0901`) directly via `LosslessDesktopApi` (`tauri-lossless-api.ts`) backed by pure-Rust `not-storage` and `not-windows-audio`. Synthetic QA shells are prohibited.
+- **Product Evolution Register:** [`NOT_2_0_PRODUCT_EVOLUTION_REGISTER.md`](./NOT_2_0_PRODUCT_EVOLUTION_REGISTER.md) governs all `KEEP / IMPROVE / FIX / BUILD / VALIDATE / DEFER / REJECT / CONSOLIDATE` decisions across M05–M10.
+- **Current Gate:** **`M04_R20_TECHNICAL_PASS_OWNER_VISUAL_UAT_PENDING`** on branch `fix/not-2.0-m04-r20-stable-ui-parity`.

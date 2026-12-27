@@ -67,3 +67,12 @@
 - **`M04-DB-001` (`RESOLVED_IN_M04`)**: Eliminated `better-sqlite3` from Tauri runtime via `not-storage` (`rusqlite 0.32` + Online Backup API). Negative isolation test targeting `%APPDATA%\Lossless Player` aborts pre-open with `exit 91`; production DB SHA-256 (`DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19`) untouched.
 - **`M04-QUEUE-001` (`RESOLVED_IN_M04`)**: Resolved historical Search single-track playback stop by routing Search, Play Next (LIFO), Shuffle/Repeat, SMTC Next/Prev, Media Keys, and `NỐT Mini` through the single Rust `QueueAuthority -> PlaybackEngine` pipeline.
 - **Carried Physical / Time Pending (`STG0-16`)**: External USB DAC Exclusive hardware UAT, physical Honor X9e Pro UAT, OS `125%/150%` DPI toggle, and 2-hour continuous playback soak remain `NOT_RUN / PHYSICAL_PENDING`.
+
+
+---
+
+## M04-R20 Update (2026-12-27 · `fix/not-2.0-m04-r20-stable-ui-parity`)
+- **`M04-R20-UI-001` (`RESOLVED_IN_R20`)**: Removed synthetic QA shell (`tauri-m04/src/App.tsx`, `M04EditorialGallery.tsx`, `M04LibraryView.tsx`, `tauri-player-store-shim.ts`) and restored unmodified Stable v1.2.0 `src/renderer/src/app/App.tsx` backed by complete `LosslessDesktopApi`.
+- **`M04-R20-WHITEBOX-001` (`RESOLVED_IN_R20`)**: Fixed top-left white rectangle artifact by adding `.transparent(true).shadow(false)` + bottom-right positioning to `mini-player` in `m03.rs`, `backgroundColor: "#080A0F"` on `main`, and `shell_set_window_theme`.
+- **`M04-R20-MEDIA-001` (`RESOLVED_IN_R20`)**: Fixed `lossless-media://localhost/` URI scheme routing in `lib.rs` so real album artwork, `Chill` 2×2 collage, `NỐT Mini` cover, and adaptive Liquid Glass backdrops render cleanly.
+- **`M04-R20-ALAC-AUTOPLAY` (`OPEN_FOR_M05_QA`)**: In automated `--migrate-m00 --url-query=...&autoplay=1` visual smoke captures, `(bé)` (ALAC) triggered `ERR_ALAC_DECODE` toast when `HTMLAudioElement` was reached before native mode lock; interactive native Rust playback (`not-audio` + `not-windows-audio`) remains verified PASS in workspace tests.

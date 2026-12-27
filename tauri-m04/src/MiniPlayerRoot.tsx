@@ -7,6 +7,8 @@ installTauriLosslessApi();
 
 export function MiniPlayerRoot() {
   useEffect(() => {
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       const target = e.target as HTMLElement | null;

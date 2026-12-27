@@ -636,3 +636,146 @@ pub fn get_track_lyrics(db: &StorageDb, track_id: &str) -> Result<Option<Resolve
         }
     })
 }
+
+pub fn save_custom_lyrics(
+    db: &StorageDb,
+    track_id: &str,
+    format: &str,
+    content: &str,
+) -> Result<ResolvedLyricsDto, StorageError> {
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO track_lyrics (track_id, custom_format, custom_content, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(track_id) DO UPDATE SET
+               custom_format = excluded.custom_format,
+               custom_content = excluded.custom_content,
+               updated_at = excluded.updated_at",
+            rusqlite::params![track_id, format, content, now],
+        )?;
+        Ok(())
+    })?;
+    get_track_lyrics(db, track_id)?.ok_or_else(|| StorageError::NotFound(track_id.into()))
+}
+
+pub fn remove_custom_lyrics(
+    db: &StorageDb,
+    track_id: &str,
+) -> Result<Option<ResolvedLyricsDto>, StorageError> {
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        conn.execute(
+            "UPDATE track_lyrics SET custom_format = NULL, custom_content = NULL, updated_at = ?2
+             WHERE track_id = ?1",
+            rusqlite::params![track_id, now],
+        )?;
+        Ok(())
+    })?;
+    get_track_lyrics(db, track_id)
+}
+
+pub fn update_playlist(
+    db: &StorageDb,
+    playlist_id: &str,
+    name: Option<&str>,
+    description: Option<&str>,
+) -> Result<PlaylistDto, StorageError> {
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        let tx = conn.transaction()?;
+        if let Some(n) = name {
+            let trimmed = n.trim();
+            if !trimmed.is_empty() {
+                tx.execute(
+                    "UPDATE playlists SET name = ?2, updated_at = ?3 WHERE id = ?1",
+                    rusqlite::params![playlist_id, trimmed, now],
+                )?;
+            }
+        }
+        if let Some(desc) = description {
+            tx.execute(
+                "UPDATE playlists SET description = ?2, updated_at = ?3 WHERE id = ?1",
+                rusqlite::params![playlist_id, desc, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    })?;
+    list_playlists(db)?
+        .into_iter()
+        .find(|p| p.id == playlist_id)
+        .ok_or_else(|| StorageError::NotFound(playlist_id.into()))
+}
+
+pub fn remove_entries_from_playlist(
+    db: &StorageDb,
+    playlist_id: &str,
+    track_ids: &[String],
+) -> Result<PlaylistDto, StorageError> {
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        let tx = conn.transaction()?;
+        for tid in track_ids {
+            tx.execute(
+                "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND (id = ?2 OR track_id = ?2)",
+                rusqlite::params![playlist_id, tid],
+            )?;
+        }
+        let ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC",
+            )?;
+            stmt.query_map([playlist_id], |r| r.get(0))?
+                .filter_map(Result::ok)
+                .collect()
+        };
+        for (idx, row_id) in ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE playlist_tracks SET position = ?2 WHERE id = ?1",
+                rusqlite::params![row_id, idx as i64],
+            )?;
+        }
+        tx.execute(
+            "UPDATE playlists SET updated_at = ?2 WHERE id = ?1",
+            rusqlite::params![playlist_id, now],
+        )?;
+        tx.commit()?;
+        Ok(())
+    })?;
+    list_playlists(db)?
+        .into_iter()
+        .find(|p| p.id == playlist_id)
+        .ok_or_else(|| StorageError::NotFound(playlist_id.into()))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningStatisticsSummaryDto {
+    pub total_qualified_plays: i64,
+    pub total_listened_ms: i64,
+    pub distinct_tracks: i64,
+}
+
+pub fn get_listening_statistics_summary(
+    db: &StorageDb,
+) -> Result<ListeningStatisticsSummaryDto, StorageError> {
+    db.with_conn(|conn| {
+        conn.query_row(
+            "SELECT
+                COALESCE(SUM(CASE WHEN qualified_play != 0 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(listened_ms), 0),
+                COUNT(DISTINCT track_id)
+             FROM playback_history",
+            [],
+            |r| {
+                Ok(ListeningStatisticsSummaryDto {
+                    total_qualified_plays: r.get(0)?,
+                    total_listened_ms: r.get(1)?,
+                    distinct_tracks: r.get(2)?,
+                })
+            },
+        )
+        .map_err(Into::into)
+    })
+}

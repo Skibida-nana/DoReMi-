@@ -1,0 +1,294 @@
+{
+  "measuredAt": "2026-12-27T08:00:16.048Z",
+  "artifacts": {
+    "exePath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m04-r20-stable-ui-reference\\not-2-m04-r20-stable-ui.exe",
+    "exeBytes": 18177536,
+    "exeMiB": 17.34,
+    "exeSha256": "F6FEC828DF544097F60396F2BD13F0D8722AF3C71F6E4E140569738C58D5610B",
+    "installerPath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m04-r20-stable-ui-reference\\NOT-2.0-M04-R20-Stable-UI-x64-setup.exe",
+    "installerBytes": 6896493,
+    "installerMiB": 6.58,
+    "installerSha256": "D3295B5E2FA231FC16A6E9E60676CB057E7E15369B9E41A555EF5A1A988C1CEC"
+  },
+  "coldStartWallMs": {
+    "samples": [
+      449.88,
+      449.91,
+      471.86,
+      454.02,
+      451.64,
+      432.66,
+      472,
+      446.99,
+      445.05,
+      442.57
+    ],
+    "median": 449.89,
+    "p95": 472
+  },
+  "warmStartWallMs": {
+    "samples": [
+      448.86,
+      457.1,
+      435.15,
+      426.33,
+      461.05
+    ],
+    "median": 448.86,
+    "p95": 461.05
+  },
+  "idleMetrics": {
+    "mode": "idle",
+    "processCount": 7,
+    "workingSetMiB": 428.63,
+    "privateMemoryMiB": 315.87,
+    "cpuPct": 0,
+    "procs": [
+      {
+        "id": 8320,
+        "name": "msedgewebview2",
+        "wsMiB": 111.17,
+        "privMiB": 59.38,
+        "cpuSec": 0.453
+      },
+      {
+        "id": 10432,
+        "name": "msedgewebview2",
+        "wsMiB": 83.66,
+        "privMiB": 187.18,
+        "cpuSec": 0.375
+      },
+      {
+        "id": 12040,
+        "name": "msedgewebview2",
+        "wsMiB": 40.36,
+        "privMiB": 12.14,
+        "cpuSec": 0.094
+      },
+      {
+        "id": 27368,
+        "name": "msedgewebview2",
+        "wsMiB": 10.48,
+        "privMiB": 2.57,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 28504,
+        "name": "msedgewebview2",
+        "wsMiB": 21.32,
+        "privMiB": 7.55,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 31732,
+        "name": "msedgewebview2",
+        "wsMiB": 121.9,
+        "privMiB": 37.19,
+        "cpuSec": 0.672
+      },
+      {
+        "id": 30832,
+        "name": "not-2-m04-r20-stable-ui",
+        "wsMiB": 39.74,
+        "privMiB": 9.88,
+        "cpuSec": 0.422
+      }
+    ]
+  },
+  "standardPlaybackMetrics": {
+    "mode": "playback-standard-noviz",
+    "processCount": 8,
+    "workingSetMiB": 502.6,
+    "privateMemoryMiB": 460.57,
+    "cpuPct": 30.9,
+    "procs": [
+      {
+        "id": 504,
+        "name": "msedgewebview2",
+        "wsMiB": 25.5,
+        "privMiB": 8.13,
+        "cpuSec": 0.063
+      },
+      {
+        "id": 9340,
+        "name": "msedgewebview2",
+        "wsMiB": 123.82,
+        "privMiB": 37.98,
+        "cpuSec": 0.734
+      },
+      {
+        "id": 11376,
+        "name": "msedgewebview2",
+        "wsMiB": 10.48,
+        "privMiB": 2.57,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 25560,
+        "name": "msedgewebview2",
+        "wsMiB": 97.5,
+        "privMiB": 301.56,
+        "cpuSec": 1.609
+      },
+      {
+        "id": 26708,
+        "name": "msedgewebview2",
+        "wsMiB": 21.4,
+        "privMiB": 7.54,
+        "cpuSec": 0.047
+      },
+      {
+        "id": 29020,
+        "name": "msedgewebview2",
+        "wsMiB": 143.12,
+        "privMiB": 79.32,
+        "cpuSec": 1.672
+      },
+      {
+        "id": 30192,
+        "name": "msedgewebview2",
+        "wsMiB": 40.42,
+        "privMiB": 12.17,
+        "cpuSec": 0.141
+      },
+      {
+        "id": 11972,
+        "name": "not-2-m04-r20-stable-ui",
+        "wsMiB": 40.38,
+        "privMiB": 11.29,
+        "cpuSec": 0.391
+      }
+    ]
+  },
+  "focusVinylMetrics": {
+    "mode": "playback-focus-vinyl",
+    "processCount": 8,
+    "workingSetMiB": 502.97,
+    "privateMemoryMiB": 554.12,
+    "cpuPct": 23.4,
+    "procs": [
+      {
+        "id": 2232,
+        "name": "msedgewebview2",
+        "wsMiB": 25.54,
+        "privMiB": 8.15,
+        "cpuSec": 0.047
+      },
+      {
+        "id": 3384,
+        "name": "msedgewebview2",
+        "wsMiB": 40.34,
+        "privMiB": 12.09,
+        "cpuSec": 0.141
+      },
+      {
+        "id": 4540,
+        "name": "msedgewebview2",
+        "wsMiB": 123.73,
+        "privMiB": 38.81,
+        "cpuSec": 0.828
+      },
+      {
+        "id": 11596,
+        "name": "msedgewebview2",
+        "wsMiB": 140.04,
+        "privMiB": 73.42,
+        "cpuSec": 1.453
+      },
+      {
+        "id": 16996,
+        "name": "msedgewebview2",
+        "wsMiB": 21.4,
+        "privMiB": 7.54,
+        "cpuSec": 0.016
+      },
+      {
+        "id": 26260,
+        "name": "msedgewebview2",
+        "wsMiB": 100.77,
+        "privMiB": 400.28,
+        "cpuSec": 1.719
+      },
+      {
+        "id": 31596,
+        "name": "msedgewebview2",
+        "wsMiB": 10.47,
+        "privMiB": 2.57,
+        "cpuSec": 0
+      },
+      {
+        "id": 560,
+        "name": "not-2-m04-r20-stable-ui",
+        "wsMiB": 40.68,
+        "privMiB": 11.27,
+        "cpuSec": 0.359
+      }
+    ]
+  },
+  "orbitalMetrics": {
+    "mode": "playback-orbital",
+    "processCount": 8,
+    "workingSetMiB": 503.95,
+    "privateMemoryMiB": 520.04,
+    "cpuPct": 26.9,
+    "procs": [
+      {
+        "id": 584,
+        "name": "msedgewebview2",
+        "wsMiB": 10.47,
+        "privMiB": 2.56,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 23720,
+        "name": "msedgewebview2",
+        "wsMiB": 40.38,
+        "privMiB": 12.09,
+        "cpuSec": 0.109
+      },
+      {
+        "id": 27368,
+        "name": "msedgewebview2",
+        "wsMiB": 144.12,
+        "privMiB": 78.29,
+        "cpuSec": 1.156
+      },
+      {
+        "id": 28020,
+        "name": "msedgewebview2",
+        "wsMiB": 122.82,
+        "privMiB": 36.94,
+        "cpuSec": 0.688
+      },
+      {
+        "id": 29020,
+        "name": "msedgewebview2",
+        "wsMiB": 21.54,
+        "privMiB": 7.59,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 30940,
+        "name": "msedgewebview2",
+        "wsMiB": 98.79,
+        "privMiB": 363.88,
+        "cpuSec": 1.781
+      },
+      {
+        "id": 31492,
+        "name": "msedgewebview2",
+        "wsMiB": 25.53,
+        "privMiB": 8.13,
+        "cpuSec": 0.031
+      },
+      {
+        "id": 10204,
+        "name": "not-2-m04-r20-stable-ui",
+        "wsMiB": 40.3,
+        "privMiB": 10.55,
+        "cpuSec": 0.344
+      }
+    ]
+  },
+  "residualAfterExit": 0
+}

@@ -18,7 +18,7 @@ use not_windows_audio::{
     SignalPathReport, SleepTimerMode, builtin_eq_presets, compute_waveform_peaks_cancellable,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, ipc::Channel};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, ipc::Channel};
 use windows::{
     Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
     core::w,
@@ -478,10 +478,32 @@ pub fn mini_player_open(
     )
     .title("NỐT Mini")
     .inner_size(w, h)
+    .transparent(true)
+    .shadow(false)
     .resizable(false)
     .decorations(false)
     .always_on_top(on_top)
     .skip_taskbar(false)
+    .position(
+        app.primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| {
+                let s = m.size();
+                let sf = m.scale_factor();
+                ((s.width as f64 / sf) - w - 24.0).max(24.0)
+            })
+            .unwrap_or(880.0),
+        app.primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| {
+                let s = m.size();
+                let sf = m.scale_factor();
+                ((s.height as f64 / sf) - h - 64.0).max(24.0)
+            })
+            .unwrap_or(540.0),
+    )
     .build()
     .map_err(err)?;
     Ok(mini_state(&app, &mode, on_top))
@@ -524,6 +546,29 @@ pub fn mini_player_set_always_on_top(
         _ => "standard",
     };
     Ok(mini_state(&app, mode, always_on_top))
+}
+
+#[tauri::command]
+pub fn mini_player_publish_state(app: AppHandle, snapshot: serde_json::Value) -> Result<(), String> {
+    app.emit("mini-player:state", &snapshot).map_err(err)
+}
+
+#[tauri::command]
+pub fn mini_player_dispatch_action(app: AppHandle, action: serde_json::Value) -> Result<(), String> {
+    app.emit("mini-player:action", &action).map_err(err)
+}
+
+#[tauri::command]
+pub fn shell_set_window_theme(app: AppHandle, theme: String) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        let color = if theme == "light" {
+            tauri::window::Color(246, 247, 251, 255)
+        } else {
+            tauri::window::Color(8, 10, 15, 255)
+        };
+        let _ = win.set_background_color(Some(color));
+    }
+    Ok(())
 }
 
 #[tauri::command]

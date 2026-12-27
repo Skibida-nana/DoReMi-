@@ -234,3 +234,40 @@ pub fn extract_track_metadata(
 
     Ok(meta)
 }
+
+/// Extracts bounded (`<= 8 MiB`) embedded or folder artwork bytes + MIME type on demand.
+pub fn extract_track_artwork_bytes(path: &Path) -> Option<(Vec<u8>, String)> {
+    if let Ok(tagged) = lofty::read_from_path(path)
+        && let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag())
+        && let Some(pic) = tag.pictures().first()
+        && !pic.data().is_empty()
+        && pic.data().len() <= MAX_EMBEDDED_ARTWORK_BYTES
+    {
+        let mime = pic
+            .mime_type()
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_else(|| "image/jpeg".into());
+        return Some((pic.data().to_vec(), mime));
+    }
+
+    let parent = path.parent()?;
+    for stem in ["cover", "folder", "front", "Cover", "Folder", "Front"] {
+        for (ext, mime) in [
+            ("jpg", "image/jpeg"),
+            ("jpeg", "image/jpeg"),
+            ("png", "image/png"),
+            ("webp", "image/webp"),
+        ] {
+            let candidate = parent.join(format!("{stem}.{ext}"));
+            if let Ok(meta) = fs::metadata(&candidate)
+                && meta.is_file()
+                && meta.len() > 0
+                && meta.len() as usize <= MAX_EMBEDDED_ARTWORK_BYTES
+                && let Ok(bytes) = fs::read(&candidate)
+            {
+                return Some((bytes, mime.to_string()));
+            }
+        }
+    }
+    None
+}

@@ -1,0 +1,30 @@
+{
+  "milestone": "M04-R20",
+  "branch": "fix/not-2.0-m04-r20-stable-ui-parity",
+  "gate": "Owner Visual UAT",
+  "verdict": "M04_R20_TECHNICAL_PASS_OWNER_VISUAL_UAT_PENDING",
+  "packagedArtifacts": {
+    "executable": {
+      "path": "qa/packaged/not-2.0-m04-r20-stable-ui-reference/not-2-m04-r20-stable-ui.exe",
+      "bytes": 18177536,
+      "mib": 17.34,
+      "sha256": "F6FEC828DF544097F60396F2BD13F0D8722AF3C71F6E4E140569738C58D5610B"
+    },
+    "installer": {
+      "path": "qa/packaged/not-2.0-m04-r20-stable-ui-reference/NOT-2.0-M04-R20-Stable-UI-x64-setup.exe",
+      "bytes": 6896493,
+      "mib": 6.58,
+      "sha256": "D3295B5E2FA231FC16A6E9E60676CB057E7E15369B9E41A555EF5A1A988C1CEC"
+    },
+    "comparisonGallery": "qa/packaged/not-2.0-m04-r20-stable-ui-reference/comparison-gallery.html"
+  },
+  "protectedBaselines": {
+    "prodLibraryDbSha256": "DEDD2B33B47588B57135AED932D2DAD3A68CF8DD7323182019B1000B9C26CC19",
+    "m00BackupDbSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "v120InstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m03ExeSha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903",
+    "m04ExeSha256": "D224703ED5F80417C991827E52AEDB23A9CEF13B44334C8043E85F87512E305A",
+    "m04InstallerSha256": "144F1CDF1BA5BDA04F78907CEAC3A1A186C2F36EA6C60D0362E1CF2747A30908",
+    "androidHead": "637f740299bfe7c158b9f8958e4cd8f22403fc29"
+  }
+}
