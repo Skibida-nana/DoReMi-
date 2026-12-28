@@ -1,0 +1,240 @@
+{
+  "startedAt": "2026-12-28T12:29:58.819Z",
+  "tauriExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-hotfix01-connect-reliability\\windows\\not-2-m05-hotfix01.exe",
+  "m01Apk": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-ecosystem-reference\\android\\not-android-m01-reference-debug.apk",
+  "hotfixApk": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-hotfix01-connect-reliability\\android\\not-android-m05-hotfix01-debug.apk",
+  "emulator": "NOT_Phone_QA",
+  "steps": {
+    "hostStart": {
+      "pass": true,
+      "hostId": "8c24d0d7-67bf-4ddb-9234-5d15f62e6302",
+      "shortFingerprint": "3FB6ED7EAECF",
+      "certSanIps": [
+        "127.0.0.1",
+        "10.0.2.2",
+        "192.168.0.103"
+      ],
+      "qrProtocol": "doremi-pair"
+    },
+    "m01BackwardCompat": {
+      "pass": true,
+      "qrProtocol": "doremi-pair",
+      "status": "connected"
+    },
+    "net01_02_pairing": {
+      "pass": true,
+      "hostId": "8c24d0d7-67bf-4ddb-9234-5d15f62e6302",
+      "qrProtocol": "doremi-pair"
+    },
+    "flacAlacStreaming": {
+      "pass": true,
+      "flacPosMs": 967,
+      "seekPosMs": 1833,
+      "alacPosMs": 1365
+    },
+    "net03_04_liveSanRefresh": {
+      "pass": true,
+      "certSanIps": [
+        "127.0.0.1",
+        "10.0.2.2",
+        "192.168.0.188"
+      ],
+      "clientStatus": "connected"
+    },
+    "hostShuffle": {
+      "pass": true,
+      "response": {
+        "items": [
+          {
+            "album": "NỐT M05 Reference",
+            "albumArtist": "NỐT Fixture Artist",
+            "albumKey": "not-m05-reference",
+            "artist": "NỐT Fixture Artist",
+            "artworkHash": null,
+            "availabilityState": "available",
+            "bitDepth": 16,
+            "bitrateBps": null,
+            "channels": 2,
+            "codec": "ALAC",
+            "container": "M4A",
+            "discNumber": 1,
+            "durationMs": 180000,
+            "fileSizeBytes": 128724,
+            "genre": "Lossless",
+            "hasArtwork": true,
+            "hasLyrics": true,
+            "id": "m05-fixture-1",
+            "isFavorite": false,
+            "sampleRateHz": 44100,
+            "sourceId": "local-default",
+            "sourceRevision": "128724:1798301113188",
+            "streamable": true,
+            "title": "fixture-alac-16-44100",
+            "trackId": "m05-fixture-1",
+            "trackNumber": 1,
+            "year": 2026
+          },
+          {
+            "album": "NỐT M05 Reference",
+            "albumArtist": "NỐT Fixture Artist",
+            "albumKey": "not-m05-reference",
+            "artist": "NỐT Fixture Artist",
+            "artworkHash": null,
+            "availabilityState": "available",
+            "bitDepth": 16,
+            "bitrateBps": null,
+            "channels": 2,
+            "codec": "FLAC",
+            "container": "FLAC",
+            "discNumber": 1,
+            "durationMs": 180000,
+            "fileSizeBytes": 1687488,
+            "genre": "Lossless",
+            "hasArtwork": true,
+            "hasLyrics": true,
+            "id": "m05-fixture-4",
+            "isFavorite": false,
+            "sampleRateHz": 44100,
+            "sourceId": "local-default",
+            "sourceRevision": "1687488:1798301113106",
+            "streamable": true,
+            "title": "fixture-flac-24-192000",
+            "trackId": "m05-fixture-4",
+            "trackNumber": 4,
+            "year": 2026
+          },
+          {
+            "album": "NỐT M05 Reference",
+            "albumArtist": "NỐT Fixture Artist",
+            "albumKey": "not-m05-reference",
+            "artist": "NỐT Fixture Artist",
+            "artworkHash": null,
+            "availabilityState": "available",
+            "bitDepth": 16,
+            "bitrateBps": null,
+            "channels": 2,
+            "codec": "FLAC",
+            "container": "FLAC",
+            "discNumber": 1,
+            "durationMs": 180000,
+            "fileSizeBytes": 11,
+            "genre": "Lossless",
+            "hasArtwork": true,
+            "hasLyrics": true,
+            "id": "m05-fixture-2",
+            "isFavorite": false,
+            "sampleRateHz": 44100,
+            "sourceId": "local-default",
+            "sourceRevision": "11:1798301113197",
+            "streamable": true,
+            "title": "fixture-corrupt-invalid",
+            "trackId": "m05-fixture-2",
+            "trackNumber": 2,
+            "year": 2026
+          },
+          {
+            "album": "NỐT M05 Reference",
+            "albumArtist": "NỐT Fixture Artist",
+            "albumKey": "not-m05-reference",
+            "artist": "NỐT Fixture Artist",
+            "artworkHash": null,
+            "availabilityState": "available",
+            "bitDepth": 16,
+            "bitrateBps": null,
+            "channels": 2,
+            "codec": "WAV",
+            "container": "WAV",
+            "discNumber": 1,
+            "durationMs": 180000,
+            "fileSizeBytes": 705678,
+            "genre": "Lossless",
+            "hasArtwork": true,
+            "hasLyrics": true,
+            "id": "m05-fixture-6",
+            "isFavorite": false,
+            "sampleRateHz": 44100,
+            "sourceId": "local-default",
+            "sourceRevision": "705678:1798301112882",
+            "streamable": true,
+            "title": "fixture-wav-16-44100",
+            "trackId": "m05-fixture-6",
+            "trackNumber": 6,
+            "year": 2026
+          },
+          {
+            "album": "NỐT M05 Reference",
+            "albumArtist": "NỐT Fixture Artist",
+            "albumKey": "not-m05-reference",
+            "artist": "NỐT Fixture Artist",
+            "artworkHash": null,
+            "availabilityState": "available",
+            "bitDepth": 16,
+            "bitrateBps": null,
+            "channels": 2,
+            "codec": "FLAC",
+            "container": "FLAC",
+            "discNumber": 1,
+            "durationMs": 180000,
+            "fileSizeBytes": 116756,
+            "genre": "Lossless",
+            "hasArtwork": true,
+            "hasLyrics": true,
+            "id": "m05-fixture-3",
+            "isFavorite": false,
+            "sampleRateHz": 44100,
+            "sourceId": "local-default",
+            "sourceRevision": "116756:1798301112964",
+            "streamable": true,
+            "title": "fixture-flac-16-44100",
+            "trackId": "m05-fixture-3",
+            "trackNumber": 3,
+            "year": 2026
+          }
+        ],
+        "ok": true,
+        "source": "host-shuffle-independent",
+        "total": 5,
+        "trackIds": [
+          "m05-fixture-1",
+          "m05-fixture-4",
+          "m05-fixture-2",
+          "m05-fixture-6",
+          "m05-fixture-3"
+        ]
+      }
+    },
+    "net17_100Ops": {
+      "pass": true,
+      "ops": 100,
+      "elapsedMs": 2662
+    },
+    "net05_hostRestart": {
+      "pass": true,
+      "sameHostId": true,
+      "sameSpki": true
+    },
+    "net13_14_20xReconnect": {
+      "pass": true,
+      "cycles": 20,
+      "elapsedMs": 842,
+      "deviceCount": 1
+    },
+    "net09_networkToggle": {
+      "pass": true,
+      "status": "connected"
+    },
+    "net15_revokeFailClosed": {
+      "pass": true,
+      "status": "disconnected",
+      "lastErrorCode": "AUTH_REVOKED"
+    },
+    "net06_androidColdRelaunch": {
+      "pass": true,
+      "pid": "3663",
+      "amStatusOk": true
+    },
+    "androidAnrCount": 0
+  },
+  "overallPass": true,
+  "finishedAt": "2026-12-28T12:30:51.486Z"
+}

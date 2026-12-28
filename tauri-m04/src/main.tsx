@@ -1,4 +1,5 @@
 import './bootstrap-tauri-api';
+import { invoke } from '@tauri-apps/api/core';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from '../../src/renderer/src/app/App';
@@ -21,25 +22,35 @@ const nativeAudioBootPromise = isMiniView
 
 async function applyQueryDirectivesForVerification() {
   if (isMiniView) return;
-  await nativeAudioBootPromise;
-  await new Promise((r) => setTimeout(r, 450));
+  let effectiveSearch = window.location.search;
+  try {
+    const cliQuery = await invoke<string | null>('get_startup_url_query');
+    if (cliQuery && cliQuery.trim()) {
+      const clean = cliQuery.trim().replace(/^\?/, '');
+      effectiveSearch = `?${clean}`;
+    }
+  } catch {}
+  const effectiveParams = new URLSearchParams(effectiveSearch);
 
-  const theme = params.get('theme');
+  await nativeAudioBootPromise;
+  await new Promise((r) => setTimeout(r, 750));
+
+  const theme = effectiveParams.get('theme');
   if (theme === 'dark' || theme === 'light') {
     await uiStore.updatePreferences({ themeMode: theme, themeFollowSystem: false });
   }
-  const route = params.get('route');
+  const route = effectiveParams.get('route');
   if (route === 'home' || route === 'library' || route === 'playlists' || route === 'now-playing' || route === 'settings' || route === 'audio-lab' || route === 'server') {
     uiStore.navigate(route);
   }
-  const mode = params.get('mode');
+  const mode = effectiveParams.get('mode');
   if (mode === 'standard' || mode === 'focus' || mode === 'orbital') {
     uiStore.setNowPlayingMode(mode);
   }
-  if (params.get('queue') === 'open' && !uiStore.getSnapshot().isQueueOpen) {
+  if (effectiveParams.get('queue') === 'open' && !uiStore.getSnapshot().isQueueOpen) {
     uiStore.toggleQueue();
   }
-  if (params.get('autoplay') === '1') {
+  if (effectiveParams.get('autoplay') === '1') {
     const tracks = libraryStore.getSnapshot().tracks;
     let played = false;
     for (const candidate of tracks.slice(0, 12)) {
@@ -60,7 +71,7 @@ async function applyQueryDirectivesForVerification() {
       } catch {}
     }
   }
-  if (params.get('smoke') === '1') {
+  if (effectiveParams.get('smoke') === '1') {
     setTimeout(() => {
       const snap = uiStore.getSnapshot();
       void notTauriApi.reportRenderReady({
@@ -71,7 +82,7 @@ async function applyQueryDirectivesForVerification() {
         playlists: snap.playlists.length,
         electronPresent: false,
       });
-    }, 600);
+    }, 800);
   }
 }
 

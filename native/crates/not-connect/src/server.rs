@@ -14,12 +14,13 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use hyper_util::{
     rt::{TokioExecutor, TokioIo},
     server::conn::auto::Builder as AutoConnBuilder,
     service::TowerToHyperService,
 };
+use rcgen::KeyPair;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use serde::{Deserialize, Serialize};
 use tokio::{net::TcpListener, sync::watch};
@@ -36,9 +37,11 @@ use crate::{
     discovery::{MdnsAdvertiser, list_lan_ipv4_addresses},
     identity::{
         DeviceSummaryDto, HostIdentity, InviteState, PairingMode, PendingEnrollment,
-        PendingEnrollmentDto, build_qr_payload, create_invite, issue_or_update_device,
-        issue_poll_token, load_or_create_identity, save_identity,
+        PendingEnrollmentDto, build_qr_payload, create_invite, evaluate_certificate_health,
+        inspect_certificate_pem, issue_certificate_for_keypair, issue_or_update_device,
+        issue_poll_token, load_or_create_identity_for_ips, save_identity,
     },
+    network_watcher::NetworkChangeWatcher,
     streaming::{ActiveStreamRegistry, stream_file_response},
 };
 
@@ -61,6 +64,19 @@ pub struct HostStatusDto {
     pub qr_payload: Option<serde_json::Value>,
     pub mdns_active: bool,
     pub remote_access_frozen: bool,
+    pub cert_san_ips: Vec<String>,
+    pub cert_not_after: Option<String>,
+    pub cert_renewed_count: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkRefreshOutcome {
+    pub endpoints_changed: bool,
+    pub cert_renewed: bool,
+    pub mdns_updated: bool,
+    pub lan_ips: Vec<String>,
+    pub cert_san_ips: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -77,6 +93,10 @@ pub struct HostInner {
     pub identity_path: PathBuf,
     pub identity: HostIdentity,
     pub port: u16,
+    pub lan_ips: Vec<String>,
+    pub cert_san_ips: Vec<String>,
+    pub cert_not_after: Option<String>,
+    pub cert_renewed_count: u64,
     pub pairing_mode: PairingMode,
     pub invite: Option<InviteState>,
     pub pending_enrollments: Vec<PendingEnrollment>,
@@ -108,13 +128,76 @@ impl HostInner {
     }
 }
 
+pub type StatusChangeCallback = Arc<dyn Fn(HostStatusDto) + Send + Sync>;
+
 pub struct ConnectHostServer {
     pub state: Arc<RwLock<HostInner>>,
     pub port: u16,
-    pub lan_ips: Vec<String>,
-    mdns: Option<MdnsAdvertiser>,
+    tls_acceptor: Arc<RwLock<TlsAcceptor>>,
+    mdns: Arc<std::sync::Mutex<Option<MdnsAdvertiser>>>,
+    _network_watcher: Option<NetworkChangeWatcher>,
+    status_callback: Arc<std::sync::Mutex<Option<StatusChangeCallback>>>,
     shutdown_tx: watch::Sender<bool>,
     task_handle: Option<tokio::task::JoinHandle<()>>,
+}
+
+fn extract_cert_diag(cert_pem: &str) -> (Vec<String>, Option<String>) {
+    match inspect_certificate_pem(cert_pem) {
+        Ok(c) => {
+            let ips = c.ip_sans.into_iter().map(|ip| ip.to_string()).collect();
+            let not_after = DateTime::from_timestamp(c.not_after_unix, 0)
+                .map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true));
+            (ips, not_after)
+        }
+        Err(_) => (Vec::new(), None),
+    }
+}
+
+fn build_status_from_inner(guard: &HostInner, mdns_active: bool) -> HostStatusDto {
+    let active_invite = guard
+        .invite
+        .as_ref()
+        .filter(|i| !i.used && Utc::now().timestamp_millis() < i.expires_at_ms);
+    let base_urls = guard
+        .lan_ips
+        .iter()
+        .map(|ip| format!("https://{ip}:{}", guard.port))
+        .collect();
+    let qr_payload = Some(build_qr_payload(
+        &guard.identity.host_id,
+        &guard.identity.display_name,
+        &guard.lan_ips,
+        guard.port,
+        &guard.identity.fingerprint_sha256,
+        active_invite.map(|i| i.code.as_str()),
+        active_invite.map(|i| i.expires_at_ms),
+    ));
+    HostStatusDto {
+        running: true,
+        host_id: guard.identity.host_id.clone(),
+        display_name: guard.identity.display_name.clone(),
+        port: guard.port,
+        lan_ips: guard.lan_ips.clone(),
+        base_urls,
+        fingerprint_sha256: guard.identity.fingerprint_sha256.clone(),
+        short_fingerprint: guard.identity.short_fingerprint.clone(),
+        pairing_mode: guard.pairing_mode.clone(),
+        active_invite_code: active_invite.map(|i| i.code.clone()),
+        invite_expires_at_ms: active_invite.map(|i| i.expires_at_ms),
+        devices: guard.identity.devices.iter().map(DeviceSummaryDto::from).collect(),
+        pending_enrollments: guard
+            .pending_enrollments
+            .iter()
+            .filter(|p| p.status == "pending")
+            .map(PendingEnrollmentDto::from)
+            .collect(),
+        qr_payload,
+        mdns_active,
+        remote_access_frozen: true,
+        cert_san_ips: guard.cert_san_ips.clone(),
+        cert_not_after: guard.cert_not_after.clone(),
+        cert_renewed_count: guard.cert_renewed_count,
+    }
 }
 
 impl ConnectHostServer {
@@ -125,35 +208,53 @@ impl ConnectHostServer {
         enable_mdns: bool,
         catalog: Arc<dyn CatalogProvider>,
     ) -> Result<Self, String> {
-        let identity = load_or_create_identity(&identity_path, &display_name)
+        let lan_ips = list_lan_ipv4_addresses();
+        Self::start_with_ips(identity_path, display_name, bind_port, enable_mdns, lan_ips, catalog).await
+    }
+
+    pub async fn start_with_ips(
+        identity_path: PathBuf,
+        display_name: String,
+        bind_port: u16,
+        enable_mdns: bool,
+        lan_ips: Vec<String>,
+        catalog: Arc<dyn CatalogProvider>,
+    ) -> Result<Self, String> {
+        let identity = load_or_create_identity_for_ips(&identity_path, &display_name, &lan_ips)
             .map_err(|e| format!("Identity error: {e}"))?;
 
         let tls_config = build_tls_config(&identity.cert_pem, &identity.key_pem)?;
-        let acceptor = TlsAcceptor::from(Arc::new(tls_config));
+        let tls_acceptor = Arc::new(RwLock::new(TlsAcceptor::from(Arc::new(tls_config))));
 
         let listener = TcpListener::bind(("0.0.0.0", bind_port))
             .await
             .map_err(|e| format!("Bind failed on 0.0.0.0:{bind_port}: {e}"))?;
         let actual_port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let lan_ips = list_lan_ipv4_addresses();
 
-        let mdns = if enable_mdns {
+        let mdns_val = if enable_mdns {
             MdnsAdvertiser::start(
                 &identity.host_id,
                 &identity.display_name,
                 actual_port,
                 &identity.fingerprint_sha256,
+                &lan_ips,
             )
             .ok()
         } else {
             None
         };
+        let mdns = Arc::new(std::sync::Mutex::new(mdns_val));
 
+        let (cert_san_ips, cert_not_after) = extract_cert_diag(&identity.cert_pem);
         let invite = Some(create_invite(15 * 60 * 1000));
         let inner = Arc::new(RwLock::new(HostInner {
             identity_path,
             identity,
             port: actual_port,
+            lan_ips,
+            cert_san_ips,
+            cert_not_after,
+            cert_renewed_count: 0,
             pairing_mode: PairingMode::OneTimeInvite,
             invite,
             pending_enrollments: Vec::new(),
@@ -166,6 +267,8 @@ impl ConnectHostServer {
 
         let app = build_router(inner.clone());
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
+        let acceptor_for_loop = Arc::clone(&tls_acceptor);
+        let shutdown_for_conns = shutdown_rx.clone();
 
         let task_handle = tokio::spawn(async move {
             loop {
@@ -177,10 +280,18 @@ impl ConnectHostServer {
                     }
                     accepted = listener.accept() => {
                         let Ok((stream, peer_addr)) = accepted else { continue };
-                        let acceptor = acceptor.clone();
+                        let acceptor = acceptor_for_loop.read().unwrap().clone();
                         let app_svc = app.clone();
+                        let mut conn_shutdown = shutdown_for_conns.clone();
                         tokio::spawn(async move {
-                            let Ok(tls_stream) = acceptor.accept(stream).await else { return };
+                            let tls_fut = acceptor.accept(stream);
+                            let tls_stream = tokio::select! {
+                                _ = conn_shutdown.changed() => return,
+                                res = tls_fut => match res {
+                                    Ok(s) => s,
+                                    Err(_) => return,
+                                }
+                            };
                             let io = TokioIo::new(tls_stream);
                             let svc = TowerToHyperService::new(
                                 tower::service_fn(move |mut req: Request<hyper::body::Incoming>| {
@@ -191,10 +302,59 @@ impl ConnectHostServer {
                                     }
                                 })
                             );
-                            let _ = AutoConnBuilder::new(TokioExecutor::new())
-                                .serve_connection(io, svc)
-                                .await;
+                            let conn_builder = AutoConnBuilder::new(TokioExecutor::new());
+                            let conn = conn_builder.serve_connection(io, svc);
+                            tokio::select! {
+                                _ = conn_shutdown.changed() => {}
+                                _ = conn => {}
+                            }
                         });
+                    }
+                }
+            }
+        });
+
+        let status_callback: Arc<std::sync::Mutex<Option<StatusChangeCallback>>> =
+            Arc::new(std::sync::Mutex::new(None));
+
+        let (net_tx, mut net_rx) = tokio::sync::mpsc::unbounded_channel();
+        let network_watcher = NetworkChangeWatcher::start(net_tx, shutdown_tx.subscribe()).ok();
+
+        let inner_for_net = Arc::clone(&inner);
+        let tls_for_net = Arc::clone(&tls_acceptor);
+        let mdns_for_net = Arc::clone(&mdns);
+        let cb_for_net = Arc::clone(&status_callback);
+        let mut net_shutdown = shutdown_tx.subscribe();
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    _ = net_shutdown.changed() => {
+                        if *net_shutdown.borrow() {
+                            break;
+                        }
+                    }
+                    msg = net_rx.recv() => {
+                        if msg.is_none() {
+                            break;
+                        }
+                        // Debounce bursty Windows IP/interface notifications for 800ms
+                        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                        while net_rx.try_recv().is_ok() {}
+                        let fresh_ips = list_lan_ipv4_addresses();
+                        if let Ok(outcome) = refresh_network_endpoints_inner(
+                            &inner_for_net,
+                            &tls_for_net,
+                            &mdns_for_net,
+                            fresh_ips,
+                        ) {
+                            if outcome.endpoints_changed || outcome.cert_renewed {
+                                let mdns_active = mdns_for_net.lock().unwrap().is_some();
+                                let dto = build_status_from_inner(&inner_for_net.read().unwrap(), mdns_active);
+                                if let Some(cb) = cb_for_net.lock().unwrap().clone() {
+                                    cb(dto);
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -203,61 +363,59 @@ impl ConnectHostServer {
         Ok(Self {
             state: inner,
             port: actual_port,
-            lan_ips,
+            tls_acceptor,
             mdns,
+            _network_watcher: network_watcher,
+            status_callback,
             shutdown_tx,
             task_handle: Some(task_handle),
         })
     }
 
+    pub fn set_on_status_changed(&self, cb: StatusChangeCallback) {
+        *self.status_callback.lock().unwrap() = Some(cb);
+    }
+
+    pub fn refresh_network_endpoints(
+        &self,
+        new_lan_ips: Vec<String>,
+    ) -> Result<NetworkRefreshOutcome, String> {
+        let outcome = refresh_network_endpoints_inner(
+            &self.state,
+            &self.tls_acceptor,
+            &self.mdns,
+            new_lan_ips,
+        )?;
+        if outcome.endpoints_changed || outcome.cert_renewed {
+            let mdns_active = self.mdns.lock().unwrap().is_some();
+            let dto = build_status_from_inner(&self.state.read().unwrap(), mdns_active);
+            if let Some(cb) = self.status_callback.lock().unwrap().clone() {
+                cb(dto);
+            }
+        }
+        Ok(outcome)
+    }
+
     pub fn status(&self) -> HostStatusDto {
         let guard = self.state.read().unwrap();
-        let active_invite = guard
-            .invite
-            .as_ref()
-            .filter(|i| !i.used && Utc::now().timestamp_millis() < i.expires_at_ms);
-        let primary_ip = self
-            .lan_ips
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "127.0.0.1".to_string());
-        let base_urls = self
-            .lan_ips
-            .iter()
-            .map(|ip| format!("https://{ip}:{}", self.port))
-            .collect();
-        let qr_payload = Some(build_qr_payload(
-            &guard.identity.host_id,
-            &guard.identity.display_name,
-            &primary_ip,
-            self.port,
-            &guard.identity.fingerprint_sha256,
-            active_invite.map(|i| i.code.as_str()),
-            active_invite.map(|i| i.expires_at_ms),
-        ));
-        HostStatusDto {
-            running: true,
-            host_id: guard.identity.host_id.clone(),
-            display_name: guard.identity.display_name.clone(),
-            port: self.port,
-            lan_ips: self.lan_ips.clone(),
-            base_urls,
-            fingerprint_sha256: guard.identity.fingerprint_sha256.clone(),
-            short_fingerprint: guard.identity.short_fingerprint.clone(),
-            pairing_mode: guard.pairing_mode.clone(),
-            active_invite_code: active_invite.map(|i| i.code.clone()),
-            invite_expires_at_ms: active_invite.map(|i| i.expires_at_ms),
-            devices: guard.identity.devices.iter().map(DeviceSummaryDto::from).collect(),
-            pending_enrollments: guard
-                .pending_enrollments
-                .iter()
-                .filter(|p| p.status == "pending")
-                .map(PendingEnrollmentDto::from)
-                .collect(),
-            qr_payload,
-            mdns_active: self.mdns.is_some(),
-            remote_access_frozen: true,
+        let mdns_active = self.mdns.lock().unwrap().is_some();
+        build_status_from_inner(&guard, mdns_active)
+    }
+
+    pub fn revoke_invitation(&self) -> HostStatusDto {
+        {
+            let mut guard = self.state.write().unwrap();
+            guard.invite = None;
         }
+        self.status()
+    }
+
+    pub fn disconnect_device_streams(&self, device_id: &str) -> HostStatusDto {
+        {
+            let guard = self.state.read().unwrap();
+            guard.streams.abort_device_streams(device_id);
+        }
+        self.status()
     }
 
     pub fn regenerate_invite(&self, ttl_ms: i64) -> HostStatusDto {
@@ -348,7 +506,7 @@ impl ConnectHostServer {
 
     pub async fn stop(mut self) {
         let _ = self.shutdown_tx.send(true);
-        if let Some(mdns) = self.mdns.take() {
+        if let Some(mdns) = self.mdns.lock().unwrap().take() {
             mdns.stop();
         }
         if let Some(h) = self.task_handle.take() {
@@ -356,6 +514,81 @@ impl ConnectHostServer {
             let _ = h.await;
         }
     }
+}
+
+fn refresh_network_endpoints_inner(
+    state: &Arc<RwLock<HostInner>>,
+    tls_acceptor: &Arc<RwLock<TlsAcceptor>>,
+    mdns: &Arc<std::sync::Mutex<Option<MdnsAdvertiser>>>,
+    raw_lan_ips: Vec<String>,
+) -> Result<NetworkRefreshOutcome, String> {
+    let normalized_ips: Vec<String> = {
+        let mut out = Vec::new();
+        for ip in raw_lan_ips {
+            let trimmed = ip.trim().to_string();
+            if !trimmed.is_empty() && !out.contains(&trimmed) {
+                out.push(trimmed);
+            }
+        }
+        if out.is_empty() {
+            out.push("127.0.0.1".to_string());
+        }
+        out
+    };
+
+    let mut guard = state.write().unwrap();
+    let endpoints_changed = guard.lan_ips != normalized_ips;
+    let now_unix = Utc::now().timestamp();
+    let health = evaluate_certificate_health(&guard.identity, &normalized_ips, now_unix)
+        .map_err(|e| format!("Identity validation error: {e}"))?;
+
+    let mut cert_renewed = false;
+    if !health.healthy {
+        let key_pair = KeyPair::from_pem(&guard.identity.key_pem)
+            .map_err(|e| format!("Corrupt host keyPair: {e}"))?;
+        let new_cert_pem = issue_certificate_for_keypair(
+            &guard.identity.host_id,
+            &key_pair,
+            &normalized_ips,
+            now_unix,
+        )
+        .map_err(|e| format!("Certificate renewal error: {e}"))?;
+        let new_tls = build_tls_config(&new_cert_pem, &guard.identity.key_pem)?;
+        let (new_san_ips, new_not_after) = extract_cert_diag(&new_cert_pem);
+
+        guard.identity.cert_pem = new_cert_pem;
+        guard.cert_san_ips = new_san_ips;
+        guard.cert_not_after = new_not_after;
+        guard.cert_renewed_count += 1;
+        save_identity(&guard.identity_path, &guard.identity).map_err(|e| e.to_string())?;
+        *tls_acceptor.write().unwrap() = TlsAcceptor::from(Arc::new(new_tls));
+        cert_renewed = true;
+    }
+
+    if endpoints_changed {
+        guard.lan_ips = normalized_ips.clone();
+    }
+
+    let cert_san_ips = guard.cert_san_ips.clone();
+    let lan_ips = guard.lan_ips.clone();
+    drop(guard);
+
+    let mut mdns_updated = false;
+    if endpoints_changed || cert_renewed {
+        if let Some(adv) = mdns.lock().unwrap().as_mut() {
+            if adv.update_endpoints(&lan_ips).is_ok() {
+                mdns_updated = true;
+            }
+        }
+    }
+
+    Ok(NetworkRefreshOutcome {
+        endpoints_changed,
+        cert_renewed,
+        mdns_updated,
+        lan_ips,
+        cert_san_ips,
+    })
 }
 
 fn build_tls_config(cert_pem: &str, key_pem: &str) -> Result<rustls::ServerConfig, String> {

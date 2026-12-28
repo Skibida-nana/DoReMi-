@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import QRCode from 'qrcode';
 import type {
   AuthorizedDeviceRecord,
   ConnectClientSnapshot,
@@ -48,6 +50,9 @@ interface RustHostStatusDto {
   qrPayload: Record<string, unknown> | null;
   mdnsActive: boolean;
   remoteAccessFrozen: boolean;
+  certSanIps?: string[];
+  certNotAfter?: string | null;
+  certRenewedCount?: number;
 }
 
 interface RustConnectHostConfigSnapshot {
@@ -260,9 +265,27 @@ function defaultClientSnapshot(): ConnectClientSnapshot {
   };
 }
 
+async function mapStatusToHostSnapshotAsync(
+  dto: RustHostStatusDto | null,
+  lastError: string | null,
+): Promise<HostSnapshot> {
+  const snap = mapStatusToHostSnapshot(dto, lastError);
+  if (snap.activeInvitation?.pairingPayload) {
+    try {
+      snap.activeInvitation.qrDataUrl = await QRCode.toDataURL(
+        snap.activeInvitation.pairingPayload,
+        { errorCorrectionLevel: 'M', margin: 2, width: 280 },
+      );
+    } catch {
+      snap.activeInvitation.qrDataUrl = null;
+    }
+  }
+  return snap;
+}
+
 async function fetchHostSnapshot(): Promise<HostSnapshot> {
   const snap = await invoke<RustConnectHostConfigSnapshot>('connect_host_get_status');
-  return mapStatusToHostSnapshot(snap.status, snap.lastError);
+  return mapStatusToHostSnapshotAsync(snap.status, snap.lastError);
 }
 
 export function buildTauriConnectApi(): Partial<LosslessDesktopApi> {
@@ -274,11 +297,11 @@ export function buildTauriConnectApi(): Partial<LosslessDesktopApi> {
         displayName: cachedDisplayName,
         enableMdns: true,
       });
-      return mapStatusToHostSnapshot(status, null);
+      return mapStatusToHostSnapshotAsync(status, null);
     },
     connectStopHost: async () => {
       const snap = await invoke<RustConnectHostConfigSnapshot>('connect_host_stop');
-      return mapStatusToHostSnapshot(snap.status, snap.lastError);
+      return mapStatusToHostSnapshotAsync(snap.status, snap.lastError);
     },
     connectUpdateHostConfig: async (patch) => {
       if (typeof patch.autoStart === 'boolean') cachedAutoStart = patch.autoStart;
@@ -297,37 +320,62 @@ export function buildTauriConnectApi(): Partial<LosslessDesktopApi> {
       const status = await invoke<RustHostStatusDto>('connect_host_regenerate_invite', {
         ttlMs: 15 * 60 * 1000,
       });
-      const mapped = mapStatusToHostSnapshot(status, null);
+      const mapped = await mapStatusToHostSnapshotAsync(status, null);
       if (!mapped.activeInvitation) {
         throw new Error('Failed to create invitation');
       }
       return mapped.activeInvitation;
     },
-    connectRevokeInvitation: () => fetchHostSnapshot(),
+    connectRevokeInvitation: async () => {
+      const status = await invoke<RustHostStatusDto>('connect_host_revoke_invitation');
+      return mapStatusToHostSnapshotAsync(status, null);
+    },
     connectApproveEnrollment: async (requestId) => {
       const status = await invoke<RustHostStatusDto>('connect_host_approve_enrollment', {
         requestId,
       });
-      return mapStatusToHostSnapshot(status, null);
+      return mapStatusToHostSnapshotAsync(status, null);
     },
     connectRejectEnrollment: async (requestId) => {
       const status = await invoke<RustHostStatusDto>('connect_host_reject_enrollment', {
         requestId,
       });
-      return mapStatusToHostSnapshot(status, null);
+      return mapStatusToHostSnapshotAsync(status, null);
     },
     connectRevokeDevice: async (deviceId) => {
       const status = await invoke<RustHostStatusDto>('connect_host_revoke_device', {
         deviceId,
       });
-      return mapStatusToHostSnapshot(status, null);
+      return mapStatusToHostSnapshotAsync(status, null);
     },
-    connectDisconnectDevice: () => fetchHostSnapshot(),
+    connectDisconnectDevice: async (deviceId) => {
+      const status = await invoke<RustHostStatusDto>('connect_host_disconnect_device', {
+        deviceId,
+      });
+      return mapStatusToHostSnapshotAsync(status, null);
+    },
     connectRemoveDevice: async (deviceId) => {
       const status = await invoke<RustHostStatusDto>('connect_host_revoke_device', {
         deviceId,
       });
-      return mapStatusToHostSnapshot(status, null);
+      return mapStatusToHostSnapshotAsync(status, null);
+    },
+    onConnectHostStateChanged: (callback) => {
+      let unlisten: (() => void) | null = null;
+      let disposed = false;
+      void listen<RustHostStatusDto>('connect:host-status-changed', (event) => {
+        if (disposed) return;
+        void mapStatusToHostSnapshotAsync(event.payload, null).then((snap) => {
+          if (!disposed) callback(snap);
+        });
+      }).then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
+      return () => {
+        disposed = true;
+        unlisten?.();
+      };
     },
     connectCheckRemoteProvider: async () => fetchHostSnapshot(),
     connectEnableRemoteAccess: async () => fetchHostSnapshot(),

@@ -111,3 +111,8 @@
 - **M05-R01 (`ALAC-AUTOPLAY`):** Fixed ES import hoisting via `tauri-m04/src/bootstrap-tauri-api.ts` + Tauri 7-codec native routing (`audio-engine.ts`); `0` `ERR_ALAC_DECODE` in live WebView2.
 - **M05-R02..R12 (`not-connect`):** Implemented pure-Rust TLS 1.2+ Host (ECDSA P-256 + IP SANs, SPKI pinning, One-Time Invite & Manual Approval, `429` lockout, `60s` token rotation grace, fail-closed `403` revoke + active-stream abort, `_doremi._tcp.local.` mDNS, `StorageCatalogProvider`, Host Shuffle).
 - **M05-R13..R23 (Android, Desktop & Packaging):** Verified unmodified Android M01-R11 APK (`637f740`) on `NOT_Phone_QA` + Gradle `testDebugUnitTest`; wired `ServerPage.tsx` via `tauri-connect-bridge.ts`; packaged `qa/packaged/not-2.0-m05-ecosystem-reference/`.
+
+
+## M05-HOTFIX-01 Update — Dynamic Host Identity, TLS & Reconnection Reliability (2026-12-28)
+- **F25 (`Connect Host & Client`):** Upgraded `not-connect` with dynamic RFC1918 LAN endpoint detection, keypair-preserving X.509 SAN auto-renewal + hot-reload `TlsAcceptor`, Win32 network change watcher, `doremi-pair` v1 QR + offline `qrDataUrl`, and Android `NotConnectClient.kt` / `NotPlaybackService.kt` / `connect-store.ts` reconnection hardening. Verified across M01-R11 backward compat (`637f740`) and Hotfix-01 APK on `NOT_Phone_QA` (`NET-01/02/03/04/05/06/09/13/14/15/17`, `0` ANR).
+- **F29 (`Visual & ALAC Parity`):** Resolved `?route=server` startup race via `get_startup_url_query` (`6/6` `ready: true`, `0` `ERR_ALAC_DECODE`).

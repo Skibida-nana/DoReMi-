@@ -249,6 +249,21 @@ pub fn run() {
                                 break;
                             } else if let Some(dev_id) = cmd.strip_prefix("REVOKE:") {
                                 let _ = connect_host.revoke_device(dev_id.trim()).await;
+                            } else if let Some(ips_raw) = cmd.strip_prefix("REFRESH_NET:") {
+                                let ips: Vec<String> = ips_raw
+                                    .split(',')
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                                    .collect();
+                                let _ = connect_host.refresh_network(if ips.is_empty() { None } else { Some(ips) }).await;
+                            } else if cmd == "REFRESH_NET" {
+                                let _ = connect_host.refresh_network(None).await;
+                            }
+                            let snap_now = connect_host.status_snapshot().await;
+                            if let Some(st) = snap_now.status.as_ref()
+                                && let Ok(s) = serde_json::to_string_pretty(st)
+                            {
+                                let _ = std::fs::write(&status_file, s);
                             }
                         }
                         let snap = connect_host.status_snapshot().await;
@@ -288,6 +303,7 @@ pub fn run() {
         default_fixtures_dir: default_fixtures_dir.clone(),
         m02_fixtures_dir,
         connect_host: connect_host.clone(),
+        startup_url_query: flags.url_query.clone(),
     };
 
     if flags.auto_start_host {
@@ -303,7 +319,7 @@ pub fn run() {
     let smoke_hold_ms = flags.smoke_hold_ms;
     let cli_viewport = flags.viewport;
     let cli_fullscreen = flags.fullscreen;
-    let cli_url_query = flags.url_query;
+    let _cli_url_query = flags.url_query;
     let cli_open_mini = flags.open_mini;
 
     let builder = tauri::Builder::default()
@@ -433,6 +449,9 @@ pub fn run() {
         )
         .setup(move |app| {
             *app_handle_slot.lock().unwrap() = Some(app.handle().clone());
+            app.state::<AppRuntimeState>()
+                .connect_host
+                .attach_app_handle(app.handle().clone());
 
             if let Some(main_win) = app.get_webview_window("main") {
                 if let Some((w, h)) = cli_viewport {
@@ -440,10 +459,6 @@ pub fn run() {
                 }
                 if cli_fullscreen {
                     let _ = main_win.set_fullscreen(true);
-                }
-                if let Some(q) = cli_url_query {
-                    let clean_q = q.trim_start_matches('?').replace('\'', "");
-                    let _ = main_win.eval(&format!("window.location.replace('/?{clean_q}');"));
                 }
                 if let Ok(hwnd) = main_win.hwnd() {
                     let controller = smtc::SmtcController::attach(app.handle(), hwnd.0 as isize);
@@ -570,6 +585,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            commands::get_startup_url_query,
             commands::get_shell_info,
             commands::window_action,
             commands::shutdown_app,
@@ -698,6 +714,9 @@ pub fn run() {
             m05::connect_host_reject_enrollment,
             m05::connect_host_revoke_device,
             m05::connect_host_get_audit,
+            m05::connect_host_refresh_network,
+            m05::connect_host_revoke_invitation,
+            m05::connect_host_disconnect_device,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NỐT 2.0 M05 Ecosystem Reference");

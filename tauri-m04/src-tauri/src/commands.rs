@@ -34,6 +34,7 @@ pub struct AppRuntimeState {
     pub default_fixtures_dir: PathBuf,
     pub m02_fixtures_dir: PathBuf,
     pub connect_host: Arc<crate::m05::ConnectHostManager>,
+    pub startup_url_query: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,6 +62,11 @@ pub struct WindowStateDto {
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
+}
+
+#[tauri::command]
+pub fn get_startup_url_query(state: State<'_, AppRuntimeState>) -> Option<String> {
+    state.startup_url_query.clone()
 }
 
 #[tauri::command]

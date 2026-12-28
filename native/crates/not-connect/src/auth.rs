@@ -24,13 +24,18 @@ pub fn random_token(byte_len: usize) -> String {
 pub fn random_invite_code() -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut rng = rand::thread_rng();
-    let mut bytes = [0u8; 8];
+    let mut bytes = [0u8; 12];
     rng.fill_bytes(&mut bytes);
     let chars: Vec<char> = bytes
         .iter()
         .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
         .collect();
-    format!("{}-{}", &chars[0..4].iter().collect::<String>(), &chars[4..8].iter().collect::<String>())
+    format!(
+        "{}-{}-{}",
+        &chars[0..4].iter().collect::<String>(),
+        &chars[4..8].iter().collect::<String>(),
+        &chars[8..12].iter().collect::<String>(),
+    )
 }
 
 pub fn hash_salted(salt: &str, secret: &str) -> String {
@@ -65,13 +70,17 @@ pub fn json_status(status: StatusCode, value: serde_json::Value) -> Response {
 }
 
 pub fn json_error(status: StatusCode, code: &str, message: &str) -> Response {
+    let retryable = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;
     (
         status,
         Json(serde_json::json!({
+            "code": code,
+            "message": message,
+            "retryable": retryable,
             "error": {
                 "code": code,
                 "message": message,
-                "retryable": status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS,
+                "retryable": retryable,
             }
         })),
     )

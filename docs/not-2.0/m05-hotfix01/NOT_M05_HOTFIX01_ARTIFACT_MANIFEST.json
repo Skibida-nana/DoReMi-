@@ -1,0 +1,42 @@
+{
+  "milestone": "M05-HOTFIX-01",
+  "gate": "G05-HOTFIX-01",
+  "verdict": "M05_HOTFIX01_TECHNICAL_PASS_PHYSICAL_PENDING",
+  "windows": {
+    "branch": "fix/not-2.0-m05-hotfix01-connect-reliability",
+    "baseCommit": "7510ad4ca9391a9fa8b7c0c203ca29c1415b58e3",
+    "version": "2.0.0-m05.ecosystem",
+    "applicationId": "com.notmusic.m05",
+    "executable": "qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/not-2-m05-hotfix01.exe",
+    "executableSizeBytes": 23120384,
+    "executableBuildTimestampUtc": "2026-12-28T12:22:16.1724725Z",
+    "executableSha256": "DE6DA3DF721772B1B609C044367617D7979AF65E8574F9F27929C2AC75A7674F",
+    "installer": "qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/NOT-2.0-M05-Hotfix01-x64-setup.exe",
+    "installerSizeBytes": 8295292,
+    "installerBuildTimestampUtc": "2026-12-28T12:22:16.1486024Z",
+    "installerSha256": "BF0CCF00EC187FFFD2EED0AC163805810DD1E287D3D2D178CA836E36022A2D9D"
+  },
+  "android": {
+    "branch": "fix/not-2.0-m05-hotfix01-android-connect",
+    "baseCommit": "637f740299bfe7c158b9f8958e4cd8f22403fc29",
+    "apk": "qa/packaged/not-2.0-m05-hotfix01-connect-reliability/android/not-android-m05-hotfix01-debug.apk",
+    "apkSizeBytes": 10658401,
+    "apkBuildTimestampUtc": "2026-12-28T12:17:08.7694745Z",
+    "apkSha256": "970CAF4A997A4E85F851F449355F9403D3CC537FA9966199EE2323CAEA4484D9",
+    "m01BackwardCompatApkSha256": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429",
+    "modified": true
+  },
+  "protectedBaselinesIntact": {
+    "m00BackupSha256": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "stableInstallerSha256": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m03ExeSha256": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903",
+    "m05ExeSha256": "B611B3434FC011317CB9401E79D0FCDE174E836112A5EDF39CE011042A4847B1",
+    "m05SetupSha256": "EAFC1D0BB9E847B868BE25500E13FFDAA6FB302ADF4D40E973FC96321F3BCBEA",
+    "m01ApkSha256": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429"
+  },
+  "evidence": [
+    "docs/not-2.0/m05-hotfix01/evidence/m05-hotfix01-alac-and-visual.json",
+    "docs/not-2.0/m05-hotfix01/evidence/m05-hotfix01-benchmark-audit.json",
+    "docs/not-2.0/m05-hotfix01/evidence/m05-hotfix01-emulator-e2e.json"
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "capturedAt": "2026-12-28T12:23:57.733Z",
+  "alacAudit": {
+    "caseName": "03-now-playing-standard-alac",
+    "ready": true,
+    "errAlacDecodeCount": 0,
+    "render": {
+      "electronPresent": false,
+      "libraryTracks": 500,
+      "nowPlayingMode": "standard",
+      "playlists": 5,
+      "route": "now-playing",
+      "themeMode": "dark"
+    },
+    "dims": "1296 x 759",
+    "pngPath": "g:\\Source code DoReMi\\docs\\not-2.0\\m05-hotfix01\\screenshots\\03-now-playing-standard-alac.png"
+  },
+  "cases": [
+    {
+      "name": "01-home-dark",
+      "ready": true,
+      "route": "home",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 365485
+    },
+    {
+      "name": "02-playlists-editorial",
+      "ready": true,
+      "route": "playlists",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 631898
+    },
+    {
+      "name": "03-now-playing-standard-alac",
+      "ready": true,
+      "route": "now-playing",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1143919
+    },
+    {
+      "name": "04-now-playing-focus-vinyl",
+      "ready": true,
+      "route": "now-playing",
+      "nowPlayingMode": "focus",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1338886
+    },
+    {
+      "name": "05-now-playing-orbital",
+      "ready": true,
+      "route": "now-playing",
+      "nowPlayingMode": "orbital",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1324849
+    },
+    {
+      "name": "06-server-host-running",
+      "ready": true,
+      "route": "server",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 273470
+    }
+  ]
+}

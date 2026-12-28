@@ -4,15 +4,16 @@ use std::{
 };
 
 use not_connect::{
-    CatalogProvider, ConnectHostServer, HostStatusDto, InMemoryCatalogProvider, PairingMode,
-    RequestAuditEntry, StorageCatalogProvider,
+    CatalogProvider, ConnectHostServer, HostStatusDto, InMemoryCatalogProvider,
+    NetworkRefreshOutcome, PairingMode, RequestAuditEntry, StorageCatalogProvider,
+    discovery::list_lan_ipv4_addresses,
 };
 use not_storage::{
     connection::StorageDb,
     repositories::get_library_summary,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Emitter, State};
 
 use crate::commands::AppRuntimeState;
 
@@ -28,6 +29,7 @@ pub struct ConnectHostConfigSnapshot {
 pub struct ConnectHostManager {
     inner: tokio::sync::Mutex<Option<ConnectHostServer>>,
     last_error: std::sync::Mutex<Option<String>>,
+    app_handle: std::sync::Mutex<Option<tauri::AppHandle>>,
     identity_path: PathBuf,
     display_name: String,
     default_port: u16,
@@ -46,11 +48,22 @@ impl ConnectHostManager {
         Self {
             inner: tokio::sync::Mutex::new(None),
             last_error: std::sync::Mutex::new(None),
+            app_handle: std::sync::Mutex::new(None),
             identity_path,
             display_name,
             default_port,
             storage,
             fixtures_dir,
+        }
+    }
+
+    pub fn attach_app_handle(&self, handle: tauri::AppHandle) {
+        *self.app_handle.lock().unwrap() = Some(handle);
+    }
+
+    fn emit_status_if_attached(&self, status: &HostStatusDto) {
+        if let Some(handle) = self.app_handle.lock().unwrap().as_ref() {
+            let _ = handle.emit("connect:host-status-changed", status);
         }
     }
 
@@ -104,7 +117,14 @@ impl ConnectHostManager {
         {
             Ok(server) => {
                 *self.last_error.lock().unwrap() = None;
+                let handle_opt = self.app_handle.lock().unwrap().clone();
+                if let Some(handle) = handle_opt {
+                    server.set_on_status_changed(Arc::new(move |dto| {
+                        let _ = handle.emit("connect:host-status-changed", &dto);
+                    }));
+                }
                 let st = server.status();
+                self.emit_status_if_attached(&st);
                 *guard = Some(server);
                 Ok(st)
             }
@@ -174,6 +194,41 @@ impl ConnectHostManager {
             return Vec::new();
         };
         server.state.read().unwrap().audit.clone()
+    }
+
+    pub async fn refresh_network(
+        &self,
+        override_ips: Option<Vec<String>>,
+    ) -> Result<NetworkRefreshOutcome, String> {
+        let guard = self.inner.lock().await;
+        let server = guard
+            .as_ref()
+            .ok_or_else(|| "HOST_NOT_RUNNING".to_string())?;
+        let ips = override_ips.unwrap_or_else(list_lan_ipv4_addresses);
+        let outcome = server.refresh_network_endpoints(ips)?;
+        let st = server.status();
+        self.emit_status_if_attached(&st);
+        Ok(outcome)
+    }
+
+    pub async fn revoke_invitation(&self) -> Result<HostStatusDto, String> {
+        let guard = self.inner.lock().await;
+        let server = guard
+            .as_ref()
+            .ok_or_else(|| "HOST_NOT_RUNNING".to_string())?;
+        let st = server.revoke_invitation();
+        self.emit_status_if_attached(&st);
+        Ok(st)
+    }
+
+    pub async fn disconnect_device(&self, device_id: &str) -> Result<HostStatusDto, String> {
+        let guard = self.inner.lock().await;
+        let server = guard
+            .as_ref()
+            .ok_or_else(|| "HOST_NOT_RUNNING".to_string())?;
+        let st = server.disconnect_device_streams(device_id);
+        self.emit_status_if_attached(&st);
+        Ok(st)
     }
 }
 
@@ -249,4 +304,27 @@ pub async fn connect_host_get_audit(
     state: State<'_, AppRuntimeState>,
 ) -> Result<Vec<RequestAuditEntry>, String> {
     Ok(state.connect_host.get_audit().await)
+}
+
+#[tauri::command]
+pub async fn connect_host_refresh_network(
+    state: State<'_, AppRuntimeState>,
+    override_ips: Option<Vec<String>>,
+) -> Result<NetworkRefreshOutcome, String> {
+    state.connect_host.refresh_network(override_ips).await
+}
+
+#[tauri::command]
+pub async fn connect_host_revoke_invitation(
+    state: State<'_, AppRuntimeState>,
+) -> Result<HostStatusDto, String> {
+    state.connect_host.revoke_invitation().await
+}
+
+#[tauri::command]
+pub async fn connect_host_disconnect_device(
+    state: State<'_, AppRuntimeState>,
+    device_id: String,
+) -> Result<HostStatusDto, String> {
+    state.connect_host.disconnect_device(&device_id).await
 }

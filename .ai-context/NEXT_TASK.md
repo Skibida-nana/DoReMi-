@@ -1,5 +1,9 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 M05-HOTFIX-01 (`M05_HOTFIX01_TECHNICAL_PASS_PHYSICAL_PENDING` · DỪNG CHỜ PRODUCT OWNER UAT VẬT LÝ TRƯỚC M06):**
+  1. Product Owner cài/chạy [`not-2-m05-hotfix01.exe`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/not-2-m05-hotfix01.exe) (hoặc [`NOT-2.0-M05-Hotfix01-x64-setup.exe`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/NOT-2.0-M05-Hotfix01-x64-setup.exe)) trên Windows và [`not-android-m05-hotfix01-debug.apk`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/android/not-android-m05-hotfix01-debug.apk) trên Honor X9e Pro, thực hiện checklist [`docs/not-2.0/m05-hotfix01/NOT_M05_HOTFIX01_PHYSICAL_UAT_CHECKLIST.md`](../docs/not-2.0/m05-hotfix01/NOT_M05_HOTFIX01_PHYSICAL_UAT_CHECKLIST.md).
+  2. Chỉ sau khi Product Owner xác nhận Physical UAT PASS mới được bắt đầu **M06 (Design Evolution Production)**.
+
 - **NỐT 2.0 GATE G03 (`M03_TECHNICAL_PASS_PHYSICAL_PENDING` · DỪNG CHỜ PRODUCT OWNER DUYỆT TRƯỚC M04):**
   1. Product Owner xem xét [`docs/not-2.0/m03/NOT_2_0_M03_GATE_VERDICT.md`](../docs/not-2.0/m03/NOT_2_0_M03_GATE_VERDICT.md), [`docs/not-2.0/m03/NOT_2_0_M03_VISUAL_HERITAGE_VERIFICATION.md`](../docs/not-2.0/m03/NOT_2_0_M03_VISUAL_HERITAGE_VERIFICATION.md) (kèm 13 ảnh chụp WebView2 thật tại `docs/not-2.0/m03/screenshots/`), và [`docs/not-2.0/m03/NOT_2_0_M03_TO_M04_HANDOFF.md`](../docs/not-2.0/m03/NOT_2_0_M03_TO_M04_HANDOFF.md).
   2. Thử nghiệm thực tế (tùy chọn trước M04): chạy [`qa/packaged/not-2.0-m03-native-reference/not-2-m03-native.exe`](../qa/packaged/not-2.0-m03-native-reference/not-2-m03-native.exe) trên USB DAC ngoài, DPI `125%/150%`, và soak 2 giờ.

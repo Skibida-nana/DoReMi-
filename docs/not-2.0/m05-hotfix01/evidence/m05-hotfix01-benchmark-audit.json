@@ -1,0 +1,35 @@
+{
+  "auditedAt": "2026-12-28T12:23:30.564Z",
+  "isolationGuardExit91Pass": true,
+  "zeroElectronNodeNapiFfmpeg": true,
+  "wanFreezeVerified": true,
+  "hostIdleStats": {
+    "workingSetMB": 16.38,
+    "privateMB": 5.1,
+    "cpuSeconds": 0.078,
+    "handles": 249,
+    "threads": 28
+  },
+  "hostPostRefreshStats": {
+    "workingSetMB": 16.48,
+    "privateMB": 5.14,
+    "cpuSeconds": 0.109,
+    "handles": 249,
+    "threads": 28
+  },
+  "networkRefreshLatencyMs": [
+    250.2,
+    187.31,
+    188.03,
+    246.57,
+    186.68
+  ],
+  "baselineHashes": {
+    "m00Backup": "93EEC309B4D6738273E7C71AB8D9C04D48AF92AC00D79B3A493ACA74919BB7E9",
+    "stableInstaller": "A5815CC8671E7C4C92A713240DE5AE54B78142C175E5069588239844A2492B10",
+    "m03Exe": "87F0E010E819C429E3A233871201B6589324F1831E0D474775E1EBB908452903",
+    "m05Exe": "B611B3434FC011317CB9401E79D0FCDE174E836112A5EDF39CE011042A4847B1",
+    "m05Setup": "EAFC1D0BB9E847B868BE25500E13FFDAA6FB302ADF4D40E973FC96321F3BCBEA",
+    "m01R11Apk": "B6AF6DA76A9028E828D507664F4A095662BB7C83BE4C0FC8F021A341B044F429"
+  }
+}
