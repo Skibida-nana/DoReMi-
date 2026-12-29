@@ -96,11 +96,14 @@ pub fn sync_current_queue_to_engine(
     };
 
     let clean = crate::commands::validate_audio_path(&local_path)?;
+    let canonical = Path::new(&clean)
+        .canonicalize()
+        .unwrap_or_else(|_| PathBuf::from(&clean));
     state
         .selected_audio_paths
         .lock()
         .unwrap()
-        .insert(PathBuf::from(&clean));
+        .insert(canonical);
 
     let item = TransportQueueItem {
         track_id: cur.track_id.clone(),
@@ -322,7 +325,20 @@ pub fn library_resolve_source(
     track_id: String,
     state: State<'_, AppRuntimeState>,
 ) -> Result<ResolvedSourceContract, String> {
-    resolve_track_source(&state.storage, &track_id).map_err(err)
+    let resolved = resolve_track_source(&state.storage, &track_id).map_err(err)?;
+    if let Some(ref local_path) = resolved.local_path {
+        if let Ok(clean) = crate::commands::validate_audio_path(local_path) {
+            let canonical = Path::new(&clean)
+                .canonicalize()
+                .unwrap_or_else(|_| PathBuf::from(&clean));
+            state
+                .selected_audio_paths
+                .lock()
+                .unwrap()
+                .insert(canonical);
+        }
+    }
+    Ok(resolved)
 }
 
 #[tauri::command]

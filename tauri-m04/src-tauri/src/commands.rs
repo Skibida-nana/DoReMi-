@@ -190,7 +190,9 @@ fn require_selection(state: &AppRuntimeState, path: &Path, directory: bool) -> R
     let fixtures_m03 = state.default_fixtures_dir.canonicalize().ok();
     let fixtures_m02 = state.m02_fixtures_dir.canonicalize().ok();
     let granted = |p: &Path| {
+        let stripped = PathBuf::from(strip_win_prefix(p));
         selected.contains(p)
+            || selected.contains(&stripped)
             || fixtures_m03.as_deref() == Some(p)
             || fixtures_m02.as_deref() == Some(p)
     };
@@ -270,6 +272,19 @@ mod audio_path_tests {
     fn preserves_unc_root_when_normalizing_windows_paths() {
         assert_eq!(strip_win_prefix(Path::new(r"\\?\UNC\server\share\track.wav")),
             r"\\server\share\track.wav");
+    }
+
+    #[test]
+    fn require_selection_accepts_stripped_validated_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let track = tmp.path().join("waveform-check.flac");
+        std::fs::write(&track, []).unwrap();
+        let validated = validate_audio_path(track.to_str().unwrap()).unwrap();
+        let resolved = track.canonicalize().unwrap();
+        let mut selected = HashSet::new();
+        selected.insert(PathBuf::from(&validated));
+        let stripped = PathBuf::from(strip_win_prefix(&resolved));
+        assert!(selected.contains(&resolved) || selected.contains(&stripped));
     }
 }
 

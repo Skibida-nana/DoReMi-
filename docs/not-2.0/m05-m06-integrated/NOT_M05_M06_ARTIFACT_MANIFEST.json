@@ -1,0 +1,42 @@
+{
+  "milestone": "NỐT 2.0 — M05-M06 Integrated Reliability & Design Evolution",
+  "gateVerdict": "M05_M06_TECHNICAL_PASS_PHYSICAL_PENDING",
+  "generatedAt": "2026-12-28T13:32:30Z",
+  "gitRefs": {
+    "windowsBranch": "feature/not-2.0-m05-m06-integrated",
+    "windowsBaseCheckpoint": "1a05feb",
+    "androidBranch": "feature/not-2.0-m05-m06-android-integrated",
+    "androidBaseCheckpoint": "53ef4d8",
+    "windowsStableReference": "daf0901"
+  },
+  "artifacts": {
+    "windowsExe": {
+      "path": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-integrated-uat\\windows\\not-2-m05-m06-integrated.exe",
+      "bytes": 23129088,
+      "sha256": "8EB62FF516B2B09B1CAD2CD8D49ACB9CC28A65266741E149AC6922C3FBD599F5"
+    },
+    "windowsInstaller": {
+      "path": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-integrated-uat\\windows\\NOT-2.0-M05-M06-Integrated-x64-setup.exe",
+      "bytes": 8301262,
+      "sha256": "F9B554DAC3C187DED1E09A8F6E57A67D8FE7743B48C0F7404EB27844D5B4CBA4"
+    },
+    "androidApk": {
+      "path": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-integrated-uat\\android\\not-android-m05-m06-integrated-debug.apk",
+      "bytes": 10658405,
+      "sha256": "17408C31A4449E0F38D87CF75619CDCE22DFCF422DAA113D06A339CA3BACBBCF"
+    }
+  },
+  "verification": {
+    "isolationGuardExit91": true,
+    "zeroElectronNodeFfmpeg": true,
+    "rustWorkspaceTests": "PASS",
+    "tauriTests": "PASS",
+    "windowsTsAndNodeTests": "PASS (6/6)",
+    "androidTsAndNodeTests": "PASS (26/26)",
+    "androidGradleUnitTests": "PASS",
+    "emulatorE2eStress": "PASS",
+    "codexReviewWindowsR2": "PASS",
+    "codexReviewAndroidR2": "PASS_WITH_2_P1_FIXED_AND_RETESTED",
+    "physicalUat": "NOT_RUN (PHYSICAL_PENDING)"
+  }
+}

@@ -1,0 +1,948 @@
+{
+  "capturedAt": "2026-12-29T10:21:22.379Z",
+  "apkPath": "G:\\NOT-Android-Phone\\android\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+  "emulator": "NOT_Phone_QA",
+  "viewports": {
+    "small_360x640": {
+      "innerWidth": 360,
+      "innerHeight": 640,
+      "dpr": 2.000000037252903,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 53,
+        "y": 91,
+        "width": 254,
+        "height": 254,
+        "top": 91,
+        "bottom": 345,
+        "left": 53,
+        "right": 307
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 366,
+        "width": 266,
+        "height": 25,
+        "top": 366,
+        "bottom": 391,
+        "left": 20,
+        "right": 286
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 441,
+        "width": 316,
+        "height": 56,
+        "top": 441,
+        "bottom": 497,
+        "left": 22,
+        "right": 338
+      },
+      "standardPlayPause": {
+        "x": 152,
+        "y": 528,
+        "width": 56,
+        "height": 56,
+        "top": 528,
+        "bottom": 584,
+        "left": 152,
+        "right": 208
+      },
+      "standardPrev": {
+        "x": 92,
+        "y": 532,
+        "width": 48,
+        "height": 48,
+        "top": 532,
+        "bottom": 580,
+        "left": 92,
+        "right": 140
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "honor_x9e_400x871": {
+      "innerWidth": 400,
+      "innerHeight": 871,
+      "dpr": 3.200000122189522,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 41,
+        "y": 174,
+        "width": 318,
+        "height": 318,
+        "top": 174,
+        "bottom": 493,
+        "left": 41,
+        "right": 359
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 513,
+        "width": 306,
+        "height": 25,
+        "top": 513,
+        "bottom": 538,
+        "left": 20,
+        "right": 326
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 588,
+        "width": 356,
+        "height": 56,
+        "top": 588,
+        "bottom": 644,
+        "left": 22,
+        "right": 378
+      },
+      "standardPlayPause": {
+        "x": 172,
+        "y": 676,
+        "width": 56,
+        "height": 56,
+        "top": 676,
+        "bottom": 732,
+        "left": 172,
+        "right": 228
+      },
+      "standardPrev": {
+        "x": 104,
+        "y": 680,
+        "width": 48,
+        "height": 48,
+        "top": 680,
+        "bottom": 728,
+        "left": 104,
+        "right": 152
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "large_432x936": {
+      "innerWidth": 432,
+      "innerHeight": 936,
+      "dpr": 2.5000000074505806,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 44,
+        "y": 194,
+        "width": 344,
+        "height": 344,
+        "top": 194,
+        "bottom": 538,
+        "left": 44,
+        "right": 388
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 559,
+        "width": 338,
+        "height": 25,
+        "top": 559,
+        "bottom": 584,
+        "left": 20,
+        "right": 358
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 634,
+        "width": 388,
+        "height": 56,
+        "top": 634,
+        "bottom": 690,
+        "left": 22,
+        "right": 410
+      },
+      "standardPlayPause": {
+        "x": 188,
+        "y": 721,
+        "width": 56,
+        "height": 56,
+        "top": 721,
+        "bottom": 777,
+        "left": 188,
+        "right": 244
+      },
+      "standardPrev": {
+        "x": 114,
+        "y": 725,
+        "width": 48,
+        "height": 48,
+        "top": 725,
+        "bottom": 773,
+        "left": 114,
+        "right": 162
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    }
+  },
+  "geometry": {
+    "libraryPortrait": {
+      "innerWidth": 412,
+      "innerHeight": 915,
+      "dpr": 2.625,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": null,
+      "standardTitle": null,
+      "waveformSeekbar": {
+        "x": 25,
+        "y": 768,
+        "width": 363,
+        "height": 44,
+        "top": 768,
+        "bottom": 812,
+        "left": 25,
+        "right": 387
+      },
+      "standardPlayPause": null,
+      "standardPrev": null,
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": {
+        "x": 12,
+        "y": 710,
+        "width": 388,
+        "height": 110,
+        "top": 710,
+        "bottom": 819,
+        "left": 12,
+        "right": 400
+      },
+      "miniPlayerArtwork": {
+        "x": 26,
+        "y": 719,
+        "width": 42,
+        "height": 42,
+        "top": 719,
+        "bottom": 762,
+        "left": 26,
+        "right": 68
+      },
+      "miniPlayerPrev": {
+        "x": 247,
+        "y": 718,
+        "width": 44,
+        "height": 44,
+        "top": 718,
+        "bottom": 762,
+        "left": 247,
+        "right": 291
+      },
+      "miniPlayerPlayPause": {
+        "x": 293,
+        "y": 716,
+        "width": 48,
+        "height": 48,
+        "top": 716,
+        "bottom": 764,
+        "left": 293,
+        "right": 341
+      },
+      "miniPlayerNext": {
+        "x": 343,
+        "y": 718,
+        "width": 44,
+        "height": 44,
+        "top": 718,
+        "bottom": 762,
+        "left": 343,
+        "right": 387
+      },
+      "bottomNav": {
+        "x": 0,
+        "y": 836,
+        "width": 412,
+        "height": 79,
+        "top": 836,
+        "bottom": 915,
+        "left": 0,
+        "right": 412
+      },
+      "backToTopBtn": null
+    },
+    "nowPlayingPortraitDark": {
+      "innerWidth": 412,
+      "innerHeight": 915,
+      "dpr": 2.625,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 42,
+        "y": 191,
+        "width": 328,
+        "height": 328,
+        "top": 191,
+        "bottom": 520,
+        "left": 42,
+        "right": 370
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 540,
+        "width": 318,
+        "height": 25,
+        "top": 540,
+        "bottom": 565,
+        "left": 20,
+        "right": 338
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 615,
+        "width": 368,
+        "height": 56,
+        "top": 615,
+        "bottom": 671,
+        "left": 22,
+        "right": 390
+      },
+      "standardPlayPause": {
+        "x": 178,
+        "y": 703,
+        "width": 56,
+        "height": 56,
+        "top": 703,
+        "bottom": 759,
+        "left": 178,
+        "right": 234
+      },
+      "standardPrev": {
+        "x": 108,
+        "y": 707,
+        "width": 48,
+        "height": 48,
+        "top": 707,
+        "bottom": 755,
+        "left": 108,
+        "right": 156
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "focusVinylPortraitDark": {
+      "innerWidth": 412,
+      "innerHeight": 915,
+      "dpr": 2.625,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 42,
+        "y": 191,
+        "width": 328,
+        "height": 328,
+        "top": 191,
+        "bottom": 520,
+        "left": 42,
+        "right": 370
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 540,
+        "width": 318,
+        "height": 25,
+        "top": 540,
+        "bottom": 565,
+        "left": 20,
+        "right": 338
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 615,
+        "width": 368,
+        "height": 56,
+        "top": 615,
+        "bottom": 671,
+        "left": 22,
+        "right": 390
+      },
+      "standardPlayPause": {
+        "x": 178,
+        "y": 703,
+        "width": 56,
+        "height": 56,
+        "top": 703,
+        "bottom": 759,
+        "left": 178,
+        "right": 234
+      },
+      "standardPrev": {
+        "x": 108,
+        "y": 707,
+        "width": 48,
+        "height": 48,
+        "top": 707,
+        "bottom": 755,
+        "left": 108,
+        "right": 156
+      },
+      "focusDiscAnchor": {
+        "x": -208,
+        "y": -210,
+        "width": 828,
+        "height": 828,
+        "top": -210,
+        "bottom": 618,
+        "left": -208,
+        "right": 620
+      },
+      "focusArcSpectrum": {
+        "x": 0,
+        "y": 0,
+        "width": 412,
+        "height": 915,
+        "top": 0,
+        "bottom": 915,
+        "left": 0,
+        "right": 412
+      },
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "orbitalPortraitDark": {
+      "innerWidth": 412,
+      "innerHeight": 915,
+      "dpr": 2.625,
+      "safeAreaTop": "52px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 42,
+        "y": 191,
+        "width": 328,
+        "height": 328,
+        "top": 191,
+        "bottom": 520,
+        "left": 42,
+        "right": 370
+      },
+      "standardTitle": {
+        "x": 20,
+        "y": 540,
+        "width": 318,
+        "height": 25,
+        "top": 540,
+        "bottom": 565,
+        "left": 20,
+        "right": 338
+      },
+      "waveformSeekbar": {
+        "x": 22,
+        "y": 615,
+        "width": 368,
+        "height": 56,
+        "top": 615,
+        "bottom": 671,
+        "left": 22,
+        "right": 390
+      },
+      "standardPlayPause": {
+        "x": 178,
+        "y": 703,
+        "width": 56,
+        "height": 56,
+        "top": 703,
+        "bottom": 759,
+        "left": 178,
+        "right": 234
+      },
+      "standardPrev": {
+        "x": 108,
+        "y": 707,
+        "width": 48,
+        "height": 48,
+        "top": 707,
+        "bottom": 755,
+        "left": 108,
+        "right": 156
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "orbitalLandscapeDark": {
+      "innerWidth": 915,
+      "innerHeight": 412,
+      "dpr": 2.625,
+      "safeAreaTop": "0px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 77,
+        "y": 94,
+        "width": 254,
+        "height": 254,
+        "top": 94,
+        "bottom": 348,
+        "left": 77,
+        "right": 331
+      },
+      "standardTitle": {
+        "x": 359,
+        "y": 94,
+        "width": 426,
+        "height": 23,
+        "top": 94,
+        "bottom": 117,
+        "left": 359,
+        "right": 785
+      },
+      "waveformSeekbar": {
+        "x": 361,
+        "y": 165,
+        "width": 476,
+        "height": 56,
+        "top": 165,
+        "bottom": 221,
+        "left": 361,
+        "right": 837
+      },
+      "standardPlayPause": {
+        "x": 575,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 575,
+        "right": 623
+      },
+      "standardPrev": {
+        "x": 479,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 479,
+        "right": 527
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "focusVinylLandscapeDark": {
+      "innerWidth": 915,
+      "innerHeight": 412,
+      "dpr": 2.625,
+      "safeAreaTop": "0px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 77,
+        "y": 94,
+        "width": 254,
+        "height": 254,
+        "top": 94,
+        "bottom": 348,
+        "left": 77,
+        "right": 331
+      },
+      "standardTitle": {
+        "x": 359,
+        "y": 94,
+        "width": 426,
+        "height": 23,
+        "top": 94,
+        "bottom": 117,
+        "left": 359,
+        "right": 785
+      },
+      "waveformSeekbar": {
+        "x": 361,
+        "y": 165,
+        "width": 476,
+        "height": 56,
+        "top": 165,
+        "bottom": 221,
+        "left": 361,
+        "right": 837
+      },
+      "standardPlayPause": {
+        "x": 575,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 575,
+        "right": 623
+      },
+      "standardPrev": {
+        "x": 479,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 479,
+        "right": 527
+      },
+      "focusDiscAnchor": {
+        "x": -207,
+        "y": -99,
+        "width": 610,
+        "height": 610,
+        "top": -99,
+        "bottom": 511,
+        "left": -207,
+        "right": 403
+      },
+      "focusArcSpectrum": {
+        "x": 0,
+        "y": 0,
+        "width": 915,
+        "height": 412,
+        "top": 0,
+        "bottom": 412,
+        "left": 0,
+        "right": 915
+      },
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "nowPlayingLandscapeDark": {
+      "innerWidth": 915,
+      "innerHeight": 412,
+      "dpr": 2.625,
+      "safeAreaTop": "0px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": {
+        "x": 77,
+        "y": 94,
+        "width": 254,
+        "height": 254,
+        "top": 94,
+        "bottom": 348,
+        "left": 77,
+        "right": 331
+      },
+      "standardTitle": {
+        "x": 359,
+        "y": 94,
+        "width": 426,
+        "height": 23,
+        "top": 94,
+        "bottom": 117,
+        "left": 359,
+        "right": 785
+      },
+      "waveformSeekbar": {
+        "x": 361,
+        "y": 165,
+        "width": 476,
+        "height": 56,
+        "top": 165,
+        "bottom": 221,
+        "left": 361,
+        "right": 837
+      },
+      "standardPlayPause": {
+        "x": 575,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 575,
+        "right": 623
+      },
+      "standardPrev": {
+        "x": 479,
+        "y": 250,
+        "width": 48,
+        "height": 48,
+        "top": 250,
+        "bottom": 298,
+        "left": 479,
+        "right": 527
+      },
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": null,
+      "miniPlayerArtwork": null,
+      "miniPlayerPrev": null,
+      "miniPlayerPlayPause": null,
+      "miniPlayerNext": null,
+      "bottomNav": null,
+      "backToTopBtn": null
+    },
+    "homeLandscape": {
+      "innerWidth": 915,
+      "innerHeight": 412,
+      "dpr": 2.625,
+      "safeAreaTop": "28px",
+      "safeAreaBottom": "24px",
+      "theme": "dark",
+      "nowPlayingArtwork": null,
+      "standardTitle": null,
+      "waveformSeekbar": {
+        "x": 467,
+        "y": 331,
+        "width": 258,
+        "height": 44,
+        "top": 331,
+        "bottom": 375,
+        "left": 467,
+        "right": 725
+      },
+      "standardPlayPause": null,
+      "standardPrev": null,
+      "focusDiscAnchor": null,
+      "focusArcSpectrum": null,
+      "miniPlayerRegion": {
+        "x": 146,
+        "y": 324,
+        "width": 740,
+        "height": 58,
+        "top": 324,
+        "bottom": 382,
+        "left": 146,
+        "right": 886
+      },
+      "miniPlayerArtwork": {
+        "x": 159,
+        "y": 334,
+        "width": 38,
+        "height": 38,
+        "top": 334,
+        "bottom": 372,
+        "left": 159,
+        "right": 198
+      },
+      "miniPlayerPrev": {
+        "x": 737,
+        "y": 331,
+        "width": 44,
+        "height": 44,
+        "top": 331,
+        "bottom": 375,
+        "left": 737,
+        "right": 781
+      },
+      "miniPlayerPlayPause": {
+        "x": 783,
+        "y": 331,
+        "width": 44,
+        "height": 44,
+        "top": 331,
+        "bottom": 375,
+        "left": 783,
+        "right": 827
+      },
+      "miniPlayerNext": {
+        "x": 829,
+        "y": 331,
+        "width": 44,
+        "height": 44,
+        "top": 331,
+        "bottom": 375,
+        "left": 829,
+        "right": 873
+      },
+      "bottomNav": null,
+      "backToTopBtn": {
+        "x": 851,
+        "y": 264,
+        "width": 48,
+        "height": 48,
+        "top": 264,
+        "bottom": 312,
+        "left": 851,
+        "right": 899
+      }
+    }
+  },
+  "scrollToTopAudit": {
+    "midState": {
+      "scrollTop": 1060,
+      "clientHeight": 815,
+      "scrollHeight": 3741,
+      "btnMounted": true,
+      "btnTop": 650,
+      "btnBottom": 698,
+      "inViewport": true
+    },
+    "afterTopClick": {
+      "scrollTop": 0,
+      "btnMountedAfterTop": false
+    }
+  },
+  "interactiveSeekAudit": {
+    "transformDuringDrag": "matrix(1.07, 0, 0, 1.07, -10.1, 0)",
+    "artworkMovedDuringDrag": true,
+    "transformAfterCancel": "translate3d(0px, 0px, 0px) scale(1)",
+    "waveformHeight": 56
+  },
+  "artworkBenchmark": {
+    "bottomScrollTop": 2926,
+    "lanHost40Tracks": {
+      "cold": {
+        "tag": "cold",
+        "okCount": 40,
+        "errCount": 0,
+        "totalMs": 536,
+        "firstMs": 522,
+        "p50Ms": 527,
+        "p95Ms": 536,
+        "resourceCount": 40
+      },
+      "warm": {
+        "tag": "warm",
+        "okCount": 40,
+        "errCount": 0,
+        "totalMs": 10,
+        "firstMs": 5,
+        "p50Ms": 6,
+        "p95Ms": 7,
+        "resourceCount": 40
+      }
+    },
+    "kotlinCacheStats": {
+      "memoryHits": 11,
+      "diskHits": 0,
+      "networkFetches": 40,
+      "dedupHits": 0,
+      "bytesDownloaded": 32190176,
+      "memoryCacheBytes": 835790,
+      "memoryCacheMaxBytes": 12582912,
+      "diskCacheBytes": 835790,
+      "diskCacheMaxBytes": 67108864
+    },
+    "gfxinfo": {
+      "totalFrames": 54,
+      "jankyFrames": 27,
+      "jankyPct": 50,
+      "p50Ms": 44,
+      "p90Ms": 69,
+      "p95Ms": 101,
+      "p99Ms": 150
+    },
+    "meminfo": {
+      "totalPssKb": 160035,
+      "totalPssMb": 156.28
+    }
+  },
+  "regressions": {
+    "lockUnlock": {
+      "pass": true,
+      "status": true
+    },
+    "hostReconnect": {
+      "pass": true,
+      "status": "connected"
+    }
+  },
+  "screenshots": [
+    {
+      "name": "09-library-miniplayer-portrait.png",
+      "bytes": 517635
+    },
+    {
+      "name": "10-library-scroll-mid.png",
+      "bytes": 651389
+    },
+    {
+      "name": "11-library-scroll-bottom.png",
+      "bytes": 440195
+    },
+    {
+      "name": "01-now-playing-portrait-dark.png",
+      "bytes": 1102207
+    },
+    {
+      "name": "02-now-playing-portrait-light.png",
+      "bytes": 1183243
+    },
+    {
+      "name": "05-focus-vinyl-portrait-light.png",
+      "bytes": 1913689
+    },
+    {
+      "name": "04-focus-vinyl-portrait-dark.png",
+      "bytes": 1840779
+    },
+    {
+      "name": "07-orbital-portrait-dark.png",
+      "bytes": 1592759
+    },
+    {
+      "name": "08-orbital-landscape-dark.png",
+      "bytes": 1556730
+    },
+    {
+      "name": "06-focus-vinyl-landscape-dark.png",
+      "bytes": 1941826
+    },
+    {
+      "name": "03-now-playing-landscape-dark.png",
+      "bytes": 1194152
+    },
+    {
+      "name": "12-home-miniplayer-landscape.png",
+      "bytes": 344225
+    }
+  ]
+}

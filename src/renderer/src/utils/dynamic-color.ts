@@ -97,16 +97,18 @@ export function buildPaletteFromSampledRgb(
   secondary?: RgbColor,
 ): DynamicArtworkPalette {
   const pHsl = rgbToHsl(primary.r, primary.g, primary.b);
+  const isNeutralPrimary = pHsl.s < 0.095;
   const safeAccent = hslToRgb(
-    pHsl.h,
-    pHsl.s < 0.1 ? clamp(pHsl.s, 0.08, 0.18) : clamp(pHsl.s, 0.34, 0.72),
+    isNeutralPrimary ? 0 : pHsl.h,
+    isNeutralPrimary ? 0 : clamp(pHsl.s, 0.34, 0.72),
     clamp(pHsl.l, 0.54, 0.72),
   );
 
   const sBase = secondary ? rgbToHsl(secondary.r, secondary.g, secondary.b) : pHsl;
+  const isNeutralSecondary = sBase.s < 0.095;
   const safeSecondary = hslToRgb(
-    secondary ? sBase.h : (pHsl.h + 0.06) % 1,
-    sBase.s < 0.1 ? clamp(sBase.s, 0.08, 0.18) : clamp(sBase.s, 0.28, 0.62),
+    isNeutralSecondary ? 0 : secondary ? sBase.h : (pHsl.h + 0.06) % 1,
+    isNeutralSecondary ? 0 : clamp(sBase.s, 0.28, 0.62),
     clamp(sBase.l, 0.32, 0.48),
   );
 

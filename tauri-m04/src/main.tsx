@@ -46,9 +46,47 @@ async function applyQueryDirectivesForVerification() {
   const mode = effectiveParams.get('mode');
   if (mode === 'standard' || mode === 'focus' || mode === 'orbital') {
     uiStore.setNowPlayingMode(mode);
+    setTimeout(() => uiStore.setNowPlayingMode(mode), 250);
+    setTimeout(() => uiStore.setNowPlayingMode(mode), 650);
   }
   if (effectiveParams.get('queue') === 'open' && !uiStore.getSnapshot().isQueueOpen) {
     uiStore.toggleQueue();
+  }
+  if (effectiveParams.get('menu') === 'open') {
+    setTimeout(() => {
+      const menuBtn = document.querySelector<HTMLButtonElement>('[data-testid="btn-now-playing-more"]');
+      menuBtn?.click();
+    }, 450);
+  }
+  if (effectiveParams.get('seekPreview') === '1') {
+    setTimeout(() => {
+      const slider = document.querySelector<HTMLElement>('[data-testid="mini-player-waveform-seek"]');
+      if (!slider) return;
+      const rect = slider.getBoundingClientRect();
+      const y = rect.top + rect.height / 2;
+      slider.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+          clientX: rect.left + rect.width * 0.25,
+          clientY: y,
+        })
+      );
+      setTimeout(() => {
+        slider.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            pointerType: 'mouse',
+            clientX: rect.left + rect.width * 0.72,
+            clientY: y,
+          })
+        );
+      }, 80);
+    }, 800);
   }
   if (effectiveParams.get('autoplay') === '1') {
     const tracks = libraryStore.getSnapshot().tracks;

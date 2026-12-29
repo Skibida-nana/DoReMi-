@@ -87,6 +87,40 @@ export type NveListeningMode = 'standard' | 'focus' | 'orbital';
 
 export type NveSpectrumStyle = 'bars' | 'fluid' | 'hybrid';
 
+export interface StandardModeDisplayPreferences {
+  lyricsVisible: boolean;
+  artworkVisible: boolean;
+  spectrumVisible: boolean;
+  spectrumStyle: NveSpectrumStyle;
+  waveformVisible: boolean;
+  backgroundEffects: boolean;
+  controlsVisible: boolean;
+}
+
+export interface FocusModeDisplayPreferences {
+  vinylRotation: boolean;
+  spectrumVisible: boolean;
+  spectrumStyle: NveSpectrumStyle;
+  tonearmVisible: boolean;
+  radialLyricsVisible: boolean;
+  artworkVisible: boolean;
+  waveformVisible: boolean;
+  backgroundEffects: boolean;
+  controlsVisible: boolean;
+}
+
+export interface OrbitalModeDisplayPreferences {
+  discRotation: boolean;
+  circularWaveformVisible: boolean;
+  horizontalVisualizerVisible: boolean;
+  spectrumStyle: NveSpectrumStyle;
+  lyricsVisible: boolean;
+  tonearmVisible: boolean;
+  waveformVisible: boolean;
+  backgroundEffects: boolean;
+  controlsVisible: boolean;
+}
+
 export interface NveListeningPreferences {
   lastListeningMode: NveListeningMode;
   /** Feature gate for Orbital Vinyl until NVE-IMP-04 production layout is ready */
@@ -99,6 +133,10 @@ export interface NveListeningPreferences {
   spectrumIntensity: number;
   /** Visual rendering style for audio-reactive spectrum */
   spectrumStyle?: NveSpectrumStyle;
+  /** Independent per-mode display preferences (WIN-UI-05) */
+  standard?: StandardModeDisplayPreferences;
+  focus?: FocusModeDisplayPreferences;
+  orbital?: OrbitalModeDisplayPreferences;
 }
 
 export interface PersonalizationPreferences {

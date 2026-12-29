@@ -50,6 +50,7 @@ pub struct LibraryTrackDto {
     pub source_id: String,
     pub is_favorite: bool,
     pub has_override: bool,
+    pub artwork_hash: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -143,6 +144,7 @@ pub fn query_tracks_page(
              LEFT JOIN track_metadata_overrides m ON m.track_id = t.id
              LEFT JOIN favorites f ON f.track_id = t.id
              LEFT JOIN track_identities ti ON ti.track_id = t.id
+             LEFT JOIN track_artwork ta ON ta.track_id = t.id
              {join_extra}
              {where_sql}"
         );
@@ -183,7 +185,7 @@ pub fn query_tracks_page(
             "SELECT
                 t.id,
                 t.original_path,
-                COALESCE(NULLIF(TRIM(m.title_override), ''), t.title),
+                COALESCE(NULLIF(TRIM(m.title_override), ''), NULLIF(TRIM(t.title), ''), 'Untitled'),
                 COALESCE(NULLIF(TRIM(m.artist_override), ''), NULLIF(TRIM(t.artist), ''), 'Unknown Artist'),
                 COALESCE(NULLIF(TRIM(m.album_override), ''), NULLIF(TRIM(t.album), ''), 'Unknown Album'),
                 COALESCE(NULLIF(TRIM(m.album_artist_override), ''), t.album_artist),
@@ -203,7 +205,8 @@ pub fn query_tracks_page(
                 COALESCE(t.availability_state, 'available'),
                 COALESCE(ti.source_id, 'local'),
                 CASE WHEN f.track_id IS NOT NULL THEN 1 ELSE 0 END,
-                CASE WHEN m.track_id IS NOT NULL THEN 1 ELSE 0 END
+                CASE WHEN m.track_id IS NOT NULL THEN 1 ELSE 0 END,
+                COALESCE(NULLIF(TRIM(ta.embedded_hash), ''), NULLIF(TRIM(ta.folder_hash), ''))
              {base_from}
              {order_sql}
              LIMIT ? OFFSET ?"
@@ -240,6 +243,7 @@ pub fn query_tracks_page(
                     source_id: r.get(20)?,
                     is_favorite: r.get::<_, i64>(21)? != 0,
                     has_override: r.get::<_, i64>(22)? != 0,
+                    artwork_hash: r.get(23)?,
                 })
             })?
             .filter_map(Result::ok)
@@ -252,5 +256,81 @@ pub fn query_tracks_page(
             offset,
             limit,
         })
+    })
+}
+
+pub fn get_track_by_id(
+    db: &StorageDb,
+    track_id: &str,
+) -> Result<Option<LibraryTrackDto>, StorageError> {
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT
+                t.id,
+                t.original_path,
+                COALESCE(NULLIF(TRIM(m.title_override), ''), NULLIF(TRIM(t.title), ''), 'Untitled'),
+                COALESCE(NULLIF(TRIM(m.artist_override), ''), NULLIF(TRIM(t.artist), ''), 'Unknown Artist'),
+                COALESCE(NULLIF(TRIM(m.album_override), ''), NULLIF(TRIM(t.album), ''), 'Unknown Album'),
+                COALESCE(NULLIF(TRIM(m.album_artist_override), ''), t.album_artist),
+                COALESCE(NULLIF(TRIM(m.genre_override), ''), t.genre),
+                COALESCE(m.year_override, t.year),
+                COALESCE(m.track_number_override, t.track_number),
+                COALESCE(m.disc_number_override, t.disc_number),
+                t.duration_ms,
+                t.codec,
+                t.container,
+                t.sample_rate_hz,
+                t.bit_depth,
+                t.bitrate_bps,
+                t.channels,
+                t.file_size_bytes,
+                t.status,
+                COALESCE(t.availability_state, 'available'),
+                COALESCE(ti.source_id, 'local'),
+                CASE WHEN f.track_id IS NOT NULL THEN 1 ELSE 0 END,
+                CASE WHEN m.track_id IS NOT NULL THEN 1 ELSE 0 END,
+                COALESCE(NULLIF(TRIM(ta.embedded_hash), ''), NULLIF(TRIM(ta.folder_hash), ''))
+             FROM tracks t
+             LEFT JOIN track_metadata_overrides m ON m.track_id = t.id
+             LEFT JOIN favorites f ON f.track_id = t.id
+             LEFT JOIN track_identities ti ON ti.track_id = t.id
+             LEFT JOIN track_artwork ta ON ta.track_id = t.id
+             WHERE t.id = ?1
+               AND COALESCE(ti.source_id, 'local') = 'local'
+               AND COALESCE(t.availability_state, 'available') = 'available'
+             LIMIT 1",
+        )?;
+        let mut rows = stmt.query_map(rusqlite::params![track_id], |r| {
+            Ok(LibraryTrackDto {
+                id: r.get(0)?,
+                original_path: r.get(1)?,
+                title: r.get(2)?,
+                artist: r.get(3)?,
+                album: r.get(4)?,
+                album_artist: r.get(5)?,
+                genre: r.get(6)?,
+                year: r.get(7)?,
+                track_number: r.get(8)?,
+                disc_number: r.get(9)?,
+                duration_ms: r.get(10)?,
+                codec: r.get(11)?,
+                container: r.get(12)?,
+                sample_rate_hz: r.get(13)?,
+                bit_depth: r.get(14)?,
+                bitrate_bps: r.get(15)?,
+                channels: r.get(16)?,
+                file_size_bytes: r.get(17)?,
+                status: r.get(18)?,
+                availability_state: r.get(19)?,
+                source_id: r.get(20)?,
+                is_favorite: r.get::<_, i64>(21)? != 0,
+                has_override: r.get::<_, i64>(22)? != 0,
+                artwork_hash: r.get(23)?,
+            })
+        })?;
+        match rows.next() {
+            Some(row) => Ok(Some(row?)),
+            None => Ok(None),
+        }
     })
 }

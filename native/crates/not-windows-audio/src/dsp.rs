@@ -20,7 +20,7 @@ pub const LIVE_WAVEFORM_BARS: usize = 24;
 pub const FFT_SPECTRUM_BARS_32: usize = 32;
 pub const FFT_SPECTRUM_BARS_64: usize = 64;
 
-const WINDOW: usize = 256;
+const WINDOW: usize = 1024;
 const PLAN_WORDS: usize = Plan::WORDS + 2;
 const METER_WORDS: usize = WINDOW + 4;
 
@@ -481,7 +481,7 @@ impl DspSettings {
             count: 0,
             peak: 0.,
             squares: 0.,
-            interval: (format.sample_rate_hz() / 15).max(WINDOW as u32) as usize,
+            interval: (format.sample_rate_hz() / 30).max(WINDOW as u32) as usize,
         }
     }
 
@@ -525,7 +525,7 @@ impl DspSettings {
             });
         }
 
-        // 2. Real 256-point Hann-windowed radix-2 FFT magnitudes (bins 0..=128)
+        // 2. Real 1024-point Hann-windowed radix-2 FFT magnitudes (bins 0..=512)
         let fft_mags = radix2_fft_magnitudes(&time_samples);
         let spectrum = map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_32);
         let spectrum_64 = map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_64);
@@ -551,8 +551,8 @@ fn map_fft_to_bands(fft_mags: &[f64], rate: u32, band_count: usize) -> Vec<f64> 
     }
     let max_bin = fft_mags.len() - 1;
     let nyquist = (f64::from(rate).max(8_000.0)) * 0.5;
-    let min_hz = (nyquist / max_bin as f64).max(20.0);
-    let max_hz = nyquist.min(20_000.0).max(min_hz * 2.0);
+    let min_hz = 28.0_f64.max(nyquist / (max_bin as f64 * 1.5));
+    let max_hz = nyquist.min(18_000.0).max(min_hz * 2.0);
     let bin_hz = nyquist / max_bin as f64;
 
     let mut out = Vec::with_capacity(band_count);
@@ -561,17 +561,36 @@ fn map_fft_to_bands(fft_mags: &[f64], rate: u32, band_count: usize) -> Vec<f64> 
         let t1 = (b + 1) as f64 / band_count as f64;
         let f0 = min_hz * (max_hz / min_hz).powf(t0);
         let f1 = min_hz * (max_hz / min_hz).powf(t1);
-        let k0 = ((f0 / bin_hz).floor() as usize).clamp(1, max_bin);
-        let k1 = ((f1 / bin_hz).ceil() as usize).clamp(k0, max_bin);
-        let mag = fft_mags[k0..=k1]
-            .iter()
-            .copied()
-            .fold(0.0f64, f64::max);
-        // Zero-floor silence (< -96 dBFS) so silence test produces strict 0.0
-        let val = if mag <= 1.5e-5 {
+        let exact0 = (f0 / bin_hz).clamp(0.5, max_bin as f64);
+        let exact1 = (f1 / bin_hz).clamp(exact0, max_bin as f64);
+        let mag = if exact1 - exact0 < 1.0 {
+            let center = (exact0 + exact1) * 0.5;
+            let lo = (center.floor() as usize).clamp(1, max_bin);
+            let hi = (lo + 1).min(max_bin);
+            let frac = (center - lo as f64).clamp(0.0, 1.0);
+            fft_mags[lo] + (fft_mags[hi] - fft_mags[lo]) * frac
+        } else {
+            let k0 = (exact0.floor() as usize).clamp(1, max_bin);
+            let k1 = (exact1.ceil() as usize).clamp(k0, max_bin);
+            let mut peak = 0.0f64;
+            let mut sq_sum = 0.0f64;
+            let count = (k1 - k0 + 1) as f64;
+            for &v in &fft_mags[k0..=k1] {
+                if v > peak {
+                    peak = v;
+                }
+                sq_sum += v * v;
+            }
+            let rms = (sq_sum / count).sqrt();
+            0.55 * peak + 0.45 * rms
+        };
+        // Zero-floor silence (< -84 dBFS) and perceptual dBFS mapping [-68..-4 dBFS] preserving crest contrast
+        let val = if mag <= 6.31e-5 {
             0.0
         } else {
-            (mag * 2.0).clamp(0.0, 1.0)
+            let db = 20.0 * mag.log10();
+            let norm = ((db + 68.0) / 64.0).clamp(0.0, 1.0);
+            norm.powf(1.18)
         };
         out.push(val);
     }
@@ -698,5 +717,23 @@ mod tests {
             .expect("slot A plan");
         assert!(!target_a.dsp_bypassed);
         assert!((target_a.digital_gain - target_b.digital_gain).abs() > 1e-4);
+    }
+
+    #[test]
+    fn map_fft_to_bands_preserves_silence_and_musical_contrast() {
+        let silent = vec![0.0f64; 513];
+        let sil_bands = map_fft_to_bands(&silent, 48_000, 64);
+        assert_eq!(sil_bands.len(), 64);
+        assert!(sil_bands.iter().all(|&v| v == 0.0));
+
+        let mut tone = vec![0.0f64; 513];
+        tone[4] = 0.25; // ~ -12 dBFS bass/low-mid peak
+        tone[120] = 0.015; // ~ -36 dBFS upper-mid harmonic
+        let bands = map_fft_to_bands(&tone, 48_000, 64);
+        let peak_band = bands.iter().copied().fold(0.0f64, f64::max);
+        let min_band = bands.iter().copied().fold(1.0f64, f64::min);
+        assert!(peak_band > 0.65 && peak_band < 0.98, "expected non-saturated peak band, got {peak_band}");
+        assert!(min_band == 0.0, "expected silent bands at 0.0, got {min_band}");
+        assert!(bands.iter().any(|&v| v > 0.15 && v < 0.65), "expected mid-level harmonic contrast");
     }
 }

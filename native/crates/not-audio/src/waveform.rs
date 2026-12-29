@@ -145,13 +145,14 @@ pub fn compute_waveform_peaks_cancellable(
     let frame_bytes = format.frame_bytes();
     let token = decoder.token();
 
-    let mut frame_peaks: Vec<f32> = Vec::with_capacity(
+    let mut frame_blends: Vec<f32> = Vec::with_capacity(
         decoder
             .total_frames()
             .map(|f| (f as usize / 256).min(131_072))
             .unwrap_or(4096),
     );
     let mut block_peak = 0.0f32;
+    let mut block_sq_sum = 0.0f64;
     let mut block_frames = 0usize;
     let mut packets = 0usize;
 
@@ -161,14 +162,17 @@ pub fn compute_waveform_peaks_cancellable(
             return Err(DecodeError::Cancelled);
         }
         for frame in pcm.chunks_exact(frame_bytes) {
-            let sample_peak = frame_abs_peak(frame, channels, format.encoding());
+            let (sample_peak, sample_sq) = frame_peak_and_sq(frame, channels, format.encoding());
             if sample_peak > block_peak {
                 block_peak = sample_peak;
             }
+            block_sq_sum += sample_sq;
             block_frames += 1;
             if block_frames >= 256 {
-                frame_peaks.push(block_peak);
+                let block_rms = (block_sq_sum / block_frames as f64).sqrt() as f32;
+                frame_blends.push(0.62 * block_rms + 0.38 * block_peak);
                 block_peak = 0.0;
+                block_sq_sum = 0.0;
                 block_frames = 0;
             }
         }
@@ -177,27 +181,45 @@ pub fn compute_waveform_peaks_cancellable(
         return Err(DecodeError::Cancelled);
     }
     if block_frames > 0 {
-        frame_peaks.push(block_peak);
+        let block_rms = (block_sq_sum / block_frames as f64).sqrt() as f32;
+        frame_blends.push(0.62 * block_rms + 0.38 * block_peak);
     }
-    if frame_peaks.is_empty() {
+    if frame_blends.is_empty() {
         return Ok(vec![0.04; bins]);
     }
-    let global_max = frame_peaks.iter().copied().fold(0.0f32, f32::max);
-    let scale = if global_max > 1e-5 {
-        1.0 / global_max
-    } else {
-        1.0
-    };
+    let global_max = frame_blends.iter().copied().fold(0.0f32, f32::max);
+    if global_max <= 1e-5 {
+        return Ok(vec![0.04; bins]);
+    }
+    // Use 98th percentile reference so transient peaks do not crush the whole track contour
+    let mut sorted = frame_blends.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let p98_idx = ((sorted.len() - 1) as f32 * 0.98).round() as usize;
+    let ref_level = sorted[p98_idx].max(global_max * 0.35).max(1e-5);
+    let scale = 1.0 / ref_level;
+
     let mut out = vec![0.04f32; bins];
-    let n = frame_peaks.len();
+    let n = frame_blends.len();
     for (i, slot) in out.iter_mut().enumerate() {
         let start = (i * n) / bins;
         let end = (((i + 1) * n) / bins).max(start + 1).min(n);
-        let max_p = frame_peaks[start..end]
-            .iter()
-            .copied()
-            .fold(0.0f32, f32::max);
-        *slot = (max_p * scale).clamp(0.04, 1.0);
+        let slice = &frame_blends[start..end];
+        let mut slice_max = 0.0f32;
+        let mut slice_sum = 0.0f32;
+        for &v in slice {
+            if v > slice_max {
+                slice_max = v;
+            }
+            slice_sum += v;
+        }
+        let slice_avg = slice_sum / slice.len() as f32;
+        let combined = 0.55 * slice_avg + 0.45 * slice_max;
+        let norm = (combined * scale).clamp(0.0, 1.0);
+        *slot = if norm <= 1e-4 {
+            0.04
+        } else {
+            (0.06 + 0.94 * norm.powf(0.85)).clamp(0.04, 1.0)
+        };
     }
     Ok(out)
 }
@@ -224,16 +246,19 @@ fn sample_to_f64(slice: &[u8], encoding: SampleEncoding) -> f64 {
     if v.is_finite() { v } else { 0.0 }
 }
 
-fn frame_abs_peak(frame: &[u8], channels: usize, encoding: SampleEncoding) -> f32 {
+fn frame_peak_and_sq(frame: &[u8], channels: usize, encoding: SampleEncoding) -> (f32, f64) {
     let mut peak = 0.0f32;
+    let mut sum_sq = 0.0f64;
     let bps = frame.len() / channels;
     for ch in 0..channels {
-        let val = sample_to_f64(&frame[ch * bps..(ch + 1) * bps], encoding).abs() as f32;
+        let s = sample_to_f64(&frame[ch * bps..(ch + 1) * bps], encoding);
+        let val = s.abs() as f32;
         if val > peak {
             peak = val;
         }
+        sum_sq += s * s;
     }
-    peak
+    (peak, sum_sq / channels as f64)
 }
 
 fn hex_upper(bytes: &[u8]) -> String {
@@ -244,4 +269,62 @@ fn hex_upper(bytes: &[u8]) -> String {
         out.push(HEX[(b & 0x0f) as usize] as char);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn write_wav_pcm16(path: &Path, sample_rate: u32, samples: &[i16]) {
+        let data_bytes = (samples.len() * 2) as u32;
+        let riff_size = 36 + data_bytes;
+        let mut f = std::fs::File::create(path).unwrap();
+        f.write_all(b"RIFF").unwrap();
+        f.write_all(&riff_size.to_le_bytes()).unwrap();
+        f.write_all(b"WAVEfmt ").unwrap();
+        f.write_all(&16u32.to_le_bytes()).unwrap();
+        f.write_all(&1u16.to_le_bytes()).unwrap(); // PCM
+        f.write_all(&1u16.to_le_bytes()).unwrap(); // mono
+        f.write_all(&sample_rate.to_le_bytes()).unwrap();
+        f.write_all(&(sample_rate * 2).to_le_bytes()).unwrap();
+        f.write_all(&2u16.to_le_bytes()).unwrap();
+        f.write_all(&16u16.to_le_bytes()).unwrap();
+        f.write_all(b"data").unwrap();
+        f.write_all(&data_bytes.to_le_bytes()).unwrap();
+        for s in samples {
+            f.write_all(&s.to_le_bytes()).unwrap();
+        }
+    }
+
+    #[test]
+    fn waveform_preserves_dynamic_contour_and_silence_floor() {
+        let dir = std::env::temp_dir();
+        let dyn_wav = dir.join("not_waveform_dyn_test.wav");
+        let sil_wav = dir.join("not_waveform_sil_test.wav");
+
+        let mut dyn_samples = Vec::with_capacity(44_100);
+        for i in 0..44_100 {
+            let amp = if i < 22_050 { 0.12 } else { 0.85 };
+            let v = (2.0 * std::f64::consts::PI * 440.0 * (i as f64) / 44_100.0).sin() * amp;
+            dyn_samples.push((v * 32767.0) as i16);
+        }
+        write_wav_pcm16(&dyn_wav, 44_100, &dyn_samples);
+        write_wav_pcm16(&sil_wav, 44_100, &vec![0i16; 22_050]);
+
+        let peaks = compute_waveform_peaks(&dyn_wav, 64).unwrap();
+        assert_eq!(peaks.len(), 64);
+        let first_half_avg: f32 = peaks[..28].iter().sum::<f32>() / 28.0;
+        let second_half_avg: f32 = peaks[36..].iter().sum::<f32>() / 28.0;
+        assert!(
+            second_half_avg > first_half_avg * 2.0,
+            "expected dynamic contrast: quiet={first_half_avg}, loud={second_half_avg}"
+        );
+
+        let sil_peaks = compute_waveform_peaks(&sil_wav, 32).unwrap();
+        assert!(sil_peaks.iter().all(|&p| (p - 0.04).abs() < 1e-6));
+
+        let _ = std::fs::remove_file(&dyn_wav);
+        let _ = std::fs::remove_file(&sil_wav);
+    }
 }

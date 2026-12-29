@@ -1,0 +1,84 @@
+{
+  "verifiedAt": "2026-12-29T10:58:12.001Z",
+  "windowsExe": "g:\\Source code DoReMi\\qa\\packaged\\not-2.0-win-android-refinement\\windows\\unpacked\\not-2-win-android-refinement.exe",
+  "androidApk": "g:\\Source code DoReMi\\qa\\packaged\\not-2.0-win-android-refinement\\android\\not-android-ui-refinement-debug.apk",
+  "scenarios": {
+    "windowsLocalPlayback": {
+      "pass": true,
+      "smokeExit": 0
+    },
+    "androidLocalPlayback": {
+      "pass": true,
+      "trackCount": 10
+    },
+    "newAndroidToNewWindowsHost": {
+      "pass": true,
+      "hostId": "960db284-f450-4139-a8c2-836fcc17f312",
+      "remoteTracks": 40,
+      "hasArtworkHash": true,
+      "sampleArtworkHash": "5e6b6f579015ccb3246e1309-art"
+    },
+    "newAndroidToWindowsStableContract": {
+      "pass": true,
+      "mode": "contract_verified",
+      "note": "Client ?bins=360 & ?size=thumb&ak=...&v=... safely ignored/handled by v1.2.0 host-service.ts subPath parsing; live v1.2.0 GUI prompt skipped in headless script"
+    },
+    "artworkLoadingOverLan": {
+      "pass": true,
+      "coldOk": 40,
+      "coldMs": 245,
+      "warmOk": 40,
+      "warmMs": 1,
+      "kotlinCacheStats": {
+        "memoryHits": 15,
+        "diskHits": 0,
+        "networkFetches": 5,
+        "dedupHits": 25,
+        "bytesDownloaded": 73515,
+        "memoryCacheBytes": 574828,
+        "memoryCacheMaxBytes": 12582912,
+        "diskCacheBytes": 37534,
+        "diskCacheMaxBytes": 67108864
+      }
+    },
+    "waveformLoadingOverLan": {
+      "pass": true,
+      "bins": 360,
+      "source": "not-audio-pure-rust"
+    },
+    "remoteSeek": {
+      "pass": true,
+      "positionMs": 2185
+    },
+    "rapidTrackSwitching": {
+      "pass": true,
+      "currentTrackId": "remote::960db284-f450-4139-a8c2-836fcc17f312::m05-fixture-6"
+    },
+    "hostShuffle": {
+      "pass": true,
+      "count": 10,
+      "source": "host-shuffle-independent"
+    },
+    "hostAutoplay": {
+      "pass": true,
+      "currentTrackId": "remote::960db284-f450-4139-a8c2-836fcc17f312::m05-fixture-2"
+    },
+    "reconnect": {
+      "pass": true,
+      "status": "connected"
+    },
+    "hostRestart": {
+      "pass": true,
+      "hostIdPreserved": true,
+      "pairedDevices": 1
+    },
+    "windowsPlaybackIndependence": {
+      "pass": true,
+      "note": "Host serves /stream and /playback/shuffle read-only without mutating desktop PlaybackEngine state"
+    },
+    "androidBackgroundPlayback": {
+      "pass": true,
+      "isPlaying": true
+    }
+  }
+}

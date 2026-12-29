@@ -1,5 +1,19 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 M05–M06 WINDOWS UI/UX REMEDIATION (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ OWNER UAT TRƯỚC M07):**
+  1. Product Owner cài/chạy bản đóng gói mới tại [`qa/packaged/not-2.0-m05-m06-win-ui-remediation/`](../qa/packaged/not-2.0-m05-m06-win-ui-remediation/SHA256SUMS.txt): [`NOT-2.0.0-m05.ecosystem-win-ui-remediation-setup.exe`](../qa/packaged/not-2.0-m05-m06-win-ui-remediation/NOT-2.0.0-m05.ecosystem-win-ui-remediation-setup.exe) hoặc Portable ZIP/EXE (`--data-dir` cô lập qua `Launch-NOT-Portable.cmd`).
+  2. Thực hiện checklist UAT tại [`docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_UAT.md`](../docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_UAT.md) và đối chiếu [`NOT_WIN_UI_REMEDIATION_FINAL_REPORT.md`](../docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_FINAL_REPORT.md).
+  3. Không tự động commit/push/merge, không đụng `release/v1.2.0/`, không chuyển sang **M07** trước khi Owner nghiệm thu Gate I.
+
+- **NỐT WINDOWS + ANDROID UI/UX REFINEMENT (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · CHỜ OWNER UAT TRÊN WINDOWS + HONOR X9E PRO):**
+  1. Product Owner cài gói tích hợp tại [`qa/packaged/not-2.0-win-android-refinement/`](../qa/packaged/not-2.0-win-android-refinement/SHA256SUMS.txt): [`NOT-2.0-Win-Android-Refinement-x64-setup.exe`](../qa/packaged/not-2.0-win-android-refinement/windows/NOT-2.0-Win-Android-Refinement-x64-setup.exe) (hoặc Portable ZIP/EXE) trên Windows và [`not-android-ui-refinement-debug.apk`](../qa/packaged/not-2.0-win-android-refinement/android/not-android-ui-refinement-debug.apk) (`a7fa244`) trên **Honor X9e Pro**.
+  2. Thực hiện checklist UAT tích hợp Windows + Android tại [`docs/not-2.0/android-ui-refinement/NOT_ANDROID_REFINEMENT_UAT.md`](../docs/not-2.0/android-ui-refinement/NOT_ANDROID_REFINEMENT_UAT.md) (Mục 3 & 4) và đối chiếu [`NOT_WIN_ANDROID_INTEGRATION_REPORT.md`](../docs/not-2.0/android-ui-refinement/NOT_WIN_ANDROID_INTEGRATION_REPORT.md).
+  3. Không tự động commit/push/merge trong `g:\Source code DoReMi`, không phát hành Stable lên GitHub trước khi Owner duyệt UAT, và không sửa `release/v1.2.0/`.
+
+- **NỐT 2.0 M05–M06 INTEGRATED (`M05_M06_TECHNICAL_PASS_PHYSICAL_PENDING` · DỪNG CHỜ PRODUCT OWNER UAT VẬT LÝ TRƯỚC M07):**
+  1. Product Owner cài/chạy [`not-2-m05-m06-integrated.exe`](../qa/packaged/not-2.0-m05-m06-integrated-uat/windows/not-2-m05-m06-integrated.exe) (hoặc [`NOT-2.0-M05-M06-Integrated-x64-setup.exe`](../qa/packaged/not-2.0-m05-m06-integrated-uat/windows/NOT-2.0-M05-M06-Integrated-x64-setup.exe)) trên Windows và [`not-android-m05-m06-integrated-debug.apk`](../qa/packaged/not-2.0-m05-m06-integrated-uat/android/not-android-m05-m06-integrated-debug.apk) trên **Honor X9e Pro**, thực hiện checklist [`docs/not-2.0/m05-m06-integrated/NOT_M05_M06_PHYSICAL_UAT_CHECKLIST.md`](../docs/not-2.0/m05-m06-integrated/NOT_M05_M06_PHYSICAL_UAT_CHECKLIST.md).
+  2. Chỉ sau khi Product Owner xác nhận Physical UAT PASS mới bắt đầu **M07** (không tự động mở M07).
+
 - **NỐT 2.0 M05-HOTFIX-01 (`M05_HOTFIX01_TECHNICAL_PASS_PHYSICAL_PENDING` · DỪNG CHỜ PRODUCT OWNER UAT VẬT LÝ TRƯỚC M06):**
   1. Product Owner cài/chạy [`not-2-m05-hotfix01.exe`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/not-2-m05-hotfix01.exe) (hoặc [`NOT-2.0-M05-Hotfix01-x64-setup.exe`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/windows/NOT-2.0-M05-Hotfix01-x64-setup.exe)) trên Windows và [`not-android-m05-hotfix01-debug.apk`](../qa/packaged/not-2.0-m05-hotfix01-connect-reliability/android/not-android-m05-hotfix01-debug.apk) trên Honor X9e Pro, thực hiện checklist [`docs/not-2.0/m05-hotfix01/NOT_M05_HOTFIX01_PHYSICAL_UAT_CHECKLIST.md`](../docs/not-2.0/m05-hotfix01/NOT_M05_HOTFIX01_PHYSICAL_UAT_CHECKLIST.md).
   2. Chỉ sau khi Product Owner xác nhận Physical UAT PASS mới được bắt đầu **M06 (Design Evolution Production)**.

@@ -1,0 +1,95 @@
+{
+  "startedAt": "2026-12-28T13:31:15.585Z",
+  "tauriExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-integrated-uat\\windows\\not-2-m05-m06-integrated.exe",
+  "apkPath": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-integrated-uat\\android\\not-android-m05-m06-integrated-debug.apk",
+  "emulator": "NOT_Phone_QA",
+  "steps": {
+    "pairing": {
+      "pass": true,
+      "hostId": "38f9bd2c-b5da-45df-8d95-9a685cb94fd3",
+      "status": "connected"
+    },
+    "catalog": {
+      "pass": true,
+      "total": 6,
+      "flacId": "m05-fixture-3",
+      "alacId": "m05-fixture-1"
+    },
+    "reconnectStress20x": {
+      "pass": true,
+      "cycles": 20,
+      "zeroAutoReconnectAfterDisconnect": true,
+      "pairedDeviceCount": 1
+    },
+    "flacAlacStreaming": {
+      "pass": true,
+      "flacPosMs": 1313,
+      "alacPosMs": 1224
+    },
+    "liveSanRefresh": {
+      "pass": true,
+      "certSanIps": [
+        "127.0.0.1",
+        "10.0.2.2",
+        "192.168.0.188"
+      ]
+    },
+    "playbackStress100Ops": {
+      "pass": true,
+      "ops": 100
+    },
+    "focusLyricsVisualizerDecoupled": {
+      "pass": true,
+      "discBeforeLyrics": {
+        "viewMounted": true,
+        "discW": 828,
+        "discH": 828,
+        "discTop": -210,
+        "specMounted": true
+      },
+      "discAfterLyrics": {
+        "discW": 828,
+        "discH": 828,
+        "discTop": -210,
+        "specMounted": true,
+        "lyricsTop": 608
+      }
+    },
+    "revoke": {
+      "pass": true,
+      "status": "disconnected",
+      "lastErrorCode": "AUTH_REVOKED"
+    }
+  },
+  "screenshots": [
+    {
+      "name": "01-android-home.png",
+      "bytes": 246218
+    },
+    {
+      "name": "02-android-miniplayer.png",
+      "bytes": 337068
+    },
+    {
+      "name": "03-android-standard-portrait.png",
+      "bytes": 870281
+    },
+    {
+      "name": "04-android-focus-vinyl-lyrics-off.png",
+      "bytes": 1136607
+    },
+    {
+      "name": "05-android-focus-vinyl-lyrics-on.png",
+      "bytes": 1209062
+    },
+    {
+      "name": "06-android-orbital.png",
+      "bytes": 1249822
+    },
+    {
+      "name": "07-android-standard-landscape.png",
+      "bytes": 940019
+    }
+  ],
+  "finishedAt": "2026-12-28T13:32:11.592Z"
+}

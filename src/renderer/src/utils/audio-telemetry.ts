@@ -261,44 +261,75 @@ export function sampleInterpolatedSpectrumBar(
   const t0 = Math.max(0, Math.min(1, normStart));
   const t1 = Math.max(t0, Math.min(1, normEnd));
   const tCenter = (t0 + t1) * 0.5;
-  const f0 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t0 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
-  const f1 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t1 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
-  const fCenter = Math.sqrt(f0 * f1);
 
-  const exactB0 = (f0 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
-  const exactB1 = (f1 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
-  const exactCenter = Math.max(0, Math.min(binCount - 1, (fCenter / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount));
+  let sampledByte: number;
+  let rawPeak: number;
 
-  let sampledByte = 0;
-  let rawPeak = 0;
-
-  if (exactB1 - exactB0 < 1.5) {
-    const lo = Math.max(0, Math.min(binCount - 1, Math.floor(exactCenter)));
-    const hi = Math.max(0, Math.min(binCount - 1, lo + 1));
-    const frac = Math.max(0, Math.min(1, exactCenter - lo));
-    const vLo = raw[lo] ?? 0;
-    const vHi = raw[hi] ?? vLo;
-    sampledByte = vLo + (vHi - vLo) * frac;
-    rawPeak = Math.max(vLo, vHi);
+  if (binCount <= 128) {
+    // Input is already logarithmically mapped (e.g. Rust 64-band perceptual spectrum).
+    // Sample linearly in band-index space with Catmull-Rom interpolation — NO double-log warp!
+    const exactIdx = tCenter * Math.max(0, binCount - 1);
+    const i1 = Math.max(0, Math.min(binCount - 1, Math.floor(exactIdx)));
+    const i0 = Math.max(0, i1 - 1);
+    const i2 = Math.min(binCount - 1, i1 + 1);
+    const i3 = Math.min(binCount - 1, i1 + 2);
+    const u = exactIdx - i1;
+    const p0 = raw[i0] ?? 0;
+    const p1 = raw[i1] ?? 0;
+    const p2 = raw[i2] ?? p1;
+    const p3 = raw[i3] ?? p2;
+    const u2 = u * u;
+    const u3 = u2 * u;
+    const catmull =
+      0.5 *
+      (2 * p1 +
+        (-p0 + p2) * u +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
+    sampledByte = Math.max(0, Math.min(255, catmull));
+    rawPeak = Math.max(p1, p2);
   } else {
-    const b0 = Math.max(0, Math.min(binCount - 1, Math.floor(exactB0)));
-    const b1 = Math.max(b0, Math.min(binCount - 1, Math.ceil(exactB1)));
-    let sum = 0;
-    let count = 0;
-    for (let b = b0; b <= b1; b += 1) {
-      const v = raw[b] ?? 0;
-      if (v > rawPeak) rawPeak = v;
-      sum += v;
-      count += 1;
+    // Legacy WebAudio linear FFT bins: map logarithmically from 36 Hz..16 kHz
+    const f0 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t0 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
+    const f1 = Math.pow(10, SPECTRUM_LOG_MIN_HZ + t1 * (SPECTRUM_LOG_MAX_HZ - SPECTRUM_LOG_MIN_HZ));
+    const fCenter = Math.sqrt(f0 * f1);
+
+    const exactB0 = (f0 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
+    const exactB1 = (f1 / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount;
+    const exactCenter = Math.max(0, Math.min(binCount - 1, (fCenter / SPECTRUM_ASSUMED_NYQUIST_HZ) * binCount));
+
+    if (exactB1 - exactB0 < 1.5) {
+      const lo = Math.max(0, Math.min(binCount - 1, Math.floor(exactCenter)));
+      const hi = Math.max(0, Math.min(binCount - 1, lo + 1));
+      const frac = Math.max(0, Math.min(1, exactCenter - lo));
+      const vLo = raw[lo] ?? 0;
+      const vHi = raw[hi] ?? vLo;
+      sampledByte = vLo + (vHi - vLo) * frac;
+      rawPeak = Math.max(vLo, vHi);
+    } else {
+      const b0 = Math.max(0, Math.min(binCount - 1, Math.floor(exactB0)));
+      const b1 = Math.max(b0, Math.min(binCount - 1, Math.ceil(exactB1)));
+      let sum = 0;
+      let count = 0;
+      let localPeak = 0;
+      for (let b = b0; b <= b1; b += 1) {
+        const v = raw[b] ?? 0;
+        if (v > localPeak) localPeak = v;
+        sum += v;
+        count += 1;
+      }
+      const avg = count > 0 ? sum / count : 0;
+      sampledByte = 0.62 * localPeak + 0.38 * avg;
+      rawPeak = localPeak;
     }
-    const avg = count > 0 ? sum / count : 0;
-    sampledByte = 0.62 * rawPeak + 0.38 * avg;
   }
 
   const clampedIntensity = Math.max(0.15, Math.min(1, intensity));
-  const hfBalance = 1 + tCenter * 0.26;
-  const scaled = Math.min(255, sampledByte * hfBalance);
-  const normalized = Math.min(1, Math.pow(scaled / 255, 0.8) * clampedIntensity * 1.44);
+  const hfBalance = 1 + tCenter * 0.14;
+  const linearUnit = Math.min(1.25, (sampledByte / 255) * hfBalance);
+  // Soft-knee curve preserves dynamic crest factor without flat clipping saturation
+  const softKnee = Math.tanh(linearUnit * 1.15) / Math.tanh(1.15);
+  const normalized = Math.max(0, Math.min(1, softKnee * clampedIntensity));
   return { normalized, rawPeak };
 }
 

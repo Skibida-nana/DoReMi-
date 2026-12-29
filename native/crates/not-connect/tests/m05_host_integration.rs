@@ -49,6 +49,7 @@ async fn m05_host_end_to_end_security_identity_catalog_and_streaming() {
             file_path: audio_path.clone(),
             availability_state: "available".to_string(),
             is_favorite: true,
+            artwork_hash: None,
         },
         CatalogTrack {
             track_id: "trk-m05-2".to_string(),
@@ -72,6 +73,7 @@ async fn m05_host_end_to_end_security_identity_catalog_and_streaming() {
             file_path: PathBuf::from(&audio_path),
             availability_state: "available".to_string(),
             is_favorite: false,
+            artwork_hash: None,
         },
     ];
     let catalog = Arc::new(InMemoryCatalogProvider::new(tracks));
@@ -434,9 +436,9 @@ async fn m05_storage_backed_catalog_and_active_stream_revoke_abort() {
     let first_id = items[0]["trackId"].as_str().unwrap();
     assert!(items[0]["fileSizeBytes"].as_u64().unwrap() > 0);
 
-    // Waveform endpoint backed by not-audio
+    // Waveform endpoint backed by not-audio (default 240 bins + explicit 360 bins)
     let wf = client
-        .get(format!("{base}/api/v1/library/tracks/{first_id}/waveform"))
+        .get(format!("{base}/api/v1/library/tracks/{first_id}/waveform?bins=360"))
         .bearer_auth(&token)
         .send()
         .await
@@ -444,7 +446,67 @@ async fn m05_storage_backed_catalog_and_active_stream_revoke_abort() {
     assert_eq!(wf.status(), StatusCode::OK);
     let wf_json: serde_json::Value = wf.json().await.unwrap();
     assert_eq!(wf_json["source"], "not-audio-pure-rust");
-    assert!(!wf_json["peaks"].as_array().unwrap().is_empty());
+    assert_eq!(wf_json["bins"].as_u64(), Some(360));
+    assert_eq!(wf_json["peaks"].as_array().unwrap().len(), 360);
+
+    // Artwork thumb & ETag 304 check (if embedded artwork exists)
+    let art_thumb = client
+        .get(format!("{base}/api/v1/library/tracks/{first_id}/artwork?size=thumb"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    if art_thumb.status() == StatusCode::OK {
+        assert_eq!(
+            art_thumb.headers().get("x-not-artwork-size").and_then(|v| v.to_str().ok()),
+            Some("thumb")
+        );
+        let etag = art_thumb
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .unwrap()
+            .to_string();
+        let art_304 = client
+            .get(format!("{base}/api/v1/library/tracks/{first_id}/artwork?size=thumb"))
+            .bearer_auth(&token)
+            .header("If-None-Match", &etag)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(art_304.status(), StatusCode::NOT_MODIFIED);
+    }
+
+    // Non-local track must be rejected across detail, artwork, waveform, and stream
+    let nonlocal_id = "nonlocal-track-999";
+    assert_eq!(
+        client.get(format!("{base}/api/v1/library/tracks/{nonlocal_id}")).bearer_auth(&token).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        client.get(format!("{base}/api/v1/library/tracks/{nonlocal_id}/artwork?size=thumb")).bearer_auth(&token).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        client.get(format!("{base}/api/v1/library/tracks/{nonlocal_id}/waveform?bins=360")).bearer_auth(&token).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        client.get(format!("{base}/api/v1/stream/{nonlocal_id}")).bearer_auth(&token).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // Host Shuffle endpoint
+    let shuf = client
+        .post(format!("{base}/api/v1/playback/shuffle"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({ "limit": 5 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(shuf.status(), StatusCode::OK);
+    let shuf_json: serde_json::Value = shuf.json().await.unwrap();
+    assert_eq!(shuf_json["source"], "host-shuffle-independent");
 
     // Stream 200 OK & 206 Partial Content
     let stream_206 = client

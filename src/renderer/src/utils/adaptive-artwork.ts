@@ -316,6 +316,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 
   let opaqueCount = 0;
   let monochromePixels = 0;
+  let satSum = 0;
   let lumWeightedSum = 0;
   let rTotal = 0;
   let gTotal = 0;
@@ -349,6 +350,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 
     const { s, l } = rgbToHsl(r, g, b);
     lumWeightedSum += l;
+    satSum += s;
     if (s < 0.095) {
       monochromePixels += 1;
     }
@@ -467,16 +469,16 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
     });
   }
 
-  const avgLum = lumWeightedSum / opaqueCount;
-  const monochromeFraction = monochromePixels / opaqueCount;
-  const isMonochrome = monochromeFraction >= 0.86;
-  const ranked = Array.from(allBuckets.values()).sort((a, b) => b.weight - a.weight);
-
   const avgRgb: RgbColor = {
     r: rTotal / opaqueCount,
     g: gTotal / opaqueCount,
     b: bTotal / opaqueCount,
   };
+  const meanPixelSaturation = satSum / opaqueCount;
+  const avgLum = lumWeightedSum / opaqueCount;
+  const monochromeFraction = monochromePixels / opaqueCount;
+  const isMonochrome = monochromeFraction >= 0.78 || meanPixelSaturation < 0.095;
+  const ranked = Array.from(allBuckets.values()).sort((a, b) => b.weight - a.weight);
   let primaryRgb: RgbColor = avgRgb;
   let secondaryRgb: RgbColor | undefined;
 
@@ -552,31 +554,31 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 
   const palette: DynamicArtworkPalette = isMonochrome
     ? {
-        dominant: avgLum < 0.45 ? '#C8CDD8' : '#4B515F',
-        secondary: '#7B8291',
-        glowRgb: avgLum < 0.45 ? '200, 205, 216' : '75, 81, 95',
-        secondaryGlowRgb: '123, 130, 145',
-        badgeBg: 'rgba(160, 166, 178, 0.18)',
-        borderGlow: 'rgba(160, 166, 178, 0.42)',
+        dominant: avgLum < 0.45 ? '#D4D4D8' : '#52525B',
+        secondary: '#71717A',
+        glowRgb: avgLum < 0.45 ? '212, 212, 216' : '82, 82, 91',
+        secondaryGlowRgb: '113, 113, 122',
+        badgeBg: 'rgba(161, 161, 170, 0.18)',
+        borderGlow: 'rgba(161, 161, 170, 0.42)',
         isFallback: false,
       }
     : buildPaletteFromSampledRgb(primaryRgb, secondaryRgb);
 
   // 1) Left Dark Zone (clean, natural artwork shadow mood — preserves authentic chroma without muddy gray!)
   const darkToneH = shadowHsl.s > 0.12 && !isMonochrome ? shadowHsl.h : pHsl.h;
-  const darkToneS = isMonochrome ? 0.03 : clamp(Math.max(pHsl.s, shadowHsl.s) * 0.62, 0.18, 0.56);
+  const darkToneS = isMonochrome ? 0 : clamp(Math.max(pHsl.s, shadowHsl.s) * 0.62, 0.18, 0.56);
   const darkToneL = isDarkTheme ? 0.115 : 0.145;
   const darkToneRgb = hslToRgb(darkToneH, darkToneS, darkToneL);
   const darkToneAltRgb = hslToRgb(
     secondaryRgb ? sHsl.h : (darkToneH + 0.04) % 1,
-    isMonochrome ? 0.03 : clamp(sHsl.s * 0.52, 0.14, 0.44),
+    isMonochrome ? 0 : clamp(sHsl.s * 0.52, 0.14, 0.44),
     clamp(darkToneL + 0.055, 0.12, 0.24),
   );
 
   // 2) Right Light Zone (genuinely lighter pastel-tinted paper glaze over crisp real artwork!)
   const lightHue = !isMonochrome ? (hiHsl.s > 0.12 ? hiHsl.h : (secondaryRgb ? sHsl.h : pHsl.h)) : pHsl.h;
   const lightToneS = isMonochrome
-    ? 0.04
+    ? 0
     : isDarkTheme
       ? clamp(pHsl.s * 0.36, 0.12, 0.38)
       : clamp(pHsl.s * 0.42, 0.14, 0.42);
@@ -591,7 +593,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
   );
 
   // 3) Focus Mid Canvas Tone & Adapted Spatial Perimeter Edge Colors
-  const midToneS = isMonochrome ? 0.04 : clamp(pHsl.s * 0.54, 0.16, 0.54);
+  const midToneS = isMonochrome ? 0 : clamp(pHsl.s * 0.54, 0.16, 0.54);
   const midToneL = isDarkTheme
     ? clamp(0.16 + (avgLum - 0.5) * 0.05, 0.125, 0.235)
     : clamp(0.83 + (avgLum - 0.5) * 0.05, 0.78, 0.89);

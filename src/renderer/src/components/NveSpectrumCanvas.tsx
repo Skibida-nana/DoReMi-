@@ -43,6 +43,9 @@ export interface NveSpectrumRuntimeDiagnostics {
   lastNonZeroBins: number;
   lastMaxVal: number;
   lastAvgVal: number;
+  lastMinNorm: number;
+  lastMaxNorm: number;
+  saturatedBins: number;
   lastReason: string | null;
   canvasWidth: number;
   canvasHeight: number;
@@ -80,12 +83,12 @@ export function NveSpectrumCanvas({
   const barCount =
     variant === 'horizontal'
       ? qualityPreset === 'power-saver'
-        ? 72
-        : 160
+        ? 88
+        : 180
       : variant === 'orbital-horizontal'
         ? qualityPreset === 'power-saver'
-          ? 180
-          : 360
+          ? 160
+          : 320
         : variant === 'arc'
           ? qualityPreset === 'power-saver'
             ? 136
@@ -143,7 +146,6 @@ export function NveSpectrumCanvas({
 
     const drawFrame = () => {
       if (!active) return;
-      rafId = requestAnimationFrame(drawFrame);
 
       const props = latestRef.current;
       const ctx = canvas.getContext('2d');
@@ -175,6 +177,9 @@ export function NveSpectrumCanvas({
       let nonZeroBins = 0;
       let maxVal = 0;
       let sumVal = 0;
+      let minNorm = 1;
+      let maxNorm = 0;
+      let saturatedBins = 0;
 
       for (let i = 0; i < props.barCount; i += 1) {
         let targetVal = 0;
@@ -209,14 +214,10 @@ export function NveSpectrumCanvas({
           if (sampled.rawPeak > 0) nonZeroBins += 1;
           if (sampled.rawPeak > maxVal) maxVal = sampled.rawPeak;
           sumVal += sampled.rawPeak;
-          targetVal =
-            variant === 'orbital-horizontal'
-              ? Math.min(1, sampled.normalized * (1 + t0 * 0.42))
-              : variant === 'arc'
-                ? sampled.normalized < 0.025
-                  ? 0
-                  : Math.min(1, Math.pow(sampled.normalized, 0.80))
-                : sampled.normalized;
+          targetVal = sampled.normalized;
+          if (targetVal < minNorm) minNorm = targetVal;
+          if (targetVal > maxNorm) maxNorm = targetVal;
+          if (targetVal >= 0.96) saturatedBins += 1;
         }
 
         const prev = smoothed[i] ?? 0;
@@ -255,6 +256,9 @@ export function NveSpectrumCanvas({
           lastNonZeroBins: nonZeroBins,
           lastMaxVal: maxVal,
           lastAvgVal: props.barCount > 0 ? Math.round(sumVal / props.barCount) : 0,
+          lastMinNorm: Number((nonZeroBins > 0 ? minNorm : 0).toFixed(3)),
+          lastMaxNorm: Number(maxNorm.toFixed(3)),
+          saturatedBins,
           lastReason: sample.reason,
           canvasWidth: width,
           canvasHeight: height,
@@ -265,6 +269,12 @@ export function NveSpectrumCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
+      if (!props.spectrumEnabled || props.pureAudioRequested || props.reducedMotion) {
+        smoothed.fill(0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        return;
+      }
       if (!sample.available && !hasResidual) {
         if (variant === 'orbital' && props.spectrumEnabled && !props.pureAudioRequested) {
           ctx.save();
@@ -275,7 +285,14 @@ export function NveSpectrumCanvas({
           ctx.stroke();
           ctx.restore();
         }
+        // Suspend RAF loop cleanly when idle/hidden/paused and residual energy has decayed
+        if (props.isPlaying && !props.isHidden && props.spectrumEnabled && !props.pureAudioRequested && !props.reducedMotion) {
+          rafId = requestAnimationFrame(drawFrame);
+        }
         return;
+      }
+      if (!props.isHidden && props.spectrumEnabled && !props.pureAudioRequested && !props.reducedMotion && (props.isPlaying || hasResidual)) {
+        rafId = requestAnimationFrame(drawFrame);
       }
 
       const drawBars = props.styleMode === 'bars' || props.styleMode === 'hybrid';
@@ -425,7 +442,7 @@ export function NveSpectrumCanvas({
       }
       session.dispose();
     };
-  }, [visible, variant, styleMode, barCount]);
+  }, [visible, variant, styleMode, barCount, isPlaying, isHidden, spectrumEnabled, pureAudioRequested, reducedMotion, centerX, centerY, radiusPx]);
 
   if (!visible) {
     return null;

@@ -9,9 +9,10 @@ use not_storage::{
     connection::StorageDb,
     metadata::extract_track_artwork_bytes,
     repositories::{get_library_summary, get_track_lyrics, query_albums, query_artists},
-    search::{LibraryTrackDto, TrackPageQuery, query_tracks_page},
+    search::{LibraryTrackDto, TrackPageQuery, get_track_by_id, query_tracks_page},
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +38,7 @@ pub struct CatalogTrack {
     pub file_path: PathBuf,
     pub availability_state: String,
     pub is_favorite: bool,
+    pub artwork_hash: Option<String>,
 }
 
 impl CatalogTrack {
@@ -73,7 +75,7 @@ impl CatalogTrack {
             "availabilityState": self.availability_state,
             "isFavorite": self.is_favorite,
             "hasArtwork": true,
-            "artworkHash": null,
+            "artworkHash": self.artwork_hash,
             "hasLyrics": true,
             "streamable": self.file_path.exists(),
         })
@@ -125,6 +127,11 @@ pub trait CatalogProvider: Send + Sync {
     fn list_albums(&self, offset: usize, limit: usize) -> (Vec<CatalogAlbum>, usize);
     fn list_artists(&self, offset: usize, limit: usize) -> (Vec<CatalogArtist>, usize);
     fn get_artwork(&self, track_id: &str) -> Option<(Vec<u8>, String)>;
+    fn get_artwork_variant(&self, track_id: &str, thumb: bool) -> Option<(Vec<u8>, String, String)> {
+        let (bytes, mime) = self.get_artwork(track_id)?;
+        let etag = compute_artwork_etag(&bytes, if thumb { "thumb" } else { "full" });
+        Some((bytes, mime, etag))
+    }
     fn get_lyrics(&self, track_id: &str) -> Option<CatalogLyrics>;
     fn get_waveform(&self, track_id: &str, bins: usize) -> Option<Vec<f32>>;
 }
@@ -168,9 +175,62 @@ impl<V: Clone> BoundedLru<V> {
     }
 }
 
+type CachedArtworkVariant = Option<(Vec<u8>, String, String)>;
+
+fn compute_artwork_etag(bytes: &[u8], suffix: &str) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(24 + 1 + suffix.len());
+    for b in &digest[..12] {
+        hex.push_str(&format!("{b:02x}"));
+    }
+    hex.push('-');
+    hex.push_str(suffix);
+    hex
+}
+
+fn downscale_artwork_thumb(bytes: &[u8], mime: &str) -> (Vec<u8>, String) {
+    const MAX_THUMB_DIM: u32 = 256;
+    if let Ok(img) = image::load_from_memory(bytes) {
+        if img.width() <= MAX_THUMB_DIM && img.height() <= MAX_THUMB_DIM {
+            return (bytes.to_vec(), mime.to_string());
+        }
+        let thumb = img.thumbnail(MAX_THUMB_DIM, MAX_THUMB_DIM).to_rgb8();
+        let mut out = Vec::new();
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82);
+        if enc.encode_image(&thumb).is_ok() && !out.is_empty() {
+            return (out, "image/jpeg".to_string());
+        }
+    }
+    (bytes.to_vec(), mime.to_string())
+}
+
+fn resolve_cached_artwork_variant(
+    cache: &Mutex<BoundedLru<CachedArtworkVariant>>,
+    track: &CatalogTrack,
+    thumb: bool,
+) -> CachedArtworkVariant {
+    let size_tag = if thumb { "thumb" } else { "full" };
+    let identity = track.artwork_hash.as_deref().unwrap_or(&track.track_id);
+    let cache_key = format!("{identity}:{size_tag}");
+    if let Some(cached) = cache.lock().unwrap().get(&cache_key) {
+        return cached;
+    }
+    let resolved = extract_track_artwork_bytes(&track.file_path).map(|(raw_bytes, raw_mime)| {
+        let (bytes, mime) = if thumb {
+            downscale_artwork_thumb(&raw_bytes, &raw_mime)
+        } else {
+            (raw_bytes, raw_mime)
+        };
+        let etag = compute_artwork_etag(&bytes, size_tag);
+        (bytes, mime, etag)
+    });
+    cache.lock().unwrap().insert(cache_key, resolved.clone());
+    resolved
+}
+
 pub struct StorageCatalogProvider {
     db: Arc<StorageDb>,
-    artwork_cache: Mutex<BoundedLru<Option<(Vec<u8>, String)>>>,
+    artwork_cache: Mutex<BoundedLru<CachedArtworkVariant>>,
     waveform_cache: Mutex<BoundedLru<Vec<f32>>>,
 }
 
@@ -208,6 +268,7 @@ impl StorageCatalogProvider {
             file_path: PathBuf::from(dto.original_path),
             availability_state: dto.availability_state,
             is_favorite: dto.is_favorite,
+            artwork_hash: dto.artwork_hash,
         }
     }
 }
@@ -265,18 +326,9 @@ impl CatalogProvider for StorageCatalogProvider {
     }
 
     fn get_track(&self, track_id: &str) -> Option<CatalogTrack> {
-        let page = query_tracks_page(
-            &self.db,
-            &TrackPageQuery {
-                source_filter: Some("local".into()),
-                limit: Some(5000),
-                ..Default::default()
-            },
-        )
-        .ok()?;
-        page.items
-            .into_iter()
-            .find(|t| t.id == track_id)
+        get_track_by_id(&self.db, track_id)
+            .ok()
+            .flatten()
             .map(Self::map_track)
     }
 
@@ -321,16 +373,13 @@ impl CatalogProvider for StorageCatalogProvider {
     }
 
     fn get_artwork(&self, track_id: &str) -> Option<(Vec<u8>, String)> {
-        if let Some(cached) = self.artwork_cache.lock().unwrap().get(track_id) {
-            return cached;
-        }
+        self.get_artwork_variant(track_id, false)
+            .map(|(bytes, mime, _)| (bytes, mime))
+    }
+
+    fn get_artwork_variant(&self, track_id: &str, thumb: bool) -> Option<(Vec<u8>, String, String)> {
         let track = self.get_track(track_id)?;
-        let extracted = extract_track_artwork_bytes(&track.file_path);
-        self.artwork_cache
-            .lock()
-            .unwrap()
-            .insert(track_id.to_string(), extracted.clone());
-        extracted
+        resolve_cached_artwork_variant(&self.artwork_cache, &track, thumb)
     }
 
     fn get_lyrics(&self, track_id: &str) -> Option<CatalogLyrics> {
@@ -368,7 +417,7 @@ impl CatalogProvider for StorageCatalogProvider {
 
 pub struct InMemoryCatalogProvider {
     tracks: Mutex<Vec<CatalogTrack>>,
-    artwork_cache: Mutex<BoundedLru<Option<(Vec<u8>, String)>>>,
+    artwork_cache: Mutex<BoundedLru<CachedArtworkVariant>>,
     waveform_cache: Mutex<BoundedLru<Vec<f32>>>,
 }
 
@@ -406,6 +455,8 @@ impl InMemoryCatalogProvider {
                     "m4a" => "ALAC".to_string(),
                     other => other.to_ascii_uppercase(),
                 };
+                let artwork_hash = extract_track_artwork_bytes(&path)
+                    .map(|(bytes, _)| compute_artwork_etag(&bytes, "art"));
                 tracks.push(CatalogTrack {
                     track_id: format!("m05-fixture-{}", idx + 1),
                     source_id: "local-default".to_string(),
@@ -428,6 +479,7 @@ impl InMemoryCatalogProvider {
                     file_path: path,
                     availability_state: "available".to_string(),
                     is_favorite: false,
+                    artwork_hash,
                 });
             }
         }
@@ -545,16 +597,13 @@ impl CatalogProvider for InMemoryCatalogProvider {
     }
 
     fn get_artwork(&self, track_id: &str) -> Option<(Vec<u8>, String)> {
-        if let Some(cached) = self.artwork_cache.lock().unwrap().get(track_id) {
-            return cached;
-        }
+        self.get_artwork_variant(track_id, false)
+            .map(|(bytes, mime, _)| (bytes, mime))
+    }
+
+    fn get_artwork_variant(&self, track_id: &str, thumb: bool) -> Option<(Vec<u8>, String, String)> {
         let track = self.get_track(track_id)?;
-        let extracted = extract_track_artwork_bytes(&track.file_path);
-        self.artwork_cache
-            .lock()
-            .unwrap()
-            .insert(track_id.to_string(), extracted.clone());
-        extracted
+        resolve_cached_artwork_variant(&self.artwork_cache, &track, thumb)
     }
 
     fn get_lyrics(&self, track_id: &str) -> Option<CatalogLyrics> {

@@ -274,6 +274,7 @@ async fn group_b_c_d_qr_doremi_pair_v1_mdns_txt_and_no_duplicate_devices() {
         file_path: tmp.path().join("missing.m4a"),
         availability_state: "available".to_string(),
         is_favorite: false,
+        artwork_hash: None,
     }]));
 
     let server = ConnectHostServer::start_with_ips(

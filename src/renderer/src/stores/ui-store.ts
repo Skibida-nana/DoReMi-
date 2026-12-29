@@ -2244,8 +2244,11 @@ class UiStore {
       const synced = this.state.synchronizedTrackAccent;
       if (synced && synced.trackId === currentId) {
         dynamicHex = synced.hex;
+      } else if (synced?.hex) {
+        // Hold previous resolved accent while async artwork extraction completes (prevents blue/purple flash)
+        dynamicHex = synced.hex;
       } else {
-        dynamicHex = this.getPaletteForTrack(currentId).dominant;
+        dynamicHex = effectiveTheme === 'light' ? '#52525B' : '#A1A1AA';
       }
     } else if (this.state.route === 'home') {
       const playlist = this.state.playlists[this.state.selectedGalleryIndex];

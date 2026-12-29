@@ -62,6 +62,8 @@ interface VinylTurntableProps {
   reducedMotion?: boolean;
   /** Optional raw preference/visibility breakdown for Section 9.C runtime diagnostics */
   vinylAnimationPref?: boolean;
+  /** 'label' (classic 34.9% center label), 'vinyl-groove' (~84% artwork leaving 2 outer grooves), or 'full-disc' (~87%) */
+  artworkVariant?: 'label' | 'vinyl-groove' | 'full-disc';
   reducedMotionPref?: boolean;
   backgroundEffectsPref?: boolean;
   dynamicAlbumColorsPref?: boolean;
@@ -146,6 +148,7 @@ export const VinylTurntable = memo(function VinylTurntable({
   storyboardFrame,
   vinylAnimationEnabled = true,
   reducedMotion = false,
+  artworkVariant = 'label',
   vinylAnimationPref,
   reducedMotionPref,
   backgroundEffectsPref,
@@ -437,7 +440,12 @@ export const VinylTurntable = memo(function VinylTurntable({
   const deckDiameter = Math.round(VINYL_DECK_RADIUS * 2 * unitScale);
   const platterDiameter = Math.round(VINYL_PLATTER_RADIUS * 2 * unitScale);
   const discDiameter = Math.round(VINYL_DISC_RADIUS * 2 * unitScale);
-  const labelDiameter = Math.round(VINYL_LABEL_RADIUS * 2 * unitScale);
+  const labelDiameter =
+    artworkVariant === 'full-disc'
+      ? Math.round(discDiameter * 0.87)
+      : artworkVariant === 'vinyl-groove'
+        ? Math.round(discDiameter * 0.84)
+        : Math.round(VINYL_LABEL_RADIUS * 2 * unitScale);
 
   // Circular Progress Ring SVG math (viewBox 0..ringCanvasSize)
   const ringCenter = VINYL_CENTER_X * unitScale;
@@ -453,6 +461,7 @@ export const VinylTurntable = memo(function VinylTurntable({
     isSwappingOff: isTonearmSwappingOff,
     progressRatio: effectiveRatio,
     forceOnGroove: Boolean(storyboardFrame),
+    artworkVariant,
   });
   const tonearmLiftScale = isTonearmSwappingOff ? TONEARM_SWAP_LIFT_SCALE : tonearmSeated || storyboardFrame ? 1 : 1.012;
 
@@ -1029,34 +1038,59 @@ export const VinylTurntable = memo(function VinylTurntable({
                 }}
               />
 
-              {/* Layer 4B: Realistic LP track-band dividers & inner run-out groove */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[14%] rounded-full"
-                style={{
-                  border: isLight
-                    ? '1px solid rgba(34, 35, 38, 0.06)'
-                    : '1px solid rgba(255, 255, 255, 0.06)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[26%] rounded-full"
-                style={{
-                  border: isLight
-                    ? '1px solid rgba(34, 35, 38, 0.055)'
-                    : '1px solid rgba(255, 255, 255, 0.055)',
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[33.2%] rounded-full"
-                style={{
-                  border: isLight
-                    ? '1px solid rgba(34, 35, 38, 0.09)'
-                    : '1px solid rgba(255, 255, 255, 0.09)',
-                }}
-              />
+              {/* Layer 4B: Realistic LP track-band dividers & outer vinyl grooves */}
+              {artworkVariant === 'vinyl-groove' ? (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[2.8%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(34, 35, 38, 0.14)'
+                        : '1px solid rgba(255, 255, 255, 0.14)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[6.4%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(34, 35, 38, 0.12)'
+                        : '1px solid rgba(255, 255, 255, 0.12)',
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[14%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(34, 35, 38, 0.06)'
+                        : '1px solid rgba(255, 255, 255, 0.06)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[26%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(34, 35, 38, 0.055)'
+                        : '1px solid rgba(255, 255, 255, 0.055)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[33.2%] rounded-full"
+                    style={{
+                      border: isLight
+                        ? '1px solid rgba(34, 35, 38, 0.09)'
+                        : '1px solid rgba(255, 255, 255, 0.09)',
+                    }}
+                  />
+                </>
+              )}
 
               {/* Layer 5: Circular Album Artwork Center Label (rotates WITH vinyl) */}
               <div

@@ -1,0 +1,104 @@
+{
+  "capturedAt": "2026-12-28T13:21:36.322Z",
+  "isolationGuardExitCode": 91,
+  "zeroElectronNodeFfmpeg": true,
+  "coldStartMs": 2228,
+  "warmStartMs": 2049,
+  "idleStats": {
+    "processCount": 7,
+    "mainWorkingSetMB": 51.66,
+    "mainPrivateMB": 10.08,
+    "treeWorkingSetMB": 460.86,
+    "treePrivateMB": 331.71,
+    "cpuSeconds": 2.141
+  },
+  "playbackStats": {
+    "processCount": 7,
+    "mainWorkingSetMB": 43.3,
+    "mainPrivateMB": 11.62,
+    "treeWorkingSetMB": 510.02,
+    "treePrivateMB": 468.53,
+    "cpuSeconds": 3.641
+  },
+  "headlessHost": {
+    "hostStartupMs": 214,
+    "processCount": 1,
+    "mainWorkingSetMB": 16.36,
+    "mainPrivateMB": 5.11,
+    "treeWorkingSetMB": 16.36,
+    "treePrivateMB": 5.11,
+    "cpuSeconds": 0.016
+  },
+  "cases": [
+    {
+      "name": "01-home-dark",
+      "ready": true,
+      "readyMs": 2228,
+      "route": "home",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 348946
+    },
+    {
+      "name": "02-home-light",
+      "ready": true,
+      "readyMs": 2049,
+      "route": "home",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 365591
+    },
+    {
+      "name": "03-playlists-editorial",
+      "ready": true,
+      "readyMs": 2048,
+      "route": "playlists",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 632442
+    },
+    {
+      "name": "04-now-playing-standard-alac",
+      "ready": true,
+      "readyMs": 2248,
+      "route": "now-playing",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1145272
+    },
+    {
+      "name": "05-now-playing-focus-vinyl",
+      "ready": true,
+      "readyMs": 2260,
+      "route": "now-playing",
+      "nowPlayingMode": "focus",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1353050
+    },
+    {
+      "name": "06-now-playing-orbital",
+      "ready": true,
+      "readyMs": 2255,
+      "route": "now-playing",
+      "nowPlayingMode": "orbital",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 1348525
+    },
+    {
+      "name": "07-server-host-running",
+      "ready": true,
+      "readyMs": 2049,
+      "route": "server",
+      "nowPlayingMode": "standard",
+      "dims": "1296 x 759",
+      "errAlacDecode": false,
+      "pngBytes": 269689
+    }
+  ]
+}

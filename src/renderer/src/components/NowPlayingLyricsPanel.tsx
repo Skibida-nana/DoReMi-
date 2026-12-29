@@ -67,12 +67,12 @@ export const NowPlayingLyricsPanel = memo(function NowPlayingLyricsPanel({
             data-testid="lyrics-scroll-region"
             className="flex-1 overflow-y-auto overflow-x-hidden pr-3"
             style={{
-              paddingTop: '18%',
-              paddingBottom: '36%',
+              paddingTop: '14%',
+              paddingBottom: '26%',
               maskImage:
-                'linear-gradient(180deg, transparent 0%, black 10%, black 88%, transparent 100%)',
+                'linear-gradient(180deg, transparent 0%, black 8%, black 82%, transparent 98%)',
               WebkitMaskImage:
-                'linear-gradient(180deg, transparent 0%, black 10%, black 88%, transparent 100%)',
+                'linear-gradient(180deg, transparent 0%, black 8%, black 82%, transparent 98%)',
             }}
           >
             <div className="space-y-4">

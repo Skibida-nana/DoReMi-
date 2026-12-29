@@ -1102,32 +1102,81 @@ async fn handle_library_artists(
     }))
 }
 
+static MEDIA_DECODE_SEMAPHORE: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+
+fn media_decode_semaphore() -> &'static tokio::sync::Semaphore {
+    MEDIA_DECODE_SEMAPHORE.get_or_init(|| tokio::sync::Semaphore::new(2))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArtworkQuery {
+    size: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WaveformQuery {
+    bins: Option<usize>,
+}
+
 async fn handle_track_artwork(
     State(state): State<Arc<RwLock<HostInner>>>,
     headers: HeaderMap,
     AxumPath(track_id): AxumPath<String>,
+    Query(query): Query<ArtworkQuery>,
 ) -> Response {
-    let mut guard = state.write().unwrap();
-    let auth = match authenticate_bearer(&headers, &mut guard.identity) {
-        Ok(a) => a,
-        Err(resp) => return resp,
+    let catalog = {
+        let mut guard = state.write().unwrap();
+        let auth = match authenticate_bearer(&headers, &mut guard.identity) {
+            Ok(a) => a,
+            Err(resp) => return resp,
+        };
+        let catalog = guard.catalog.clone();
+        guard.record_audit(
+            "GET",
+            &format!("/api/v1/library/tracks/{track_id}/artwork"),
+            200,
+            Some(auth.device_id),
+        );
+        catalog
     };
-    let catalog = guard.catalog.clone();
-    guard.record_audit(
-        "GET",
-        &format!("/api/v1/library/tracks/{track_id}/artwork"),
-        200,
-        Some(auth.device_id),
-    );
-    drop(guard);
 
-    match catalog.get_artwork(&track_id) {
-        Some((bytes, mime)) => Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, mime)
-            .header(header::CACHE_CONTROL, "public, max-age=3600")
-            .body(Body::from(bytes))
-            .unwrap(),
+    let is_thumb = query
+        .size
+        .as_deref()
+        .is_some_and(|s| s.eq_ignore_ascii_case("thumb"));
+    let tid = track_id.clone();
+    let _permit = media_decode_semaphore().acquire().await.ok();
+    let variant = tokio::task::spawn_blocking(move || catalog.get_artwork_variant(&tid, is_thumb))
+        .await
+        .ok()
+        .flatten();
+
+    match variant {
+        Some((bytes, mime, etag)) => {
+            let quoted_etag = format!("\"{etag}\"");
+            let inm = headers
+                .get(header::IF_NONE_MATCH)
+                .and_then(|v| v.to_str().ok())
+                .map(str::trim);
+            if inm.is_some_and(|v| v == quoted_etag || v.trim_matches('"') == etag) {
+                return Response::builder()
+                    .status(StatusCode::NOT_MODIFIED)
+                    .header(header::ETAG, &quoted_etag)
+                    .header(header::CACHE_CONTROL, "private, max-age=86400")
+                    .body(Body::empty())
+                    .unwrap();
+            }
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, mime)
+                .header(header::ETAG, &quoted_etag)
+                .header(header::CACHE_CONTROL, "private, max-age=86400")
+                .header("x-not-artwork-size", if is_thumb { "thumb" } else { "full" })
+                .body(Body::from(bytes))
+                .unwrap()
+        }
         None => json_error(StatusCode::NOT_FOUND, "ARTWORK_NOT_FOUND", "No embedded artwork"),
     }
 }
@@ -1166,28 +1215,48 @@ async fn handle_track_waveform(
     State(state): State<Arc<RwLock<HostInner>>>,
     headers: HeaderMap,
     AxumPath(track_id): AxumPath<String>,
+    Query(query): Query<WaveformQuery>,
 ) -> Response {
-    let mut guard = state.write().unwrap();
-    let auth = match authenticate_bearer(&headers, &mut guard.identity) {
-        Ok(a) => a,
-        Err(resp) => return resp,
+    let catalog = {
+        let mut guard = state.write().unwrap();
+        let auth = match authenticate_bearer(&headers, &mut guard.identity) {
+            Ok(a) => a,
+            Err(resp) => return resp,
+        };
+        let catalog = guard.catalog.clone();
+        guard.record_audit(
+            "GET",
+            &format!("/api/v1/library/tracks/{track_id}/waveform"),
+            200,
+            Some(auth.device_id),
+        );
+        catalog
     };
-    let catalog = guard.catalog.clone();
-    guard.record_audit(
-        "GET",
-        &format!("/api/v1/library/tracks/{track_id}/waveform"),
-        200,
-        Some(auth.device_id),
-    );
-    drop(guard);
 
-    match catalog.get_waveform(&track_id, 120) {
-        Some(peaks) => json_ok(serde_json::json!({
-            "trackId": track_id,
-            "bins": peaks.len(),
-            "peaks": peaks,
-            "source": "not-audio-pure-rust"
-        })),
+    let bins = query.bins.unwrap_or(240).clamp(64, 360);
+    let tid = track_id.clone();
+    let _permit = media_decode_semaphore().acquire().await.ok();
+    let peaks_opt = tokio::task::spawn_blocking(move || catalog.get_waveform(&tid, bins))
+        .await
+        .ok()
+        .flatten();
+
+    match peaks_opt {
+        Some(peaks) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CACHE_CONTROL, "private, max-age=86400")
+            .body(Body::from(
+                serde_json::json!({
+                    "ok": true,
+                    "trackId": track_id,
+                    "bins": peaks.len(),
+                    "peaks": peaks,
+                    "source": "not-audio-pure-rust"
+                })
+                .to_string(),
+            ))
+            .unwrap(),
         None => json_error(StatusCode::NOT_FOUND, "WAVEFORM_NOT_FOUND", "Unable to compute waveform"),
     }
 }

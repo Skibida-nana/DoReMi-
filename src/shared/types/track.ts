@@ -13,9 +13,15 @@ export type TrackLyricsSource = 'custom' | 'sidecar' | 'embedded' | 'none';
 
 export type TrackLyricsFormat = 'lrc' | 'txt' | 'none';
 
+export interface TimedLyricWord {
+  timeSec: number;
+  text: string;
+}
+
 export interface TimedLyricEntry {
   timeSec: number;
   text: string;
+  words?: TimedLyricWord[];
 }
 
 export interface ResolvedTrackLyrics {

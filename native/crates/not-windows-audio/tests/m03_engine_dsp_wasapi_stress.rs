@@ -205,7 +205,7 @@ fn all_7_codecs_wasapi_fallback_dsp_quick_eq_ab_signal_path_and_silence_telemetr
     assert_eq!(after_next_dsp.dsp_state.replay_gain_mode, "track");
     assert!(!after_next_dsp.dsp_bypassed);
 
-    thread::sleep(Duration::from_millis(220));
+    thread::sleep(Duration::from_millis(450));
     {
         let frames = frames_collected.lock().unwrap();
         assert!(

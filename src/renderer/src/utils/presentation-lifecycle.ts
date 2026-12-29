@@ -1,7 +1,47 @@
-import type { NveListeningPreferences } from '../../../shared/types/stage5';
+import type {
+  FocusModeDisplayPreferences,
+  NveListeningPreferences,
+  NveSpectrumStyle,
+  OrbitalModeDisplayPreferences,
+  StandardModeDisplayPreferences,
+} from '../../../shared/types/stage5';
 import type { AppRoute, NowPlayingDisplayMode, NowPlayingRightTab } from '../stores/ui-store';
 
 export const SESSION_PRESENTATION_STORAGE_KEY = 'doremi_session_presentation_v1';
+
+export const DEFAULT_STANDARD_MODE_PREFS: StandardModeDisplayPreferences = {
+  lyricsVisible: true,
+  artworkVisible: true,
+  spectrumVisible: true,
+  spectrumStyle: 'bars',
+  waveformVisible: true,
+  backgroundEffects: true,
+  controlsVisible: true,
+};
+
+export const DEFAULT_FOCUS_MODE_PREFS: FocusModeDisplayPreferences = {
+  vinylRotation: true,
+  spectrumVisible: true,
+  spectrumStyle: 'bars',
+  tonearmVisible: true,
+  radialLyricsVisible: true,
+  artworkVisible: true,
+  waveformVisible: true,
+  backgroundEffects: true,
+  controlsVisible: true,
+};
+
+export const DEFAULT_ORBITAL_MODE_PREFS: OrbitalModeDisplayPreferences = {
+  discRotation: true,
+  circularWaveformVisible: true,
+  horizontalVisualizerVisible: true,
+  spectrumStyle: 'fluid',
+  lyricsVisible: true,
+  tonearmVisible: true,
+  waveformVisible: true,
+  backgroundEffects: true,
+  controlsVisible: true,
+};
 
 export const DEFAULT_NVE_PREFERENCES: NveListeningPreferences = {
   lastListeningMode: 'standard',
@@ -11,11 +51,27 @@ export const DEFAULT_NVE_PREFERENCES: NveListeningPreferences = {
   spectrumVisible: true,
   spectrumIntensity: 0.75,
   spectrumStyle: 'bars',
+  standard: { ...DEFAULT_STANDARD_MODE_PREFS },
+  focus: { ...DEFAULT_FOCUS_MODE_PREFS },
+  orbital: { ...DEFAULT_ORBITAL_MODE_PREFS },
 };
+
+function coerceBool(val: unknown, fallback: boolean): boolean {
+  return typeof val === 'boolean' ? val : fallback;
+}
+
+function coerceStyle(val: unknown, fallback: NveSpectrumStyle): NveSpectrumStyle {
+  return val === 'fluid' || val === 'hybrid' || val === 'bars' ? val : fallback;
+}
 
 export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
   if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_NVE_PREFERENCES };
+    return {
+      ...DEFAULT_NVE_PREFERENCES,
+      standard: { ...DEFAULT_STANDARD_MODE_PREFS },
+      focus: { ...DEFAULT_FOCUS_MODE_PREFS },
+      orbital: { ...DEFAULT_ORBITAL_MODE_PREFS },
+    };
   }
   const candidate = raw as Partial<NveListeningPreferences>;
   // Orbital Vinyl is now enabled in production; migrate any legacy orbitalEnabled: false safely
@@ -27,28 +83,86 @@ export function normalizeNvePreferences(raw: unknown): NveListeningPreferences {
     typeof candidate.spectrumIntensity === 'number' && Number.isFinite(candidate.spectrumIntensity)
       ? candidate.spectrumIntensity
       : DEFAULT_NVE_PREFERENCES.spectrumIntensity;
+  const legacyLyrics = coerceBool(candidate.lyricsVisible, DEFAULT_NVE_PREFERENCES.lyricsVisible);
+  const legacyControls = coerceBool(candidate.controlsVisible, true);
+  const legacySpectrum = coerceBool(candidate.spectrumVisible, DEFAULT_NVE_PREFERENCES.spectrumVisible);
+  const legacyStyle = coerceStyle(candidate.spectrumStyle, 'bars');
+
+  const rawStd = (candidate.standard ?? {}) as Partial<StandardModeDisplayPreferences>;
+  const standard: StandardModeDisplayPreferences = {
+    lyricsVisible: coerceBool(rawStd.lyricsVisible, legacyLyrics),
+    artworkVisible: coerceBool(rawStd.artworkVisible, DEFAULT_STANDARD_MODE_PREFS.artworkVisible),
+    spectrumVisible: coerceBool(rawStd.spectrumVisible, legacySpectrum),
+    spectrumStyle: coerceStyle(rawStd.spectrumStyle, legacyStyle),
+    waveformVisible: coerceBool(rawStd.waveformVisible, DEFAULT_STANDARD_MODE_PREFS.waveformVisible),
+    backgroundEffects: coerceBool(rawStd.backgroundEffects, DEFAULT_STANDARD_MODE_PREFS.backgroundEffects),
+    controlsVisible: coerceBool(rawStd.controlsVisible, legacyControls),
+  };
+
+  const rawFocus = (candidate.focus ?? {}) as Partial<FocusModeDisplayPreferences>;
+  const focus: FocusModeDisplayPreferences = {
+    vinylRotation: coerceBool(rawFocus.vinylRotation, DEFAULT_FOCUS_MODE_PREFS.vinylRotation),
+    spectrumVisible: coerceBool(rawFocus.spectrumVisible, legacySpectrum),
+    spectrumStyle: coerceStyle(rawFocus.spectrumStyle, legacyStyle),
+    tonearmVisible: coerceBool(rawFocus.tonearmVisible, DEFAULT_FOCUS_MODE_PREFS.tonearmVisible),
+    radialLyricsVisible: coerceBool(rawFocus.radialLyricsVisible, DEFAULT_FOCUS_MODE_PREFS.radialLyricsVisible),
+    artworkVisible: coerceBool(rawFocus.artworkVisible, DEFAULT_FOCUS_MODE_PREFS.artworkVisible),
+    waveformVisible: coerceBool(rawFocus.waveformVisible, DEFAULT_FOCUS_MODE_PREFS.waveformVisible),
+    backgroundEffects: coerceBool(rawFocus.backgroundEffects, DEFAULT_FOCUS_MODE_PREFS.backgroundEffects),
+    controlsVisible: coerceBool(rawFocus.controlsVisible, legacyControls),
+  };
+
+  const rawOrb = (candidate.orbital ?? {}) as Partial<OrbitalModeDisplayPreferences>;
+  const orbital: OrbitalModeDisplayPreferences = {
+    discRotation: coerceBool(rawOrb.discRotation, DEFAULT_ORBITAL_MODE_PREFS.discRotation),
+    circularWaveformVisible: coerceBool(rawOrb.circularWaveformVisible, legacySpectrum),
+    horizontalVisualizerVisible: coerceBool(rawOrb.horizontalVisualizerVisible, legacySpectrum),
+    spectrumStyle: coerceStyle(rawOrb.spectrumStyle, candidate.orbital ? DEFAULT_ORBITAL_MODE_PREFS.spectrumStyle : 'fluid'),
+    lyricsVisible: coerceBool(rawOrb.lyricsVisible, legacyLyrics),
+    tonearmVisible: coerceBool(rawOrb.tonearmVisible, DEFAULT_ORBITAL_MODE_PREFS.tonearmVisible),
+    waveformVisible: coerceBool(rawOrb.waveformVisible, DEFAULT_ORBITAL_MODE_PREFS.waveformVisible),
+    backgroundEffects: coerceBool(rawOrb.backgroundEffects, DEFAULT_ORBITAL_MODE_PREFS.backgroundEffects),
+    controlsVisible: coerceBool(rawOrb.controlsVisible, legacyControls),
+  };
+
   return {
     lastListeningMode,
     orbitalEnabled,
-    lyricsVisible:
-      typeof candidate.lyricsVisible === 'boolean'
-        ? candidate.lyricsVisible
-        : DEFAULT_NVE_PREFERENCES.lyricsVisible,
-    controlsVisible:
-      typeof candidate.controlsVisible === 'boolean'
-        ? candidate.controlsVisible
-        : DEFAULT_NVE_PREFERENCES.controlsVisible,
-    spectrumVisible:
-      typeof candidate.spectrumVisible === 'boolean'
-        ? candidate.spectrumVisible
-        : DEFAULT_NVE_PREFERENCES.spectrumVisible,
+    lyricsVisible: legacyLyrics,
+    controlsVisible: legacyControls,
+    spectrumVisible: legacySpectrum,
     spectrumIntensity: Math.max(0.1, Math.min(1, rawIntensity)),
-    spectrumStyle:
-      candidate.spectrumStyle === 'fluid' ||
-      candidate.spectrumStyle === 'hybrid' ||
-      candidate.spectrumStyle === 'bars'
-        ? candidate.spectrumStyle
-        : DEFAULT_NVE_PREFERENCES.spectrumStyle,
+    spectrumStyle: legacyStyle,
+    standard,
+    focus,
+    orbital,
+  };
+}
+
+export function updateModeNvePreferences(
+  current: NveListeningPreferences | undefined,
+  mode: 'standard' | 'focus' | 'orbital',
+  patch: Partial<StandardModeDisplayPreferences> | Partial<FocusModeDisplayPreferences> | Partial<OrbitalModeDisplayPreferences>,
+): NveListeningPreferences {
+  const base = normalizeNvePreferences(current);
+  if (mode === 'focus') {
+    return {
+      ...base,
+      lastListeningMode: mode,
+      focus: { ...base.focus!, ...(patch as Partial<FocusModeDisplayPreferences>) },
+    };
+  }
+  if (mode === 'orbital') {
+    return {
+      ...base,
+      lastListeningMode: mode,
+      orbital: { ...base.orbital!, ...(patch as Partial<OrbitalModeDisplayPreferences>) },
+    };
+  }
+  return {
+    ...base,
+    lastListeningMode: mode,
+    standard: { ...base.standard!, ...(patch as Partial<StandardModeDisplayPreferences>) },
   };
 }
 

@@ -26,6 +26,7 @@ import type {
   StatisticsDashboardData,
 } from '../../../src/shared/types/stage5';
 import type { ResolvedTrackLyrics, TrackRecord } from '../../../src/shared/types/track';
+import { parseLyricsAuto } from '../../../src/shared/utils/lyrics-parser';
 import { buildTauriConnectApi } from './tauri-connect-bridge';
 import {
   buildProfileMediaUrl,
@@ -234,6 +235,9 @@ export function installTauriLosslessApi(): void {
     void notTauriApi.onPlaybackEvent((ev: PlaybackEvent) => {
       const gen = activeGeneration ?? 1;
       if (ev.type === 'stateChanged') {
+        if (ev.snapshot.state !== 'playing') {
+          latestFrame = null;
+        }
         const st = mapPlaybackState(ev.snapshot, gen);
         const type =
           ev.snapshot.state === 'playing'
@@ -458,25 +462,28 @@ export function installTauriLosslessApi(): void {
         embeddedContent: string | null;
       } | null>('library_get_track_lyrics', { trackId });
       if (row?.customContent) {
+        const preferred = row.customFormat === 'txt' ? 'txt' : row.customFormat === 'lrc' ? 'lrc' : undefined;
+        const parsed = parseLyricsAuto(row.customContent, preferred);
         return {
           trackId,
-          format: row.customFormat === 'lrc' ? 'lrc' : 'txt',
+          format: parsed.format,
           source: 'custom',
           rawContent: row.customContent,
-          timedLines: [],
-          plainLines: row.customContent.split(/\r?\n/),
+          timedLines: parsed.timedLines,
+          plainLines: parsed.plainLines,
           hasCustomLyrics: true,
           sidecarPath: null,
         };
       }
       if (row?.embeddedContent) {
+        const parsed = parseLyricsAuto(row.embeddedContent);
         return {
           trackId,
-          format: 'txt',
+          format: parsed.format,
           source: 'embedded',
           rawContent: row.embeddedContent,
-          timedLines: [],
-          plainLines: row.embeddedContent.split(/\r?\n/),
+          timedLines: parsed.timedLines,
+          plainLines: parsed.plainLines,
           hasCustomLyrics: false,
           sidecarPath: null,
         };
@@ -1071,10 +1078,16 @@ export function installTauriLosslessApi(): void {
           case 'queryVisualization': {
             const frame = latestFrame;
             return {
+              version: 1,
+              generation: activeGeneration ?? 1,
               ok: true,
               result: frame
                 ? {
+                    sequence: frame.sequence,
+                    sampleRateHz: frame.sampleRateHz,
+                    spectrum: frame.spectrum64,
                     bins: frame.spectrum64,
+                    spectrum32: frame.spectrum,
                     rms: frame.rms,
                     peak: frame.peak,
                     liveWaveform: frame.liveWaveform,

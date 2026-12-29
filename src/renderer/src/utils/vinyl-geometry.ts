@@ -67,6 +67,8 @@ export const VINYL_DECK_RADIUS = 448;
 export const VINYL_PLATTER_RADIUS = 434;
 export const VINYL_DISC_RADIUS = 418;
 export const VINYL_LABEL_RADIUS = 146;
+/** Enlarged artwork variant (~81% of disc) leaving ~2 crisp outer vinyl grooves for the tonearm */
+export const VINYL_GROOVE_LABEL_RADIUS = 338;
 export const VINYL_GROOVE_INNER_RADIUS = 182;
 export const VINYL_GROOVE_OUTER_RADIUS = 392;
 
@@ -112,17 +114,24 @@ export function computeVinylTonearmGeometry(options: {
   isSwappingOff: boolean;
   progressRatio?: number;
   forceOnGroove?: boolean;
+  artworkVariant?: 'label' | 'vinyl-groove' | 'full-disc';
 }): VinylTonearmGeometry {
   const safeRatio =
     typeof options.progressRatio === 'number' && Number.isFinite(options.progressRatio)
       ? Math.max(0, Math.min(1, options.progressRatio))
       : 0;
 
+  const isVinylGroove = options.artworkVariant === 'vinyl-groove' || options.artworkVariant === 'full-disc';
+  const activeInnerBound = isVinylGroove ? VINYL_GROOVE_LABEL_RADIUS + 8 : VINYL_GROOVE_INNER_RADIUS;
+  const activeOuterBound = isVinylGroove ? VINYL_DISC_RADIUS - 10 : VINYL_GROOVE_OUTER_RADIUS;
+
   let angleDeg: number;
   if (options.isSwappingOff) {
     angleDeg = TONEARM_SWAP_ANGLE_DEG;
   } else if (options.isPlaying || options.forceOnGroove) {
-    angleDeg = 1 + safeRatio * 11;
+    // For enlarged ~81% artwork ('vinyl-groove'), sweep strictly across the 2 outer vinyl grooves
+    // (-9.5deg -> -7.0deg keeps both shaft r>=358 and stylus r=412..389 strictly outside 338 artwork & inside 418 disc)
+    angleDeg = isVinylGroove ? -9.5 + safeRatio * 2.5 : 1 + safeRatio * 11;
   } else {
     angleDeg = -20;
   }
@@ -137,8 +146,8 @@ export function computeVinylTonearmGeometry(options: {
 
   const needleRadiusFromCenter = Math.hypot(tip.x - VINYL_CENTER_X, tip.y - VINYL_CENTER_Y);
   const isNeedleOnGrooves =
-    needleRadiusFromCenter >= VINYL_GROOVE_INNER_RADIUS &&
-    needleRadiusFromCenter <= VINYL_GROOVE_OUTER_RADIUS;
+    needleRadiusFromCenter >= activeInnerBound &&
+    needleRadiusFromCenter <= activeOuterBound;
 
   return {
     viewBoxWidth: VINYL_VIEWBOX_WIDTH,
@@ -149,9 +158,9 @@ export function computeVinylTonearmGeometry(options: {
     deckRadius: VINYL_DECK_RADIUS,
     platterRadius: VINYL_PLATTER_RADIUS,
     discRadius: VINYL_DISC_RADIUS,
-    labelRadius: VINYL_LABEL_RADIUS,
-    grooveInnerRadius: VINYL_GROOVE_INNER_RADIUS,
-    grooveOuterRadius: VINYL_GROOVE_OUTER_RADIUS,
+    labelRadius: isVinylGroove ? VINYL_GROOVE_LABEL_RADIUS : VINYL_LABEL_RADIUS,
+    grooveInnerRadius: activeInnerBound,
+    grooveOuterRadius: activeOuterBound,
     pivotX: TONEARM_PIVOT_X,
     pivotY: TONEARM_PIVOT_Y,
     baseNeedleX: TONEARM_BASE_NEEDLE_X,

@@ -674,6 +674,7 @@ export class NativeAudioAdapter {
         return null;
       }
       this.visualizationFrame = res.result;
+      this.cachedSnapshot = this.buildSnapshot();
       return res.result;
     } catch {
       return null;

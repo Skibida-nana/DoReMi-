@@ -244,16 +244,51 @@ pub async fn audio_get_waveform_cancellable(
 ) -> Result<WaveformDto, String> {
     let clean = crate::commands::selected_audio_file(&state, &path)?;
     let flag = state.waveform_jobs.begin();
-    let bins = bins.unwrap_or(128);
+    let bins = bins.unwrap_or(128).clamp(16, 512);
     let clean_for_job = clean.clone();
+    let cache_dir = state.profile.data_dir.join("cache").join("waveforms");
     let result = tauri::async_runtime::spawn_blocking(move || {
-        compute_waveform_peaks_cancellable(Path::new(&clean_for_job), bins, &flag)
+        let meta = std::fs::metadata(&clean_for_job).ok();
+        let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let mut hash: u64 = 0xcbf29ce484222325;
+        let mut mix = |bytes: &[u8]| {
+            for &b in bytes {
+                hash ^= u64::from(b);
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+        };
+        mix(clean_for_job.as_bytes());
+        mix(&len.to_le_bytes());
+        mix(&mtime.to_le_bytes());
+        mix(&(bins as u64).to_le_bytes());
+        let key = format!("{hash:016x}.json");
+        let cache_path = cache_dir.join(key);
+        if let Ok(raw) = std::fs::read_to_string(&cache_path) {
+            if let Ok(cached_bins) = serde_json::from_str::<Vec<f32>>(&raw) {
+                if !cached_bins.is_empty() {
+                    return Ok::<Vec<f32>, String>(cached_bins);
+                }
+            }
+        }
+        let computed = compute_waveform_peaks_cancellable(Path::new(&clean_for_job), bins, &flag)
+            .map_err(err)?;
+        if let Ok(()) = std::fs::create_dir_all(&cache_dir) {
+            if let Ok(json) = serde_json::to_string(&computed) {
+                let _ = std::fs::write(&cache_path, json);
+            }
+        }
+        Ok(computed)
     })
     .await
     .map_err(|e| format!("WAVEFORM_JOIN_FAILED: {e}"))?;
     Ok(WaveformDto {
         path: clean,
-        bins: result.map_err(err)?,
+        bins: result?,
     })
 }
 

@@ -1,0 +1,137 @@
+{
+  "phase": "before",
+  "capturedAt": "2026-12-29T11:24:01.215Z",
+  "exe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-win-android-refinement\\windows\\unpacked\\not-2-win-android-refinement.exe",
+  "coldStartMs": 2438,
+  "warmStartMs": 2253,
+  "perfPlayback": {
+    "processCount": 7,
+    "mainWorkingSetMB": 44.44,
+    "mainPrivateMB": 12.35,
+    "treeWorkingSetMB": 507.76,
+    "treePrivateMB": 509.88,
+    "cpuSeconds": 5.313
+  },
+  "perfIdle": {
+    "processCount": 7,
+    "mainWorkingSetMB": 43.79,
+    "mainPrivateMB": 12.84,
+    "treeWorkingSetMB": 514.1,
+    "treePrivateMB": 511.66,
+    "cpuSeconds": 4.641
+  },
+  "results": [
+    {
+      "name": "01-now-playing-dark",
+      "readyMs": 2438,
+      "dims": "1456 x 939",
+      "bytes": 1564043,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "02-now-playing-light",
+      "readyMs": 2253,
+      "dims": "1456 x 939",
+      "bytes": 1662391,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "03-focus-vinyl-dark",
+      "readyMs": 2235,
+      "dims": "1456 x 939",
+      "bytes": 1866052,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "04-focus-vinyl-light",
+      "readyMs": 2452,
+      "dims": "1456 x 939",
+      "bytes": 1720585,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "05-orbital-dark",
+      "readyMs": 2238,
+      "dims": "1456 x 939",
+      "bytes": 1867252,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "06-orbital-light",
+      "readyMs": 2244,
+      "dims": "1456 x 939",
+      "bytes": 1688527,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "10-fullscreen",
+      "readyMs": 2240,
+      "dims": "1920 x 1080",
+      "bytes": 3032099,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "11-small-window-1280x720",
+      "readyMs": 2236,
+      "dims": "1296 x 759",
+      "bytes": 1145795,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    }
+  ]
+}

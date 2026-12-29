@@ -740,7 +740,7 @@ export class AudioEngine implements AudioEngineController {
         return false;
       }
       const now = this.nowMs();
-      if (now - this.lastNativeVizPollMs >= 65) {
+      if (now - this.lastNativeVizPollMs >= 28) {
         this.lastNativeVizPollMs = now;
         void this.nativeAdapter.queryVisualization();
       }
@@ -768,7 +768,7 @@ export class AudioEngine implements AudioEngineController {
       if (!settings.spectrumEnabled || snap.pureAudioRequested) {
         return 0;
       }
-      return NALI_SPECTRUM_BINS;
+      return snap.visualizationFrame?.spectrum?.length || NALI_SPECTRUM_BINS;
     }
     return this.dsp.getAnalyserBinCount();
   }
