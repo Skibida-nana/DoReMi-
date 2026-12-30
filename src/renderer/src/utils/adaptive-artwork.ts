@@ -1,7 +1,10 @@
 import type { ThemeMode, UiQualityPreset } from '../../../shared/types/stage5';
 import {
   buildPaletteFromSampledRgb,
-  FALLBACK_DOREMI_PALETTE,
+  NEUTRAL_ADAPTIVE_FALLBACK_PALETTE,
+  MONOCHROME_ARTWORK_PALETTE,
+  artworkInset,
+  sampleArtworkColors,
   hslToRgb,
   rgbToHex,
   rgbToHsl,
@@ -153,12 +156,12 @@ export function adaptAccentContrastForSurface(
   let candidateL = hsl.l;
   for (let i = 0; i < 14; i += 1) {
     candidateL = clamp(candidateL + step, 0.14, 0.88);
-    const candidate = hslToRgb(hsl.h, clamp(hsl.s, 0.18, 0.92), candidateL);
+    const candidate = hslToRgb(hsl.h, Math.min(hsl.s, 0.92), candidateL);
     if (computeContrastRatio(candidate, surfaceRgb) >= minRatio) {
       return candidate;
     }
   }
-  return surfaceLum < 0.35 ? { r: 224, g: 226, b: 234 } : { r: 34, g: 38, b: 52 };
+  return surfaceLum < 0.35 ? { r: 224, g: 224, b: 224 } : { r: 34, g: 34, b: 34 };
 }
 
 /**
@@ -266,7 +269,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 ): AdaptiveArtworkTheme {
   const themeMode = options.themeMode;
   const isDarkTheme = themeMode === 'dark';
-  const fallbackPalette = options.userAccentFallback ?? FALLBACK_DOREMI_PALETTE;
+  const fallbackPalette = options.dynamicAlbumColors ? NEUTRAL_ADAPTIVE_FALLBACK_PALETTE : options.userAccentFallback;
 
   if (!options.dynamicAlbumColors || pixels.length < 4) {
     return buildFallbackAdaptiveTheme({
@@ -280,15 +283,6 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
     });
   }
 
-  interface SampleBucket {
-    rSum: number;
-    gSum: number;
-    bSum: number;
-    weight: number;
-    chromaWeight: number;
-    lumWeight: number;
-    count: number;
-  }
 
   const totalPixels = Math.floor(pixels.length / 4);
   const inferredSide = Math.max(1, Math.round(Math.sqrt(totalPixels)));
@@ -299,7 +293,10 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
       : Math.max(1, Math.ceil(totalPixels / gridWidth));
 
   const EDGE_SAMPLE_BANDS = 12;
-  const allBuckets = new Map<string, SampleBucket>();
+  const { isMonochrome, primary: primaryRgb, secondary: secondaryRgb } =
+    sampleArtworkColors(pixels, gridWidth, gridHeight);
+  const insetX = artworkInset(gridWidth);
+  const insetY = artworkInset(gridHeight);
   const quadrants = [createAcc(), createAcc(), createAcc(), createAcc()];
   const edges = {
     left: createAcc(),
@@ -315,8 +312,6 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
   };
 
   let opaqueCount = 0;
-  let monochromePixels = 0;
-  let satSum = 0;
   let lumWeightedSum = 0;
   let rTotal = 0;
   let gTotal = 0;
@@ -340,9 +335,13 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
     if (a < 128) {
       continue;
     }
-    const r = pixels[i];
-    const g = pixels[i + 1];
-    const b = pixels[i + 2];
+    const px = (i / 4) % gridWidth;
+    const py = Math.floor(i / 4 / gridWidth);
+    if (px < insetX || px >= gridWidth - insetX || py < insetY || py >= gridHeight - insetY) continue;
+    const gray = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
+    const r = isMonochrome ? gray : pixels[i];
+    const g = isMonochrome ? gray : pixels[i + 1];
+    const b = isMonochrome ? gray : pixels[i + 2];
     opaqueCount += 1;
     rTotal += r;
     gTotal += g;
@@ -350,39 +349,6 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 
     const { s, l } = rgbToHsl(r, g, b);
     lumWeightedSum += l;
-    satSum += s;
-    if (s < 0.095) {
-      monochromePixels += 1;
-    }
-
-    const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
-    const midLumFactor = 1 - Math.abs(l - 0.5) * 0.58;
-    const chromaBoost = 0.44 + s * 2.15;
-    const weight = chromaBoost * midLumFactor;
-    const existing = allBuckets.get(key);
-    if (existing) {
-      existing.rSum += r * weight;
-      existing.gSum += g * weight;
-      existing.bSum += b * weight;
-      existing.weight += weight;
-      existing.chromaWeight += s;
-      existing.lumWeight += l;
-      existing.count += 1;
-    } else {
-      allBuckets.set(key, {
-        rSum: r * weight,
-        gSum: g * weight,
-        bSum: b * weight,
-        weight,
-        chromaWeight: s,
-        lumWeight: l,
-        count: 1,
-      });
-    }
-
-    const pixelIdx = i >> 2;
-    const px = pixelIdx % gridWidth;
-    const py = Math.floor(pixelIdx / gridWidth);
     const qIdx = (py >= gridHeight * 0.5 ? 2 : 0) + (px >= gridWidth * 0.5 ? 1 : 0);
     const qW = 0.65 + s * 1.45;
     quadrants[qIdx].rSum += r * qW;
@@ -457,7 +423,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
     }
   }
 
-  if (opaqueCount === 0 || allBuckets.size === 0) {
+  if (opaqueCount === 0) {
     return buildFallbackAdaptiveTheme({
       artworkKey: options.artworkKey,
       themeMode,
@@ -474,46 +440,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
     g: gTotal / opaqueCount,
     b: bTotal / opaqueCount,
   };
-  const meanPixelSaturation = satSum / opaqueCount;
   const avgLum = lumWeightedSum / opaqueCount;
-  const monochromeFraction = monochromePixels / opaqueCount;
-  const isMonochrome = monochromeFraction >= 0.78 || meanPixelSaturation < 0.095;
-  const ranked = Array.from(allBuckets.values()).sort((a, b) => b.weight - a.weight);
-  let primaryRgb: RgbColor = avgRgb;
-  let secondaryRgb: RgbColor | undefined;
-
-  if (!isMonochrome) {
-    const vibrant =
-      ranked.find((bucket) => {
-        const avgS = bucket.chromaWeight / bucket.count;
-        const avgL = bucket.lumWeight / bucket.count;
-        return avgS >= 0.13 && avgL >= 0.1 && avgL <= 0.9;
-      }) ?? ranked[0];
-
-    primaryRgb = {
-      r: vibrant.rSum / vibrant.weight,
-      g: vibrant.gSum / vibrant.weight,
-      b: vibrant.bSum / vibrant.weight,
-    };
-
-    for (const candidateBucket of ranked) {
-      const cand: RgbColor = {
-        r: candidateBucket.rSum / candidateBucket.weight,
-        g: candidateBucket.gSum / candidateBucket.weight,
-        b: candidateBucket.bSum / candidateBucket.weight,
-      };
-      const dist = Math.hypot(
-        cand.r - primaryRgb.r,
-        cand.g - primaryRgb.g,
-        cand.b - primaryRgb.b,
-      );
-      if (dist >= 34) {
-        secondaryRgb = cand;
-        break;
-      }
-    }
-  }
-
   const qTopLeft = resolveAcc(quadrants[0], primaryRgb);
   const qTopRight = resolveAcc(quadrants[1], secondaryRgb ?? primaryRgb);
   const qBottomLeft = resolveAcc(quadrants[2], avgRgb);
@@ -553,15 +480,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
   const hiHsl = rgbToHsl(highlightSource.r, highlightSource.g, highlightSource.b);
 
   const palette: DynamicArtworkPalette = isMonochrome
-    ? {
-        dominant: avgLum < 0.45 ? '#D4D4D8' : '#52525B',
-        secondary: '#71717A',
-        glowRgb: avgLum < 0.45 ? '212, 212, 216' : '82, 82, 91',
-        secondaryGlowRgb: '113, 113, 122',
-        badgeBg: 'rgba(161, 161, 170, 0.18)',
-        borderGlow: 'rgba(161, 161, 170, 0.42)',
-        isFallback: false,
-      }
+    ? MONOCHROME_ARTWORK_PALETTE
     : buildPaletteFromSampledRgb(primaryRgb, secondaryRgb);
 
   // 1) Left Dark Zone (clean, natural artwork shadow mood — preserves authentic chroma without muddy gray!)
@@ -624,7 +543,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
   const secGlowRgb = palette.secondaryGlowRgb;
 
   // Contrast-verified accents & inks across ALL surfaces
-  const rawDomRgb = hexToRgbFallback(palette.dominant);
+  const rawDomRgb = isMonochrome ? { r: 212, g: 212, b: 212 } : hexToRgbFallback(palette.dominant);
   const darkZoneAccentRgb = adaptAccentContrastForSurface(rawDomRgb, darkToneRgb, 3.6);
   const lightZoneAccentRgb = adaptAccentContrastForSurface(rawDomRgb, lightToneRgb, 3.8);
   const focusSurfaceRgb = midToneRgb;
@@ -635,7 +554,7 @@ export function extractAdaptiveArtworkThemeFromRgbaPixels(
 
   const lightInkCandidate: RgbColor = hslToRgb(
     lightHue,
-    isMonochrome ? 0.04 : clamp(pHsl.s * 0.32, 0.06, 0.22),
+    isMonochrome ? 0 : clamp(pHsl.s * 0.32, 0.06, 0.22),
     0.095,
   );
   const lightZoneContrastRatio = computeContrastRatio(lightInkCandidate, lightToneRgb);
@@ -811,7 +730,7 @@ export function buildFallbackAdaptiveTheme(options: {
 }): AdaptiveArtworkTheme {
   const themeMode = options.themeMode;
   const isLight = themeMode === 'light';
-  const palette = options.palette ?? FALLBACK_DOREMI_PALETTE;
+  const palette = options.palette ?? NEUTRAL_ADAPTIVE_FALLBACK_PALETTE;
   const darkToneRgb: RgbColor = { r: 22, g: 25, b: 36 };
   const lightToneRgb: RgbColor = isLight ? { r: 236, g: 237, b: 242 } : { r: 214, g: 216, b: 226 };
   const midToneRgb: RgbColor = isLight ? { r: 232, g: 234, b: 242 } : { r: 24, g: 27, b: 38 };
@@ -992,7 +911,10 @@ export function getAdaptiveArtworkCacheSize(): number {
   return adaptiveThemeCache.size;
 }
 
+let cacheGeneration = 0;
+
 export function clearAdaptiveArtworkCache(): void {
+  cacheGeneration++;
   adaptiveThemeCache.clear();
   inflightAdaptiveResolutions.clear();
 }
@@ -1112,7 +1034,7 @@ export function resolveAdaptiveArtworkTheme(options: {
   const fallbackResult = buildFallbackAdaptiveTheme({
     artworkKey: options.artworkUrl,
     themeMode: options.themeMode,
-    palette: options.userAccentFallback,
+    palette: options.dynamicAlbumColors ? NEUTRAL_ADAPTIVE_FALLBACK_PALETTE : options.userAccentFallback,
   });
 
   if (
@@ -1128,6 +1050,7 @@ export function resolveAdaptiveArtworkTheme(options: {
     return inflight;
   }
 
+  const generation = cacheGeneration;
   const promise = (async (): Promise<AdaptiveArtworkTheme> => {
     let cleanup: (() => void) | undefined;
     try {
@@ -1165,13 +1088,13 @@ export function resolveAdaptiveArtworkTheme(options: {
         naturalHeight: img.naturalHeight || 0,
         userAccentFallback: options.userAccentFallback,
       });
-      setCachedTheme(cacheKey, theme);
+      if (generation === cacheGeneration && !theme.isFallback) setCachedTheme(cacheKey, theme);
       return theme;
     } catch {
       return fallbackResult;
     } finally {
       cleanup?.();
-      inflightAdaptiveResolutions.delete(cacheKey);
+      if (generation === cacheGeneration) inflightAdaptiveResolutions.delete(cacheKey);
     }
   })();
 

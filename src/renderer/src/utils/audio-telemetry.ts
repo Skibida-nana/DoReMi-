@@ -412,3 +412,104 @@ export function computeMirroredSpectrumNormRange(
   const t1 = Math.max(t0, Math.min(1, distFromCenter + span));
   return { t0, t1 };
 }
+
+export interface HorizontalBarLayout {
+  renderBars: number;
+  barWidth: number;
+  gap: number;
+  lastBarRightEdgePx: number;
+}
+
+/**
+ * Computes adaptive bar count & width so horizontal spectrum bars always span
+ * the full canvas width edge-to-edge without right-edge gaps or clipping.
+ */
+export function computeHorizontalBarLayout(
+  width: number,
+  maxBarCount: number,
+  gap: number,
+  minBarWidth: number,
+  minBars = 36,
+): HorizontalBarLayout {
+  const safeWidth = Math.max(1, width);
+  const safeMax = Math.max(1, Math.floor(maxBarCount));
+  const safeMinBars = Math.min(safeMax, Math.max(1, Math.floor(minBars)));
+  const renderBars = Math.min(
+    safeMax,
+    Math.max(safeMinBars, Math.floor((safeWidth + gap) / (minBarWidth + gap))),
+  );
+  const barWidth = Math.max(1, (safeWidth - gap * Math.max(0, renderBars - 1)) / renderBars);
+  const lastBarRightEdgePx =
+    renderBars > 0 ? (renderBars - 1) * (barWidth + gap) + barWidth : 0;
+  return { renderBars, barWidth, gap, lastBarRightEdgePx };
+}
+
+/** Telemetry is pulled by visible canvases. Keep its buffers through brief layout handoffs. */
+export class ContinuousSpectrumStateStore {
+  smoothedBands = new Float32Array(0);
+  fluidSmoothedBands = new Float32Array(0);
+  peakHold = 0;
+  trackId: string | null = null;
+  lastActiveAtMs = 0;
+  private variant: NveSpectrumRingVariant = 'horizontal';
+  private session: BoundedAudioTelemetrySession | null = null;
+  private subscribers = 0;
+  private retirement?: ReturnType<typeof setTimeout>;
+
+  syncPlayback(trackId: string | null, stopped: boolean) {
+    if (this.trackId !== trackId || stopped) {
+      this.smoothedBands.fill(0);
+      this.fluidSmoothedBands.fill(0);
+      this.peakHold = 0;
+      this.lastActiveAtMs = 0;
+      this.trackId = trackId;
+    }
+  }
+
+  acquire() {
+    clearTimeout(this.retirement);
+    const session = this.session ??= new BoundedAudioTelemetrySession();
+    this.subscribers++;
+    let released = false;
+    return { session, release: () => {
+      if (released) return;
+      released = true;
+      if (--this.subscribers === 0) {
+        this.retirement = setTimeout(() => {
+          session.dispose();
+          this.session = null;
+        }, 150);
+      }
+    } };
+  }
+
+  seed(count: number, variant: NveSpectrumRingVariant) {
+    const remap = (source: Float32Array) => {
+      if (!source.length) return new Float32Array(count);
+      if (variant === this.variant && source.length === count) return source.slice();
+      return Float32Array.from({ length: count }, (_, i) => {
+        const t = i / Math.max(1, count - 1);
+        const frequency = variant === 'orbital-horizontal' ? Math.abs(2 * t - 1)
+          : variant === 'orbital' ? 1 - Math.abs(2 * t - 1) : t;
+        const pos = this.variant === 'orbital-horizontal' ? (1 - frequency) / 2
+          : this.variant === 'orbital' ? frequency / 2 : frequency;
+        const idx = pos * (source.length - 1);
+        const lo = Math.floor(idx);
+        return source[lo] + (source[Math.ceil(idx)] - source[lo]) * (idx - lo);
+      });
+    };
+    return { bands: remap(this.smoothedBands), fluid: remap(this.fluidSmoothedBands) };
+  }
+
+  publish(variant: NveSpectrumRingVariant, bands: Float32Array<ArrayBuffer>,
+    fluid: Float32Array<ArrayBuffer>, peak: number, now: number) {
+    this.variant = variant;
+    this.smoothedBands = bands;
+    this.fluidSmoothedBands = fluid;
+    this.peakHold = Math.max(peak, this.peakHold * 0.9);
+    if (peak > 0) this.lastActiveAtMs = now;
+    else if (!bands.some(Boolean) && !fluid.some(Boolean)) this.peakHold = 0;
+  }
+}
+
+export const continuousSpectrumState = new ContinuousSpectrumStateStore();

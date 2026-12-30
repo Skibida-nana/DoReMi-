@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ContinuousSpectrumStateStore } from '../src/renderer/src/utils/audio-telemetry';
+
+test('Standard to Focus to Orbital keeps telemetry and both envelopes through a layout handoff', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = new ContinuousSpectrumStateStore();
+  store.syncPlayback('first', false);
+  const standard = store.acquire();
+  const wave = Float32Array.of(0.25, 0.75, 1);
+  const fluid = Float32Array.of(0.125, 0.375, 0.5);
+  store.publish('horizontal', wave, fluid, 180, 1000);
+  standard.release();
+  t.mock.timers.tick(149);
+  const focus = store.acquire();
+  assert.equal(focus.session, standard.session);
+  const arc = store.seed(5, 'arc');
+  assert.equal(arc.bands[2], wave[1]);
+  assert.equal(arc.fluid[2], fluid[1]);
+  store.publish('arc', arc.bands, arc.fluid, 200, 1020);
+  const orbital = store.acquire();
+  focus.release();
+  t.mock.timers.tick(200);
+  assert.equal(orbital.session.isDisposed(), false);
+  const ring = store.seed(9, 'orbital');
+  assert.equal(ring.bands[4], 1);
+  assert.equal(ring.bands[8], 0.25);
+  assert.equal(store.peakHold, 200);
+  assert.equal(store.lastActiveAtMs, 1020);
+  orbital.release();
+  t.mock.timers.tick(150);
+  assert.equal(orbital.session.isDisposed(), true);
+  assert.deepEqual(store.seed(5, 'arc'), arc);
+});
+
+test('track change, stop and decayed silence discard previous energy', () => {
+  const store = new ContinuousSpectrumStateStore();
+  store.syncPlayback('a', false);
+  const publish = () => store.publish('arc', Float32Array.of(1), Float32Array.of(0.5), 128, 200);
+  publish();
+  store.syncPlayback('b', false);
+  assert.equal(store.seed(2, 'arc').bands[0], 0);
+  publish();
+  store.syncPlayback('b', true);
+  assert.equal(store.peakHold, 0);
+  assert.equal(store.seed(2, 'arc').fluid[1], 0);
+  publish();
+  store.publish('arc', Float32Array.of(0), Float32Array.of(0), 0, 500);
+  assert.equal(store.peakHold, 0);
+});

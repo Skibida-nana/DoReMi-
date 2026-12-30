@@ -106,7 +106,7 @@ pub fn verify_backup_dir(backup_dir: &Path) -> Result<BackupManifest, StorageErr
     let raw = fs::read_to_string(&manifest_path)?;
     let manifest: BackupManifest = serde_json::from_str(&raw)
         .map_err(|e| StorageError::Backup(format!("INVALID_MANIFEST: {e}")))?;
-    if !(10..=15).contains(&manifest.schema) {
+    if !(10..=crate::migrations::CURRENT_SCHEMA_VERSION).contains(&manifest.schema) {
         return Err(StorageError::Backup(format!(
             "UNSUPPORTED_BACKUP_SCHEMA: v{}",
             manifest.schema

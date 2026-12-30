@@ -1,8 +1,18 @@
-import type { TimedLyricEntry, TimedLyricWord, TrackLyricsFormat } from '../types/track';
+import type { TimedLyricEntry, TrackLyricsFormat } from '../types/track';
+
+interface TimedLyricWord {
+  timeSec: number;
+  text: string;
+}
+
+interface NormalizedTimedEntry extends TimedLyricEntry {
+  words?: TimedLyricWord[];
+  voice?: string;
+}
 
 export interface ParsedLyricsResult {
   format: TrackLyricsFormat;
-  timedLines: TimedLyricEntry[];
+  timedLines: NormalizedTimedEntry[];
   plainLines: string[];
   metadata?: Record<string, string>;
 }
@@ -32,7 +42,6 @@ function computeTimestampSec(
   minRaw: string,
   secRaw: string,
   fracRaw: string | undefined,
-  offsetSec: number,
 ): number | null {
   const hours = hoursRaw ? Number(hoursRaw) : 0;
   const minutes = Number(minRaw);
@@ -41,17 +50,27 @@ function computeTimestampSec(
   if (!Number.isFinite(hours) || !Number.isFinite(minutes) || !Number.isFinite(seconds) || seconds >= 60) {
     return null;
   }
-  // Standard LRC specification: positive [offset:+ms] shifts lyric timestamps earlier
-  const totalSec = Math.max(0, hours * 3600 + minutes * 60 + seconds + fraction - offsetSec);
-  return Number(totalSec.toFixed(3));
+  return hours * 3600 + minutes * 60 + seconds + fraction;
 }
 
-function parseEnhancedWords(rawLineBody: string, offsetSec: number): { cleanText: string; words?: TimedLyricWord[] } {
+function extractVoice(body: string): { body: string; voice?: string } {
+  // The speaker marker can follow the first word timestamp.
+  const lead = /^(?:<(?:\d{1,2}:)?\d{1,3}:\d{2}(?:[.:]\d{1,3})?>\s*)*/.exec(body)![0];
+  const rest = body.slice(lead.length);
+  const wrapper = /^\[bg:\s*(.*)\]$/i.exec(rest);
+  if (wrapper) return { body: lead + wrapper[1], voice: 'bg' };
+  const prefix = /^(v1|v2|bg|f|m|duet):\s*/i.exec(rest);
+  return prefix
+    ? { body: lead + rest.slice(prefix[0].length), voice: prefix[1].toLowerCase() }
+    : { body };
+}
+
+function parseEnhancedWords(rawLineBody: string): { cleanText: string; words?: TimedLyricWord[] } {
   ENHANCED_WORD_TAG_GLOBAL.lastIndex = 0;
   const matches: Array<{ index: number; length: number; timeSec: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = ENHANCED_WORD_TAG_GLOBAL.exec(rawLineBody)) !== null) {
-    const timeSec = computeTimestampSec(m[1], m[2], m[3], m[4], offsetSec);
+    const timeSec = computeTimestampSec(m[1], m[2], m[3], m[4]);
     if (timeSec !== null) {
       matches.push({ index: m.index, length: m[0].length, timeSec });
     }
@@ -74,7 +93,7 @@ function parseEnhancedWords(rawLineBody: string, offsetSec: number): { cleanText
 }
 
 export interface ParsedLrcResult {
-  lines: TimedLyricEntry[];
+  lines: NormalizedTimedEntry[];
   offsetMs: number;
   metadata: Record<string, string>;
 }
@@ -91,29 +110,21 @@ export function parseLrcContent(rawContent: string): ParsedLrcResult {
   const rawLines = normalized.split('\n');
 
   let offsetMs = 0;
-  let offsetSec = 0;
+  for (const line of rawLines) {
+    const offset = LRC_OFFSET_TAG.exec(line.trim());
+    if (offset && Number.isFinite(Number(offset[1]))) offsetMs = Number(offset[1]);
+  }
+  const offsetSec = offsetMs / 1000;
   const metadata: Record<string, string> = {};
-  const entries: Array<TimedLyricEntry & { order: number }> = [];
+  const entries: Array<NormalizedTimedEntry & { order: number }> = [];
   let orderCounter = 0;
 
   for (const rawLine of rawLines) {
     const trimmed = rawLine.trim();
-    if (!trimmed) {
-      continue;
-    }
-
-    const offsetMatch = LRC_OFFSET_TAG.exec(trimmed);
-    if (offsetMatch) {
-      const ms = Number(offsetMatch[1]);
-      if (Number.isFinite(ms)) {
-        offsetMs = ms;
-        offsetSec = ms / 1000;
-      }
-      continue;
-    }
+    if (!trimmed || LRC_OFFSET_TAG.test(trimmed)) continue;
 
     const metaMatch = LRC_META_TAG.exec(trimmed);
-    if (metaMatch) {
+    if (metaMatch && metaMatch[1].toLowerCase() !== 'bg') {
       const key = metaMatch[1].toLowerCase();
       const val = metaMatch[2].trim();
       if (val) metadata[key] = val;
@@ -124,27 +135,29 @@ export function parseLrcContent(rawContent: string): ParsedLrcResult {
     const timestamps: number[] = [];
     let match: RegExpExecArray | null;
     while ((match = LRC_TIMESTAMP_GLOBAL.exec(trimmed)) !== null) {
-      const totalSec = computeTimestampSec(match[1], match[2], match[3], match[4], offsetSec);
+      const totalSec = computeTimestampSec(match[1], match[2], match[3], match[4]);
       if (totalSec !== null) {
         timestamps.push(totalSec);
       }
     }
 
-    if (timestamps.length === 0) {
-      continue;
-    }
-
     const rawBody = trimmed.replace(LRC_TIMESTAMP_GLOBAL, '').trim();
-    const { cleanText, words } = parseEnhancedWords(rawBody, offsetSec);
+    const { body, voice } = extractVoice(rawBody);
+    const { cleanText, words } = parseEnhancedWords(body);
+    if (!timestamps.length && words?.length) timestamps.push(words[0].timeSec);
     if (!cleanText) {
       continue;
     }
 
-    for (const timeSec of timestamps) {
+    for (const timestamp of timestamps) {
       entries.push({
-        timeSec,
+        timeSec: Number(Math.max(0, timestamp - offsetSec).toFixed(3)),
         text: cleanText,
-        ...(words ? { words } : {}),
+        ...(voice ? { voice } : {}),
+        ...(words ? { words: words.map(word => ({
+          ...word,
+          timeSec: Number(Math.max(0, word.timeSec + timestamp - timestamps[0] - offsetSec).toFixed(3)),
+        })) } : {}),
         order: orderCounter++,
       });
     }
@@ -152,7 +165,7 @@ export function parseLrcContent(rawContent: string): ParsedLrcResult {
 
   entries.sort((a, b) => (a.timeSec !== b.timeSec ? a.timeSec - b.timeSec : a.order - b.order));
   return {
-    lines: entries.map(({ timeSec, text, words }) => (words ? { timeSec, text, words } : { timeSec, text })),
+    lines: entries.map(({ order, ...entry }) => entry),
     offsetMs,
     metadata,
   };
@@ -175,11 +188,12 @@ export function parsePlainTextLyrics(rawContent: string): string[] {
       out.push('');
       continue;
     }
-    if (LRC_OFFSET_TAG.test(trimmed) || LRC_META_TAG.test(trimmed)) {
+    if (LRC_OFFSET_TAG.test(trimmed) || (LRC_META_TAG.test(trimmed) && !/^\[bg:/i.test(trimmed))) {
       continue;
     }
-    const stripped = trimmed
-      .replace(LRC_TIMESTAMP_GLOBAL, '')
+    const body = trimmed.replace(LRC_TIMESTAMP_GLOBAL, '');
+    const enhanced = body.search(ENHANCED_WORD_TAG_GLOBAL) >= 0;
+    const stripped = (body !== trimmed || enhanced ? extractVoice(body.trim()).body : body)
       .replace(ENHANCED_WORD_TAG_GLOBAL, '')
       .replace(/\s+/g, ' ')
       .trimEnd();
@@ -301,3 +315,40 @@ export function findActiveLyricGroupIndex(
 ): number {
   return binarySearchLastTimestampAtOrBefore(groups, currentTimeSec);
 }
+
+interface LyricsContext {
+  trackId?: string;
+  sourceId?: string;
+  lyricsVersion?: string | number;
+}
+
+export interface NormalizedLyricsContract {
+  trackId: string | null;
+  sourceId: string | null;
+  lyricsVersion: string | number | null;
+  metadata: Record<string, string>;
+  lines: Array<{
+    lineTimestampSec: number | null;
+    cleanText: string;
+    words?: TimedLyricWord[];
+    voice?: string;
+  }>;
+}
+
+export function normalizeLyricsDocument(raw: string, ctx: LyricsContext = {}): NormalizedLyricsContract {
+  const content = typeof raw === 'string' ? raw : '';
+  const parsed = parseLrcContent(content);
+  return {
+    trackId: ctx.trackId ?? null,
+    sourceId: ctx.sourceId ?? null,
+    lyricsVersion: ctx.lyricsVersion ?? null,
+    metadata: parsed.metadata,
+    lines: parsed.lines.length
+      ? parsed.lines.map(({ timeSec, text, ...rest }) => ({
+          ...rest, lineTimestampSec: timeSec, cleanText: text,
+        }))
+      : parsePlainTextLyrics(content).map(cleanText => ({ lineTimestampSec: null, cleanText })),
+  };
+}
+
+export { parseLyricsAuto as parseLyrics, groupTimedLyricLines as groupTimedLyrics };

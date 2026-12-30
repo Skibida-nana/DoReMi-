@@ -3,7 +3,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::guard::StorageError;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 15;
+pub const CURRENT_SCHEMA_VERSION: i64 = 16;
 
 /// Normalizes Vietnamese + Unicode text for accent-insensitive search parity with `vietnamese-search.ts`.
 pub fn fold_vietnamese(input: &str) -> String {
@@ -424,6 +424,7 @@ pub fn run_migrations(conn: &mut Connection) -> Result<Vec<i64>, StorageError> {
         (13, "013_fix4_download_manager_and_storage"),
         (14, "014_connect_installation_identity"),
         (15, "015_m04_stable_identity_and_search"),
+        (16, "016_m07_track_moments"),
     ];
 
     for (ver, name) in names {
@@ -540,6 +541,27 @@ pub fn run_migrations(conn: &mut Connection) -> Result<Vec<i64>, StorageError> {
                     ins_id.execute(rusqlite::params![id, now])?;
                 }
             }
+        } else if ver == 16 {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS track_moments (
+                  id TEXT PRIMARY KEY,
+                  track_id TEXT NOT NULL,
+                  recording_identity TEXT NOT NULL,
+                  edition_signature TEXT,
+                  timestamp_ms INTEGER NOT NULL CHECK (timestamp_ms >= 0),
+                  track_duration_ms INTEGER NOT NULL DEFAULT 0,
+                  label TEXT NOT NULL DEFAULT '',
+                  created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL,
+                  revision INTEGER NOT NULL DEFAULT 1,
+                  deleted_at TEXT,
+                  source_device_id TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_track_moments_track
+                  ON track_moments(track_id, deleted_at, timestamp_ms);
+                CREATE INDEX IF NOT EXISTS idx_track_moments_recording
+                  ON track_moments(recording_identity, deleted_at);",
+            )?;
         }
         tx.execute(
             "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",

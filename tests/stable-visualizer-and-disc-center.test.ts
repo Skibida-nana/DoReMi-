@@ -87,12 +87,12 @@ test('Stable Visualizer Restore: Rust dsp.rs and engine.rs use [-88..-8 dBFS] ca
   assert.match(engine, /Duration::from_millis\(33\)/);
 });
 
-test('Disc Center Refinement: VinylTurntable shrinks center spindle to 60% diameter (15% -> 9%) without changing disc/label geometry', () => {
+test('Disc Center Refinement: VinylTurntable shrinks center spindle to 5% diameter (9% -> 5%) without changing disc/label geometry', () => {
   const vt = readSrc('src/renderer/src/components/VinylTurntable.tsx');
   const geo = readSrc('src/renderer/src/utils/vinyl-geometry.ts');
   assert.match(vt, /data-testid="vinyl-center-spindle"/);
-  assert.match(vt, /data-spindle-diameter-pct="9"/);
-  assert.match(vt, /h-\[9%\] w-\[9%\]/);
+  assert.match(vt, /data-spindle-diameter-pct="5"/);
+  assert.match(vt, /h-\[5%\] w-\[5%\]/);
   assert.match(geo, /export const VINYL_DISC_RADIUS = 418;/);
   assert.match(geo, /export const VINYL_GROOVE_LABEL_RADIUS = 338;/);
 });

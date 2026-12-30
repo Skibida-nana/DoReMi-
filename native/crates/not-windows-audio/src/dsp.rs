@@ -581,7 +581,7 @@ fn map_fft_to_bands_smoothed(
     let max_bin = fft_mags.len() - 1;
     let nyquist = (f64::from(rate).max(8_000.0)) * 0.5;
     let min_hz = 36.0_f64.max(nyquist / (max_bin as f64 * 1.5));
-    let max_hz = nyquist.min(16_000.0).max(min_hz * 2.0);
+    let max_hz = nyquist.min(14_000.0).max(min_hz * 2.0);
     let bin_hz = nyquist / max_bin as f64;
 
     let mut out = Vec::with_capacity(band_count);
@@ -602,16 +602,16 @@ fn map_fft_to_bands_smoothed(
             let k0 = (exact0.floor() as usize).clamp(1, max_bin);
             let k1 = (exact1.ceil() as usize).clamp(k0, max_bin);
             let mut peak = 0.0f64;
-            let mut sum = 0.0f64;
+            let mut sum_sq = 0.0f64;
             let count = (k1 - k0 + 1) as f64;
             for &v in &fft_mags[k0..=k1] {
                 if v > peak {
                     peak = v;
                 }
-                sum += v;
+                sum_sq += v * v;
             }
-            let avg = sum / count;
-            0.62 * peak + 0.38 * avg
+            let rms = (sum_sq / count).sqrt();
+            0.70 * peak + 0.30 * rms
         };
         // Scale from Hann 2/N to W3C 1/N and apply linear-domain attack/release before [-88..-8 dBFS]
         let w3c_mag = mag * 0.5;

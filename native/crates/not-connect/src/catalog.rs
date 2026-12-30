@@ -385,19 +385,27 @@ impl CatalogProvider for StorageCatalogProvider {
     fn get_lyrics(&self, track_id: &str) -> Option<CatalogLyrics> {
         let resolved = get_track_lyrics(&self.db, track_id).ok().flatten()?;
         if let Some(custom) = resolved.custom_content.filter(|s| !s.trim().is_empty()) {
+            let inferred_fmt = if custom.contains('[') && custom.contains(']') {
+                "lrc".to_string()
+            } else {
+                resolved
+                    .custom_format
+                    .filter(|f| f == "lrc" || f == "txt")
+                    .unwrap_or_else(|| "txt".to_string())
+            };
             return Some(CatalogLyrics {
-                track_id: track_id.to_string(),
-                format: resolved.custom_format.unwrap_or_else(|| "lrc".to_string()),
+                track_id: resolved.track_id,
+                format: inferred_fmt,
                 content: custom,
             });
         }
         let embedded = resolved.embedded_content.filter(|s| !s.trim().is_empty())?;
         Some(CatalogLyrics {
-            track_id: track_id.to_string(),
+            track_id: resolved.track_id,
             format: if embedded.contains('[') && embedded.contains(']') {
                 "lrc".to_string()
             } else {
-                "plain".to_string()
+                "txt".to_string()
             },
             content: embedded,
         })

@@ -614,11 +614,56 @@ pub fn list_recent_history(
     })
 }
 
+fn decode_lyrics_bytes_lossless(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() || bytes.len() > 1024 * 1024 {
+        return None;
+    }
+    let text = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(&bytes[3..]).into_owned()
+    } else if bytes.starts_with(&[0xFF, 0xFE]) && bytes.len() >= 2 {
+        let u16s: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&u16s)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) && bytes.len() >= 2 {
+        let u16s: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&u16s)
+    } else if let Ok(utf8) = std::str::from_utf8(bytes) {
+        utf8.to_string()
+    } else {
+        bytes.iter().map(|&b| char::from(b)).collect()
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn read_sibling_sidecar_lyrics(file_path: &str) -> Option<(String, String)> {
+    let audio_path = std::path::Path::new(file_path);
+    for ext in ["lrc", "txt"] {
+        let sidecar = audio_path.with_extension(ext);
+        if sidecar.is_file()
+            && let Ok(bytes) = std::fs::read(&sidecar)
+            && let Some(content) = decode_lyrics_bytes_lossless(&bytes)
+        {
+            return Some((ext.to_string(), content));
+        }
+    }
+    None
+}
+
 pub fn get_track_lyrics(db: &StorageDb, track_id: &str) -> Result<Option<ResolvedLyricsDto>, StorageError> {
-    db.with_conn(|conn| {
+    let (row, file_path): (Option<ResolvedLyricsDto>, Option<String>) = db.with_conn(|conn| {
         let res = conn.query_row(
             "SELECT track_id, custom_format, custom_content, embedded_content
-             FROM track_lyrics WHERE track_id = ?1",
+             FROM track_lyrics WHERE track_id = ?1 COLLATE NOCASE",
             [track_id],
             |r| {
                 Ok(ResolvedLyricsDto {
@@ -629,12 +674,61 @@ pub fn get_track_lyrics(db: &StorageDb, track_id: &str) -> Result<Option<Resolve
                 })
             },
         );
-        match res {
-            Ok(v) => Ok(Some(v)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
+        let lyr = match res {
+            Ok(v) => Some(v),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(e) => return Err(e.into()),
+        };
+        let fp = conn
+            .query_row(
+                "SELECT file_path FROM tracks WHERE id = ?1 COLLATE NOCASE",
+                [track_id],
+                |r| r.get::<_, String>(0),
+            )
+            .ok();
+        Ok((lyr, fp))
+    })?;
+
+    let mut resolved = row.unwrap_or_else(|| ResolvedLyricsDto {
+        track_id: track_id.to_string(),
+        custom_format: None,
+        custom_content: None,
+        embedded_content: None,
+    });
+
+    if resolved
+        .custom_content
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return Ok(Some(resolved));
+    }
+
+    if let Some(ref fp) = file_path {
+        if let Some((fmt, sidecar_content)) = read_sibling_sidecar_lyrics(fp) {
+            resolved.custom_format = Some(fmt);
+            resolved.custom_content = Some(sidecar_content);
+            return Ok(Some(resolved));
         }
-    })
+        if resolved
+            .embedded_content
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            && let Some(on_demand) = crate::metadata::extract_embedded_lyrics_only(std::path::Path::new(fp))
+        {
+            resolved.embedded_content = Some(on_demand);
+        }
+    }
+
+    if resolved
+        .embedded_content
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        Ok(Some(resolved))
+    } else {
+        Ok(None)
+    }
 }
 
 pub fn save_custom_lyrics(
@@ -778,4 +872,356 @@ pub fn get_listening_statistics_summary(
         )
         .map_err(Into::into)
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackMomentDto {
+    pub id: String,
+    pub track_id: String,
+    pub recording_identity: String,
+    pub edition_signature: Option<String>,
+    pub timestamp_ms: i64,
+    pub track_duration_ms: i64,
+    pub label: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub revision: i64,
+    pub deleted_at: Option<String>,
+    pub source_device_id: Option<String>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackMomentInput {
+    pub id: Option<String>,
+    pub track_id: String,
+    pub recording_identity: String,
+    pub edition_signature: Option<String>,
+    pub timestamp_ms: i64,
+    pub track_duration_ms: i64,
+    pub label: String,
+    pub source_device_id: Option<String>,
+}
+
+fn compute_moment_status(
+    conn: &rusqlite::Connection,
+    track_id: &str,
+    recording_identity: &str,
+    timestamp_ms: i64,
+) -> String {
+    let row: Result<(String, Option<i64>, Option<String>), _> = conn.query_row(
+        "SELECT t.status, t.duration_ms, ti.content_sha256
+         FROM tracks t
+         LEFT JOIN track_identities ti ON ti.track_id = t.id
+         WHERE t.id = ?1",
+        [track_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    );
+    match row {
+        Err(_) => "track_unavailable".into(),
+        Ok((status, dur_ms, sha)) => {
+            if status != "available" {
+                return "track_unavailable".into();
+            }
+            if let Some(d) = dur_ms {
+                if d > 0 && timestamp_ms > d {
+                    return "master_mismatch".into();
+                }
+            }
+            if let Some(hash) = sha {
+                if !hash.is_empty()
+                    && recording_identity.starts_with("sha256:")
+                    && recording_identity != format!("sha256:{hash}")
+                {
+                    return "master_mismatch".into();
+                }
+            }
+            "available".into()
+        }
+    }
+}
+
+pub fn create_moment(
+    db: &StorageDb,
+    input: TrackMomentInput,
+) -> Result<TrackMomentDto, StorageError> {
+    if input.timestamp_ms < 0 {
+        return Err(StorageError::InvalidInput("timestamp_ms must be >= 0".into()));
+    }
+    if input.track_duration_ms > 0 && input.timestamp_ms > input.track_duration_ms {
+        return Err(StorageError::InvalidInput(
+            "timestamp_ms exceeds track_duration_ms".into(),
+        ));
+    }
+    if input.recording_identity.trim().is_empty() {
+        return Err(StorageError::InvalidInput(
+            "recording_identity is required".into(),
+        ));
+    }
+    let id = input
+        .id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("mom_{}", uuid::Uuid::new_v4()));
+    let now = now_iso8601();
+    let label: String = input.label.trim().chars().take(80).collect();
+
+    db.with_conn(|conn| {
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO track_moments
+             (id, track_id, recording_identity, edition_signature, timestamp_ms, track_duration_ms,
+              label, created_at, updated_at, revision, deleted_at, source_device_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, 1, NULL, ?9)",
+            rusqlite::params![
+                id,
+                input.track_id,
+                input.recording_identity,
+                input.edition_signature,
+                input.timestamp_ms,
+                input.track_duration_ms,
+                label,
+                now,
+                input.source_device_id
+            ],
+        )?;
+        let status = compute_moment_status(&tx, &input.track_id, &input.recording_identity, input.timestamp_ms);
+        tx.commit()?;
+        Ok(TrackMomentDto {
+            id,
+            track_id: input.track_id,
+            recording_identity: input.recording_identity,
+            edition_signature: input.edition_signature,
+            timestamp_ms: input.timestamp_ms,
+            track_duration_ms: input.track_duration_ms,
+            label,
+            created_at: now.clone(),
+            updated_at: now,
+            revision: 1,
+            deleted_at: None,
+            source_device_id: input.source_device_id,
+            status,
+        })
+    })
+}
+
+pub fn list_moments(
+    db: &StorageDb,
+    track_id: Option<&str>,
+    include_deleted: bool,
+) -> Result<Vec<TrackMomentDto>, StorageError> {
+    db.with_conn(|conn| {
+        let sql = match (track_id.is_some(), include_deleted) {
+            (true, true) => {
+                "SELECT id, track_id, recording_identity, edition_signature, timestamp_ms,
+                        track_duration_ms, label, created_at, updated_at, revision, deleted_at, source_device_id
+                 FROM track_moments WHERE track_id = ?1 ORDER BY timestamp_ms ASC, created_at ASC"
+            }
+            (true, false) => {
+                "SELECT id, track_id, recording_identity, edition_signature, timestamp_ms,
+                        track_duration_ms, label, created_at, updated_at, revision, deleted_at, source_device_id
+                 FROM track_moments WHERE track_id = ?1 AND deleted_at IS NULL ORDER BY timestamp_ms ASC, created_at ASC"
+            }
+            (false, true) => {
+                "SELECT id, track_id, recording_identity, edition_signature, timestamp_ms,
+                        track_duration_ms, label, created_at, updated_at, revision, deleted_at, source_device_id
+                 FROM track_moments ORDER BY updated_at DESC, timestamp_ms ASC"
+            }
+            (false, false) => {
+                "SELECT id, track_id, recording_identity, edition_signature, timestamp_ms,
+                        track_duration_ms, label, created_at, updated_at, revision, deleted_at, source_device_id
+                 FROM track_moments WHERE deleted_at IS NULL ORDER BY updated_at DESC, timestamp_ms ASC"
+            }
+        };
+        let mut stmt = conn.prepare(sql)?;
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<TrackMomentDto> {
+            let tid: String = r.get(1)?;
+            let rec_id: String = r.get(2)?;
+            let ts: i64 = r.get(4)?;
+            Ok(TrackMomentDto {
+                id: r.get(0)?,
+                track_id: tid,
+                recording_identity: rec_id,
+                edition_signature: r.get(3)?,
+                timestamp_ms: ts,
+                track_duration_ms: r.get(5)?,
+                label: r.get(6)?,
+                created_at: r.get(7)?,
+                updated_at: r.get(8)?,
+                revision: r.get(9)?,
+                deleted_at: r.get(10)?,
+                source_device_id: r.get(11)?,
+                status: "available".into(),
+            })
+        };
+        let mut items: Vec<TrackMomentDto> = if let Some(tid) = track_id {
+            stmt.query_map([tid], map_row)?
+                .filter_map(Result::ok)
+                .collect()
+        } else {
+            stmt.query_map([], map_row)?
+                .filter_map(Result::ok)
+                .collect()
+        };
+        for item in &mut items {
+            item.status = compute_moment_status(
+                conn,
+                &item.track_id,
+                &item.recording_identity,
+                item.timestamp_ms,
+            );
+        }
+        Ok(items)
+    })
+}
+
+pub fn update_moment(
+    db: &StorageDb,
+    id: &str,
+    label: &str,
+) -> Result<bool, StorageError> {
+    let now = now_iso8601();
+    let clean: String = label.trim().chars().take(80).collect();
+    db.with_conn(|conn| {
+        let changed = conn.execute(
+            "UPDATE track_moments
+             SET label = ?1, updated_at = ?2, revision = revision + 1
+             WHERE id = ?3 AND deleted_at IS NULL",
+            rusqlite::params![clean, now, id],
+        )?;
+        Ok(changed > 0)
+    })
+}
+
+pub fn delete_moment(db: &StorageDb, id: &str) -> Result<bool, StorageError> {
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        let changed = conn.execute(
+            "UPDATE track_moments
+             SET deleted_at = ?1, updated_at = ?1, revision = revision + 1
+             WHERE id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![now, id],
+        )?;
+        Ok(changed > 0)
+    })
+}
+
+/// Idempotent LWW sync merge where tombstones (`deleted_at IS NOT NULL`) win over stale pre-delete updates.
+pub fn merge_remote_moments(
+    db: &StorageDb,
+    incoming: &[TrackMomentDto],
+) -> Result<Vec<TrackMomentDto>, StorageError> {
+    db.with_conn(|conn| {
+        let tx = conn.transaction()?;
+        for item in incoming {
+            let existing: Option<(i64, String, Option<String>)> = tx
+                .query_row(
+                    "SELECT revision, updated_at, deleted_at FROM track_moments WHERE id = ?1",
+                    [&item.id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .ok();
+            match existing {
+                None => {
+                    tx.execute(
+                        "INSERT INTO track_moments
+                         (id, track_id, recording_identity, edition_signature, timestamp_ms, track_duration_ms,
+                          label, created_at, updated_at, revision, deleted_at, source_device_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                        rusqlite::params![
+                            item.id,
+                            item.track_id,
+                            item.recording_identity,
+                            item.edition_signature,
+                            item.timestamp_ms,
+                            item.track_duration_ms,
+                            item.label,
+                            item.created_at,
+                            item.updated_at,
+                            item.revision,
+                            item.deleted_at,
+                            item.source_device_id
+                        ],
+                    )?;
+                }
+                Some((cur_rev, cur_updated, cur_deleted)) => {
+                    // Never resurrect a locally deleted tombstone unless incoming is a strictly newer revision tombstone/update
+                    if cur_deleted.is_some() && item.deleted_at.is_none() && item.revision <= cur_rev {
+                        continue;
+                    }
+                    let incoming_wins = item.revision > cur_rev
+                        || (item.revision == cur_rev && item.deleted_at.is_some() && cur_deleted.is_none())
+                        || (item.revision == cur_rev && item.updated_at > cur_updated);
+                    if incoming_wins {
+                        tx.execute(
+                            "UPDATE track_moments
+                             SET label = ?1, updated_at = ?2, revision = ?3, deleted_at = ?4, source_device_id = ?5
+                             WHERE id = ?6",
+                            rusqlite::params![
+                                item.label,
+                                item.updated_at,
+                                item.revision,
+                                item.deleted_at,
+                                item.source_device_id,
+                                item.id
+                            ],
+                        )?;
+                    }
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    })?;
+    list_moments(db, None, true)
+}
+
+/// Lazy cached content SHA-256 keyed by `(normalized_path, file_size_bytes, modified_at_ms)`.
+pub fn compute_or_get_content_sha256(
+    db: &StorageDb,
+    track_id: &str,
+) -> Result<Option<String>, StorageError> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let info: Option<(String, Option<String>, Option<i64>, Option<i64>)> = db.with_conn(|conn| {
+        Ok(conn
+            .query_row(
+                "SELECT t.original_path, ti.content_sha256, ti.content_hash_size, ti.content_hash_mtime_ms
+                 FROM tracks t
+                 LEFT JOIN track_identities ti ON ti.track_id = t.id
+                 WHERE t.id = ?1",
+                [track_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .ok())
+    })?;
+
+    let Some((path_str, cached_sha, cached_size, cached_mtime)) = info else {
+        return Ok(None);
+    };
+    let path = std::path::Path::new(&path_str);
+    let Ok((cur_size, cur_mtime)) = crate::identity::file_size_and_mtime_ms(path) else {
+        return Ok(cached_sha);
+    };
+    if let (Some(sha), Some(sz), Some(mt)) = (&cached_sha, cached_size, cached_mtime) {
+        if !sha.is_empty() && sz == cur_size && mt == cur_mtime {
+            return Ok(Some(sha.clone()));
+        }
+    }
+    let (sha, size, mtime) = crate::identity::compute_content_sha256_cancellable(path, &cancel)?;
+    let now = now_iso8601();
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO track_identities (track_id, source_id, content_sha256, content_hash_size, content_hash_mtime_ms, created_at, updated_at)
+             VALUES (?1, 'local', ?2, ?3, ?4, ?5, ?5)
+             ON CONFLICT(track_id) DO UPDATE SET
+               content_sha256 = excluded.content_sha256,
+               content_hash_size = excluded.content_hash_size,
+               content_hash_mtime_ms = excluded.content_hash_mtime_ms,
+               updated_at = excluded.updated_at",
+            rusqlite::params![track_id, sha, size, mtime, now],
+        )?;
+        Ok(())
+    })?;
+    Ok(Some(sha))
 }

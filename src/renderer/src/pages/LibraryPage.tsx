@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { AdaptiveSourceBadge } from '../components/AdaptiveSourceBadge';
+import { getExperimentalFeatureGates } from '../../../shared/contracts/feature-gates';
+import { isRemoteTrackId } from '../../../shared/contracts/connect-api';
 import {
   AlertTriangle,
   CheckSquare,
@@ -1274,17 +1277,30 @@ function LocalLibraryPage({ sourceId }: { sourceId: LibrarySourceId }) {
                         >
                           {track.title}
                         </p>
-                        <button
-                          type="button"
-                          title={track.artist}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            uiStore.openArtistDetail(track.artist);
-                          }}
-                          className="max-w-full truncate text-left text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        >
-                          {track.artist}
-                        </button>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            title={track.artist}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              uiStore.openArtistDetail(track.artist);
+                            }}
+                            className="max-w-full truncate text-left text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            {track.artist}
+                          </button>
+                          {getExperimentalFeatureGates().adaptiveLibraryMvp && (
+                            <AdaptiveSourceBadge
+                              kind={
+                                track.status === 'missing'
+                                  ? 'offline'
+                                  : isRemoteTrackId(track.id)
+                                    ? 'host'
+                                    : 'local'
+                              }
+                            />
+                          )}
+                        </div>
                       </div>
                     </div>
 

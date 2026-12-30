@@ -1,5 +1,19 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 — M06 FINAL STABILIZATION + M07 PRODUCT VALUE MVP (`M06_M07_TECHNICAL_CANDIDATE_OWNER_UAT_AND_VALUE_VALIDATION_PENDING` · DỪNG CHỜ PRODUCT OWNER NGHIỆM THU):**
+  1. Product Owner cài/chạy bộ đóng gói mới tại [`qa/packaged/not-2.0-m06-final-m07-mvp/`](../qa/packaged/not-2.0-m06-final-m07-mvp/SHA256SUMS.txt):
+     - Windows Unpacked EXE: [`not-2-m06-final-m07-mvp.exe`](../qa/packaged/not-2.0-m06-final-m07-mvp/windows/unpacked/not-2-m06-final-m07-mvp.exe) (Setup EXE: [`NOT-2.0-m06-final-m07-mvp-setup.exe`](../qa/packaged/not-2.0-m06-final-m07-mvp/windows/setup/NOT-2.0-m06-final-m07-mvp-setup.exe)).
+     - Android (**Honor X9e Pro**): [`not-android-m06-final-m07-mvp-debug.apk`](../qa/packaged/not-2.0-m06-final-m07-mvp/android/not-android-m06-final-m07-mvp-debug.apk) (`versionCode=10118`, nâng cấp trực tiếp từ `10117`).
+  2. Thực hiện checklist nghiệm thu [`NOT_M06_M07_OWNER_UAT.md`](../docs/not-2.0/m06-m07/NOT_M06_M07_OWNER_UAT.md) và thử nghiệm giá trị M07 trong [`NOT_M07_FEATURES_VALUE_TEST.md`](../docs/not-2.0/m06-m07/NOT_M07_FEATURES_VALUE_TEST.md) (bật cờ tại **Cài đặt → Chẩn đoán phát nhạc → Thử nghiệm M07**).
+  3. Không tự động commit/push/merge, không mở **M08**, không đụng `release/v1.2.0/`.
+
+- **NỐT 2.0 — CROSS-PLATFORM PLAYBACK, LYRICS, VISUALIZER & GESTURE HOTFIX (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ PRODUCT OWNER NGHIỆM THU):**
+  1. Product Owner cài/chạy bộ đóng gói mới tại [`qa/packaged/not-2.0-playback-lyrics-gesture-hotfix/`](../qa/packaged/not-2.0-playback-lyrics-gesture-hotfix/SHA256SUMS.txt):
+     - Windows Setup EXE: [`NOT-2.0-playback-lyrics-gesture-hotfix-setup.exe`](../qa/packaged/not-2.0-playback-lyrics-gesture-hotfix/windows/setup/NOT-2.0-playback-lyrics-gesture-hotfix-setup.exe) (hoặc Portable / Unpacked EXE).
+     - Android (**Honor X9e Pro**): [`not-android-playback-lyrics-gesture-hotfix-debug.apk`](../qa/packaged/not-2.0-playback-lyrics-gesture-hotfix/android/not-android-playback-lyrics-gesture-hotfix-debug.apk) (`versionCode=10117`).
+  2. Thực hiện checklist nghiệm thu `R01–R08` & `REG-01..04` trong [`NOT_PLAYBACK_LYRICS_GESTURE_HOTFIX_REPORT.md`](../docs/not-2.0/playback-lyrics-gesture-hotfix/NOT_PLAYBACK_LYRICS_GESTURE_HOTFIX_REPORT.md).
+  3. Không tự động commit/push/merge, không chuyển sang **M07**, không đụng `release/v1.2.0/`.
+
 - **NỐT 2.0 — STABLE AUDIO VISUALIZATION RESTORE & DISC CENTER REFINEMENT (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ PRODUCT OWNER NGHIỆM THU):**
   1. Product Owner cài/chạy bản mới tại [`qa/packaged/not-2.0-stable-visualizer-restore/`](../qa/packaged/not-2.0-stable-visualizer-restore/SHA256SUMS.txt):
      - Windows Setup: [`NOT-2.0.0-m05.ecosystem-stable-visualizer-restore-setup.exe`](../qa/packaged/not-2.0-stable-visualizer-restore/windows/NOT-2.0.0-m05.ecosystem-stable-visualizer-restore-setup.exe) (hoặc Portable / Unpacked).

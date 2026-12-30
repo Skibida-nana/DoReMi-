@@ -8,17 +8,22 @@ export interface RgbColor {
 
 export interface DynamicArtworkPalette extends AlbumColorPalette {
   isFallback: boolean;
+  isMonochrome?: boolean;
 }
 
-export const FALLBACK_DOREMI_PALETTE: DynamicArtworkPalette = {
-  dominant: '#9276D8',
-  secondary: '#5B459E',
-  glowRgb: '146, 118, 216',
-  secondaryGlowRgb: '91, 69, 158',
-  badgeBg: 'rgba(146, 118, 216, 0.18)',
-  borderGlow: 'rgba(176, 152, 240, 0.45)',
+export const NEUTRAL_ADAPTIVE_FALLBACK_PALETTE: DynamicArtworkPalette = {
+  dominant: '#D4D4D4',
+  secondary: '#717171',
+  glowRgb: '212, 212, 212',
+  secondaryGlowRgb: '113, 113, 113',
+  badgeBg: 'rgba(212, 212, 212, 0.18)',
+  borderGlow: 'rgba(212, 212, 212, 0.45)',
   isFallback: true,
+  isMonochrome: true,
 };
+
+// Existing Now Playing callers use this name for their initial artwork placeholder.
+export const FALLBACK_DOREMI_PALETTE = NEUTRAL_ADAPTIVE_FALLBACK_PALETTE;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -96,22 +101,17 @@ export function buildPaletteFromSampledRgb(
   primary: RgbColor,
   secondary?: RgbColor,
 ): DynamicArtworkPalette {
-  const pHsl = rgbToHsl(primary.r, primary.g, primary.b);
-  const isNeutralPrimary = pHsl.s < 0.095;
-  const safeAccent = hslToRgb(
-    isNeutralPrimary ? 0 : pHsl.h,
-    isNeutralPrimary ? 0 : clamp(pHsl.s, 0.34, 0.72),
-    clamp(pHsl.l, 0.54, 0.72),
-  );
-
-  const sBase = secondary ? rgbToHsl(secondary.r, secondary.g, secondary.b) : pHsl;
-  const isNeutralSecondary = sBase.s < 0.095;
-  const safeSecondary = hslToRgb(
-    isNeutralSecondary ? 0 : secondary ? sBase.h : (pHsl.h + 0.06) % 1,
-    isNeutralSecondary ? 0 : clamp(sBase.s, 0.28, 0.62),
-    clamp(sBase.l, 0.32, 0.48),
-  );
-
+  function accent(color: RgbColor, minL: number, maxL: number, maxS: number) {
+    const { h, s, l } = rgbToHsl(color.r, color.g, color.b);
+    const spread = (Math.max(color.r, color.g, color.b) - Math.min(color.r, color.g, color.b)) / 255;
+    const lightness = clamp(l, minL, maxL);
+    // A lightness adjustment alone can increase RGB spread, especially on pale covers.
+    const saturation = spread < 0.09 || s < 0.12 ? 0
+      : Math.min(s, maxS, spread / (1 - Math.abs(2 * lightness - 1)));
+    return hslToRgb(h, saturation, lightness);
+  }
+  const safeAccent = accent(primary, 0.54, 0.72, 0.72);
+  const safeSecondary = accent(secondary ?? primary, 0.32, 0.48, 0.62);
   const glowRgb = `${safeAccent.r}, ${safeAccent.g}, ${safeAccent.b}`;
   const secondaryGlowRgb = `${safeSecondary.r}, ${safeSecondary.g}, ${safeSecondary.b}`;
 
@@ -123,91 +123,76 @@ export function buildPaletteFromSampledRgb(
     badgeBg: `rgba(${glowRgb}, 0.18)`,
     borderGlow: `rgba(${glowRgb}, 0.45)`,
     isFallback: false,
+    isMonochrome: safeAccent.r === safeAccent.g && safeAccent.g === safeAccent.b &&
+      safeSecondary.r === safeSecondary.g && safeSecondary.g === safeSecondary.b,
   };
 }
 
-/**
- * Deterministic pixel bucket sampler (works on any RGBA Uint8ClampedArray from a small 32x32 canvas).
- * Ignores near-black/near-white pixels unless the entire image is monochrome, picking the most
- * representative vibrant color and a complementary secondary color.
- */
-export function extractPaletteFromRgbaPixels(pixels: Uint8ClampedArray): DynamicArtworkPalette {
-  interface Bucket {
-    rSum: number;
-    gSum: number;
-    bSum: number;
-    weight: number;
-    count: number;
-  }
+export const MONOCHROME_ARTWORK_PALETTE: DynamicArtworkPalette = {
+  ...NEUTRAL_ADAPTIVE_FALLBACK_PALETTE,
+  dominant: '#D4D4D8',
+  isFallback: false,
+};
 
-  const buckets = new Map<string, Bucket>();
+export function artworkInset(size: number): number {
+  return Math.min(Math.floor((size - 1) / 2), Math.ceil(size * 0.04));
+}
 
-  for (let i = 0; i < pixels.length; i += 4) {
-    const a = pixels[i + 3];
-    if (a < 180) {
-      continue;
-    }
-    const r = pixels[i];
-    const g = pixels[i + 1];
-    const b = pixels[i + 2];
-
+export function sampleArtworkColors(pixels: Uint8ClampedArray, width: number, height: number) {
+  const buckets = new Map<number, { r: number; g: number; b: number; weight: number }>();
+  const insetX = artworkInset(width);
+  const insetY = artworkInset(height);
+  let count = 0;
+  let neutralCount = 0;
+  let totalWeight = 0;
+  let chromaticWeight = 0;
+  let chromaSum = 0;
+  let luminance = 0;
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const x = (i / 4) % width;
+    const y = Math.floor(i / 4 / width);
+    if (x < insetX || x >= width - insetX || y < insetY || y >= height - insetY) continue;
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], alpha = pixels[i + 3];
+    if (alpha < 128) continue;
     const { s, l } = rgbToHsl(r, g, b);
-    if (l < 0.09 || l > 0.92) {
+    const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    const weight = alpha / 255;
+    count++;
+    totalWeight += weight;
+    luminance += l * weight;
+    chromaSum += chroma * weight;
+    if (chroma < 0.09 || s < 0.12) {
+      neutralCount++;
       continue;
     }
-
-    // Quantize to 32-level buckets for fast deterministic clustering
-    const key = `${r >> 5}-${g >> 5}-${b >> 5}`;
-    const vibrancyWeight = 0.5 + s * 2.4 + (1 - Math.abs(l - 0.52));
-    const existing = buckets.get(key);
-    if (existing) {
-      existing.rSum += r * vibrancyWeight;
-      existing.gSum += g * vibrancyWeight;
-      existing.bSum += b * vibrancyWeight;
-      existing.weight += vibrancyWeight;
-      existing.count += 1;
-    } else {
-      buckets.set(key, {
-        rSum: r * vibrancyWeight,
-        gSum: g * vibrancyWeight,
-        bSum: b * vibrancyWeight,
-        weight: vibrancyWeight,
-        count: 1,
-      });
-    }
+    chromaticWeight += weight;
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const bucket = buckets.get(key) ?? { r: 0, g: 0, b: 0, weight: 0 };
+    bucket.r += r * weight;
+    bucket.g += g * weight;
+    bucket.b += b * weight;
+    bucket.weight += weight;
+    buckets.set(key, bucket);
   }
-
-  if (buckets.size === 0) {
-    return FALLBACK_DOREMI_PALETTE;
-  }
-
+  const isMonochrome = !count || neutralCount >= count * 0.85 ||
+    chromaSum < totalWeight * 0.065 || chromaticWeight < totalWeight * 0.08;
   const ranked = Array.from(buckets.values()).sort((a, b) => b.weight - a.weight);
-  const top = ranked[0];
-  const primary: RgbColor = {
-    r: top.rSum / top.weight,
-    g: top.gSum / top.weight,
-    b: top.bSum / top.weight,
-  };
+  const colors = ranked.map(({ r, g, b, weight }) => ({ r: r / weight, g: g / weight, b: b / weight }));
+  const gray = count ? 255 * luminance / totalWeight : 128;
+  const primary = isMonochrome ? { r: gray, g: gray, b: gray } : colors[0];
+  const secondary = isMonochrome ? undefined : colors.find(c =>
+    Math.hypot(c.r - primary.r, c.g - primary.g, c.b - primary.b) >= 34);
+  return { count, isMonochrome, primary, secondary };
+}
 
-  let secondary: RgbColor | undefined;
-  for (let i = 1; i < ranked.length; i += 1) {
-    const candidate: RgbColor = {
-      r: ranked[i].rSum / ranked[i].weight,
-      g: ranked[i].gSum / ranked[i].weight,
-      b: ranked[i].bSum / ranked[i].weight,
-    };
-    const distance = Math.hypot(
-      candidate.r - primary.r,
-      candidate.g - primary.g,
-      candidate.b - primary.b,
-    );
-    if (distance >= 48) {
-      secondary = candidate;
-      break;
-    }
-  }
-
-  return buildPaletteFromSampledRgb(primary, secondary);
+export function extractPaletteFromRgbaPixels(pixels: Uint8ClampedArray): DynamicArtworkPalette {
+  const width = Math.max(1, Math.round(Math.sqrt(pixels.length / 4)));
+  const height = Math.ceil(pixels.length / 4 / width);
+  const sample = sampleArtworkColors(pixels, width, height);
+  if (!sample.count || (sample.isMonochrome && sample.primary.r < 10)) return FALLBACK_DOREMI_PALETTE;
+  return sample.isMonochrome
+    ? MONOCHROME_ARTWORK_PALETTE
+    : buildPaletteFromSampledRgb(sample.primary, sample.secondary);
 }
 
 const MAX_PALETTE_CACHE_ENTRIES = 160;

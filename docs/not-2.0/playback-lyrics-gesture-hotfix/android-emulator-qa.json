@@ -1,0 +1,42 @@
+{
+  "capturedAt": "2026-12-30T15:42:42.192Z",
+  "device": "emulator-5554",
+  "screen": "1080x2400",
+  "initInfo": {
+    "count": 52,
+    "chosenId": "4d9902d2-e6c4-39f8-9ac9-5249390c2880",
+    "chosenTitle": "track-01-flac"
+  },
+  "lyricsCheck": {
+    "source": "custom",
+    "format": "lrc",
+    "timedLinesCount": 6
+  },
+  "stdState": {
+    "mode": "standard",
+    "hasNp": true
+  },
+  "focusState": {
+    "mode": "focus",
+    "spindlePct": "5"
+  },
+  "upNextState": {
+    "sheetOpen": true,
+    "noSwipeAttr": "true",
+    "panelPresent": true,
+    "hasDraggableTrue": false
+  },
+  "orbitalState": {
+    "mode": "orbital",
+    "spindlePct": "5",
+    "sliderCount": 1,
+    "sliderClass": "lp-slider-overlay absolute inset-0 h-full w-full",
+    "circularRingCount": 0,
+    "adaptiveRingCount": 0
+  },
+  "afterDismiss": {
+    "nowPlayingGone": true,
+    "headerText": "Thư viện nhạc",
+    "miniVisible": true
+  }
+}

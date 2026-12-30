@@ -13,6 +13,7 @@ import { CustomSelect } from '../components/CustomSelect';
 import {
   Activity,
   ArrowLeft,
+  Bookmark,
   ChevronDown,
   Disc3,
   Heart,
@@ -107,9 +108,15 @@ import {
   formatFileSize,
   formatTrackAudioSpecs,
 } from '../utils/formatters';
+import {
+  computeCenteredLyricScrollTop,
+  LYRICS_MANUAL_SCROLL_RESUME_MS,
+} from '../utils/lyrics-autoscroll';
 import { resolveNowPlayingTitleTypography } from '../utils/title-typography';
 import { VinylSwapController, type VinylSwapSnapshot } from '../utils/vinyl-swap-controller';
 import { getVolumeSliderVisualState } from '../utils/volume-slider';
+import { MomentsSheet } from '../components/MomentsSheet';
+import { useTrackMoments } from '../utils/use-track-moments';
 
 const MAX_WEB_COVER_BYTES = 15 * 1024 * 1024;
 const ALLOWED_WEB_COVER_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -747,37 +754,47 @@ export function NowPlayingPage() {
   const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const [isManualScrolling, setIsManualScrolling] = useState(false);
+  const manualScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isTouchDraggingLyricsRef = useRef(false);
+  const programmaticScrollUntilRef = useRef(0);
 
   const rightTabSafe = ui.nowPlayingRightTab;
 
   useEffect(() => {
     if (
-      isFocusMode ||
+      !isStandardMode ||
       rightTabSafe !== 'lyrics' ||
       !isLrcLyrics ||
       isManualScrolling ||
-      !activeLineRef.current ||
-      !lyricsContainerRef.current
+      isTouchDraggingLyricsRef.current
     ) {
       return;
     }
-    const container = lyricsContainerRef.current;
-    const activeEl = activeLineRef.current;
-    const containerRect = container.getBoundingClientRect();
-    const activeRect = activeEl.getBoundingClientRect();
-    const targetTop =
-      container.scrollTop +
-      (activeRect.top - containerRect.top) -
-      containerRect.height * 0.42 +
-      activeRect.height / 2;
-
-    container.scrollTo({
-      top: Math.max(0, targetTop),
-      behavior: policy.reducedMotionEffective ? 'auto' : 'smooth',
+    const raf = requestAnimationFrame(() => {
+      const container = lyricsContainerRef.current;
+      const activeEl = activeLineRef.current;
+      if (!container || !activeEl) return;
+      const containerRect = container.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
+      const targetTop = computeCenteredLyricScrollTop({
+        containerScrollTop: container.scrollTop,
+        containerTop: containerRect.top,
+        containerHeight: containerRect.height,
+        activeTop: activeRect.top,
+        activeHeight: activeRect.height,
+        scrollHeight: container.scrollHeight,
+      });
+      programmaticScrollUntilRef.current = performance.now() + 450;
+      container.scrollTo({
+        top: targetTop,
+        behavior: policy.reducedMotionEffective ? 'auto' : 'smooth',
+      });
     });
+    return () => cancelAnimationFrame(raf);
   }, [
     activeLyricIndex,
-    isFocusMode,
+    lyricGroups.length,
+    isStandardMode,
     rightTabSafe,
     isLrcLyrics,
     isManualScrolling,
@@ -785,15 +802,28 @@ export function NowPlayingPage() {
   ]);
 
   useEffect(() => {
-    if (!isFocusMode && rightTabSafe === 'lyrics') {
+    if (isStandardMode && rightTabSafe === 'lyrics') {
       setIsManualScrolling(false);
     }
-  }, [isFocusMode, rightTabSafe]);
+  }, [isStandardMode, rightTabSafe]);
 
   useEffect(() => {
     setIsManualScrolling(false);
+    isTouchDraggingLyricsRef.current = false;
+    if (manualScrollTimerRef.current) {
+      clearTimeout(manualScrollTimerRef.current);
+      manualScrollTimerRef.current = null;
+    }
     setIsMoreOpen(false);
   }, [activeTrackId]);
+
+  useEffect(() => {
+    return () => {
+      if (manualScrollTimerRef.current) {
+        clearTimeout(manualScrollTimerRef.current);
+      }
+    };
+  }, []);
 
   // Modals & Menus
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -837,6 +867,12 @@ export function NowPlayingPage() {
   const [lyricsDraftFormat, setLyricsDraftFormat] = useState<'lrc' | 'txt'>('lrc');
   const [lyricsImportEncoding, setLyricsImportEncoding] = useState<LyricsEncodingOption>('auto');
   const [isMetadataModalOpen, setIsMetadataModalOpen] = useState(false);
+  const [isMomentsSheetOpen, setIsMomentsSheetOpen] = useState(false);
+  const trackMoments = useTrackMoments(
+    activeTrackId || null,
+    activeTrackId ? `track:${activeTrackId}` : '',
+    Math.round((activeDurationSec || 0) * 1000),
+  );
   const [isSavingMeta, setIsSavingMeta] = useState(false);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1166,9 +1202,51 @@ export function NowPlayingPage() {
     }
   };
 
-  const snapBackToLyrics = useCallback(() => setIsManualScrolling(false), []);
-  const handleVinylSeek = useCallback((nextSec: number) => uiStore.seek(nextSec), []);
-  const handleManualLyricsScroll = useCallback(() => setIsManualScrolling(true), []);
+  const scheduleLyricsAutoResume = useCallback(() => {
+    if (manualScrollTimerRef.current) {
+      clearTimeout(manualScrollTimerRef.current);
+    }
+    manualScrollTimerRef.current = setTimeout(() => {
+      manualScrollTimerRef.current = null;
+      if (!isTouchDraggingLyricsRef.current) {
+        setIsManualScrolling(false);
+      }
+    }, LYRICS_MANUAL_SCROLL_RESUME_MS);
+  }, []);
+
+  const snapBackToLyrics = useCallback(() => {
+    if (manualScrollTimerRef.current) {
+      clearTimeout(manualScrollTimerRef.current);
+      manualScrollTimerRef.current = null;
+    }
+    isTouchDraggingLyricsRef.current = false;
+    setIsManualScrolling(false);
+  }, []);
+
+  const handleVinylSeek = useCallback((nextSec: number) => {
+    uiStore.seek(nextSec);
+    snapBackToLyrics();
+  }, [snapBackToLyrics]);
+
+  const handleManualLyricsScroll = useCallback(() => {
+    if (performance.now() < programmaticScrollUntilRef.current) return;
+    setIsManualScrolling(true);
+    scheduleLyricsAutoResume();
+  }, [scheduleLyricsAutoResume]);
+
+  const handleManualLyricsScrollStart = useCallback(() => {
+    isTouchDraggingLyricsRef.current = true;
+    if (manualScrollTimerRef.current) {
+      clearTimeout(manualScrollTimerRef.current);
+      manualScrollTimerRef.current = null;
+    }
+    setIsManualScrolling(true);
+  }, []);
+
+  const handleManualLyricsScrollEnd = useCallback(() => {
+    isTouchDraggingLyricsRef.current = false;
+    scheduleLyricsAutoResume();
+  }, [scheduleLyricsAutoResume]);
   const handleSeekToLyricLine = useCallback((timeSec: number) => {
     uiStore.seek(timeSec);
     setIsManualScrolling(false);
@@ -1948,6 +2026,21 @@ export function NowPlayingPage() {
               <Upload className="h-4 w-4 text-[var(--text-secondary)]" />
               <span>Nhập file lời (.lrc / .txt)</span>
             </button>
+            {trackMoments.enabled && (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="np-menu-moments-btn"
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  setIsMomentsSheetOpen(true);
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[var(--text-primary)] transition hover:bg-[var(--surface-hover)]"
+              >
+                <Bookmark className="h-4 w-4 text-[var(--text-secondary)]" />
+                <span>Moments ({trackMoments.moments.length})</span>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -2346,6 +2439,8 @@ export function NowPlayingPage() {
               lyricsContainerRef={lyricsContainerRef}
               activeLineRef={activeLineRef}
               onManualScroll={handleManualLyricsScroll}
+              onManualScrollStart={handleManualLyricsScrollStart}
+              onManualScrollEnd={handleManualLyricsScrollEnd}
               onSeekToLine={handleSeekToLyricLine}
               onResyncLyrics={snapBackToLyrics}
               onOpenLyricsEditor={openLyricsEditorModal}
@@ -2956,7 +3051,7 @@ export function NowPlayingPage() {
                 ? `padding-left ${policy.sidebarTransitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
                 : 'none',
           }}
-          className="relative z-30 h-12 w-full shrink-0 overflow-hidden px-5 sm:h-16 lg:px-7"
+          className="relative z-30 h-12 w-full shrink-0 overflow-hidden px-0 sm:h-16"
         >
           <NveSpectrumCanvas
             variant="horizontal"
@@ -3339,10 +3434,49 @@ export function NowPlayingPage() {
           }
         }}
       />
+
+      {trackMoments.enabled && isMomentsSheetOpen && (
+        <LiveMomentsSheet
+          open={isMomentsSheetOpen}
+          trackTitle={activeTitle}
+          trackArtist={activeArtist}
+          artworkUrl={activeCoverUrl}
+          accentHex={adaptiveTheme.focusAccentHex}
+          moments={trackMoments.moments}
+          onClose={() => setIsMomentsSheetOpen(false)}
+          onSaveCurrentMoment={(ms, label) => {
+            void trackMoments.saveMoment(ms, label).then(() => {
+              uiStore.showToast('Đã lưu Moment');
+            });
+          }}
+          onJumpToMoment={(m) => {
+            uiStore.seek(m.timestampMs / 1000);
+            setIsMomentsSheetOpen(false);
+          }}
+          onRenameMoment={(id, nextLabel) => void trackMoments.renameMoment(id, nextLabel)}
+          onDeleteMoment={(id) => void trackMoments.deleteMoment(id)}
+        />
+      )}
     </div>
   );
 }
 
 function resultErrorFallback(err: string): string {
   return err || 'Không thể cập nhật ảnh bìa';
+}
+
+function LiveMomentsSheet(
+  props: Omit<ComponentProps<typeof MomentsSheet>, 'currentTimeMs' | 'onSaveCurrentMoment'> & {
+    onSaveCurrentMoment: (timestampMs: number, label: string) => void;
+  },
+) {
+  const sec = usePlaybackTimeSeconds();
+  const currentTimeMs = Math.round((sec || 0) * 1000);
+  return (
+    <MomentsSheet
+      {...props}
+      currentTimeMs={currentTimeMs}
+      onSaveCurrentMoment={(label) => props.onSaveCurrentMoment(currentTimeMs, label)}
+    />
+  );
 }

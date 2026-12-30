@@ -54,7 +54,7 @@ fn migrates_real_m00_v13_clone_with_100pct_logical_parity_and_idempotency() {
         .expect("migrate M00 v13 clone");
     assert!(rep.source_untouched);
     assert_eq!(rep.source_schema_version, 13);
-    assert_eq!(rep.target_schema_version, 15);
+    assert_eq!(rep.target_schema_version, not_storage::migrations::CURRENT_SCHEMA_VERSION);
     assert!(rep.integrity_ok);
     assert_eq!(rep.foreign_key_violations, 0);
     assert!(rep.track_ids_exact);
@@ -69,7 +69,7 @@ fn migrates_real_m00_v13_clone_with_100pct_logical_parity_and_idempotency() {
     assert_eq!(summary.playlist_count, 5);
     assert_eq!(summary.favorite_count, 3);
     assert_eq!(summary.history_count, 1129);
-    assert_eq!(summary.schema_version, 15);
+    assert_eq!(summary.schema_version, not_storage::migrations::CURRENT_SCHEMA_VERSION);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn migrates_v14_additive_and_mixed_remote_playlists_and_backup_restores_cleanly(
     let rep = migrate_database_to_isolated_target(&v14_src, &target, &mig_backup)
         .expect("migrate v14 clone");
     assert_eq!(rep.source_schema_version, 14);
-    assert_eq!(rep.target_schema_version, 15);
+    assert_eq!(rep.target_schema_version, not_storage::migrations::CURRENT_SCHEMA_VERSION);
     assert!(rep.source_untouched);
 
     // Create full backup + session sidecar and restore into a third isolated profile

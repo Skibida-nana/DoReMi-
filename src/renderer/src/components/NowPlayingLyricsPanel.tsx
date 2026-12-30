@@ -16,6 +16,8 @@ interface NowPlayingLyricsPanelProps {
   lyricsContainerRef: RefObject<HTMLDivElement | null>;
   activeLineRef: RefObject<HTMLButtonElement | null>;
   onManualScroll: () => void;
+  onManualScrollStart?: () => void;
+  onManualScrollEnd?: () => void;
   onSeekToLine: (timeSec: number) => void;
   onResyncLyrics: () => void;
   onOpenLyricsEditor: () => void;
@@ -40,6 +42,8 @@ export const NowPlayingLyricsPanel = memo(function NowPlayingLyricsPanel({
   lyricsContainerRef,
   activeLineRef,
   onManualScroll,
+  onManualScrollStart,
+  onManualScrollEnd,
   onSeekToLine,
   onResyncLyrics,
   onOpenLyricsEditor,
@@ -63,12 +67,15 @@ export const NowPlayingLyricsPanel = memo(function NowPlayingLyricsPanel({
           <div
             ref={lyricsContainerRef}
             onWheel={onManualScroll}
+            onTouchStart={onManualScrollStart ?? onManualScroll}
             onTouchMove={onManualScroll}
+            onTouchEnd={onManualScrollEnd}
+            onTouchCancel={onManualScrollEnd}
             data-testid="lyrics-scroll-region"
             className="flex-1 overflow-y-auto overflow-x-hidden pr-3"
             style={{
-              paddingTop: '14%',
-              paddingBottom: '26%',
+              paddingTop: '46%',
+              paddingBottom: '48%',
               maskImage:
                 'linear-gradient(180deg, transparent 0%, black 8%, black 82%, transparent 98%)',
               WebkitMaskImage:

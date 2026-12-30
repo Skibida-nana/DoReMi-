@@ -304,6 +304,10 @@ pub fn run() {
         m02_fixtures_dir,
         connect_host: connect_host.clone(),
         startup_url_query: flags.url_query.clone(),
+        experimental_gates: Mutex::new(commands::ExperimentalGatesState {
+            moments_mvp: env::var("NOT_ENABLE_MOMENTS_MVP").is_ok_and(|v| v == "1"),
+            adaptive_library_mvp: env::var("NOT_ENABLE_ADAPTIVE_LIBRARY_MVP").is_ok_and(|v| v == "1"),
+        }),
     };
 
     if flags.auto_start_host {
@@ -609,6 +613,13 @@ pub fn run() {
             commands::audio_verify_reference,
             commands::audio_get_waveform,
             commands::security_probe_isolation_guard,
+            commands::get_experimental_gates,
+            commands::set_experimental_gates,
+            commands::moments_list,
+            commands::moments_create,
+            commands::moments_update,
+            commands::moments_delete,
+            commands::resolve_track_content_hash,
             m03::audio_transport,
             m03::audio_list_eq_presets,
             m03::audio_set_eq_enabled,

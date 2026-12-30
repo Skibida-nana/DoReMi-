@@ -1,0 +1,6 @@
+metric,platform,phase,baseline_value,candidate_value,delta_pct,unit,notes
+win_smoke_startup,windows,M06_M07_post_edit,422.69,412.35,-2.45,ms,not-2-m06-final-m07-mvp.exe --smoke
+android_cold_startup,android,M06_M07_post_edit,2060,1366,-33.69,ms,adb shell am start -W COLD on NOT_Phone_QA (10117 -> 10118)
+android_total_pss,android,M06_M07_post_edit,122297,131325,+7.38,KB,adb shell dumpsys meminfo TOTAL PSS (<10% threshold)
+android_gfx_p50_frame_cold,android,M06_M07_post_edit,550,350,-36.36,ms,adb shell dumpsys gfxinfo cold startup 50th percentile (SwiftShader)
+android_gfx_p95_frame_cold,android,M06_M07_post_edit,2950,2350,-20.34,ms,adb shell dumpsys gfxinfo cold startup 95th percentile (SwiftShader)

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { GoogleDriveSettingsSection } from '../components/cloud/GoogleDriveSettingsSection';
+import { M07ExperimentalUatSection } from '../components/M07ExperimentalUatSection';
 import {
   Activity,
   AlertTriangle,
@@ -1916,6 +1917,8 @@ function PlaybackDiagnosticsPanel({
           Phiên ghi đã chạm ngưỡng giới hạn an toàn bộ nhớ ({snap.warningCode === 'SESSION_TIME_LIMIT' ? 'tối đa 15 phút' : 'tối đa 1.024 sự kiện'}; gộp {snap.coalescedEventCount}, lược bớt {snap.droppedEventCount} mẫu lặp). Các mốc chuyển bài và trạng thái chính vẫn được ưu tiên giữ lại.
         </div>
       )}
+
+      <M07ExperimentalUatSection accentHex={uiStore.getUserAccentPalette().activeHex} />
 
       {/* Quick Read-Only Runtime Policy Summary for Vinyl Troubleshooting */}
       <div

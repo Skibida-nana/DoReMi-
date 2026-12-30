@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { NveSpectrumStyle, UiQualityPreset } from '../../../shared/types/stage5';
-import { playerActions } from '../stores/player-store';
+import { playerActions, usePlaybackStatus, usePlaybackTrackId } from '../stores/player-store';
 import {
-  BoundedAudioTelemetrySession,
+  continuousSpectrumState,
   computeFluidWaveContour,
+  computeHorizontalBarLayout,
   computeMirroredSpectrumNormRange,
   computeSpectrumRingGeometry,
   sampleInterpolatedSpectrumBar,
@@ -53,6 +54,9 @@ export interface NveSpectrumRuntimeDiagnostics {
   canvasWidth: number;
   canvasHeight: number;
   baseRadiusPx: number;
+  renderedBarCount?: number;
+  lastBarRightEdgePx?: number;
+  rightQuarterNonZeroBins?: number;
 }
 
 /**
@@ -80,9 +84,12 @@ export function NveSpectrumCanvas({
   className = '',
   testId = 'nve-spectrum-canvas',
 }: NveSpectrumCanvasProps) {
+  const trackId = usePlaybackTrackId();
+  const status = usePlaybackStatus();
+  const stopped = status === 'idle' || status === 'ended' || status === 'error';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const smoothedRef = useRef<Float32Array>(new Float32Array(128));
-  const fluidSmoothedRef = useRef<Float32Array>(new Float32Array(128));
+  const smoothedRef = useRef(new Float32Array(0));
+  const fluidSmoothedRef = useRef(new Float32Array(0));
 
   const barCount =
     variant === 'horizontal'
@@ -132,19 +139,17 @@ export function NveSpectrumCanvas({
     barCount,
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    continuousSpectrumState.syncPlayback(trackId, stopped);
     const canvas = canvasRef.current;
     if (!canvas || !visible) {
       return;
     }
 
-    const session = new BoundedAudioTelemetrySession(256);
-    if (smoothedRef.current.length !== barCount) {
-      smoothedRef.current = new Float32Array(barCount);
-    }
-    if (fluidSmoothedRef.current.length !== barCount) {
-      fluidSmoothedRef.current = new Float32Array(barCount);
-    }
+    const { session, release } = continuousSpectrumState.acquire();
+    const seed = continuousSpectrumState.seed(barCount, variant);
+    smoothedRef.current = seed.bands;
+    fluidSmoothedRef.current = seed.fluid;
 
     let rafId = 0;
     let active = true;
@@ -192,6 +197,8 @@ export function NveSpectrumCanvas({
       let sumNorm = 0;
       let saturatedBins = 0;
 
+      // A layout handoff can precede the next FFT read. Paint the saved envelope at full level.
+      const keepSeed = frameCount === 0 && props.isPlaying && !sample.available;
       for (let i = 0; i < props.barCount; i += 1) {
         let targetVal = 0;
         if (sample.available && sample.binCount > 0) {
@@ -252,7 +259,7 @@ export function NveSpectrumCanvas({
               : targetVal > prev
                 ? 0.56
                 : 0.18;
-        const next = prev + (targetVal - prev) * coeff;
+        const next = keepSeed ? prev : prev + (targetVal - prev) * coeff;
         smoothed[i] = next < 0.004 ? 0 : next;
         sumNorm += smoothed[i];
         sumSqNorm += smoothed[i] * smoothed[i];
@@ -267,16 +274,31 @@ export function NveSpectrumCanvas({
             : targetVal > prevFluid
               ? 0.38
               : 0.13;
-        const nextFluid = prevFluid + (targetVal - prevFluid) * fluidCoeff;
+        const nextFluid = keepSeed ? prevFluid : prevFluid + (targetVal - prevFluid) * fluidCoeff;
         fluidSmoothed[i] = nextFluid < 0.004 ? 0 : nextFluid;
         if (fluidSmoothed[i] > fluidMaxNorm) fluidMaxNorm = fluidSmoothed[i];
 
         if (smoothed[i] > 0 || fluidSmoothed[i] > 0) hasResidual = true;
       }
 
+      if (props.spectrumEnabled && !props.pureAudioRequested && !props.reducedMotion && !props.isHidden) {
+        continuousSpectrumState.publish(variant, smoothed, fluidSmoothed, maxVal, performance.now());
+      }
       const ringGeom = computeSpectrumRingGeometry(variant, props.radiusPx);
       frameCount += 1;
       if (sample.available) readOkCount += 1;
+
+      const horizLayout =
+        variant === 'orbital-horizontal'
+          ? computeHorizontalBarLayout(width, props.barCount, 1.6, 1.8, 48)
+          : variant === 'horizontal'
+            ? computeHorizontalBarLayout(width, props.barCount, 1.5, 2.2, 36)
+            : null;
+      const rightStartIdx = Math.floor(props.barCount * 0.75);
+      let rightQuarterNonZeroBins = 0;
+      for (let idx = rightStartIdx; idx < props.barCount; idx += 1) {
+        if ((smoothed[idx] ?? 0) > 0) rightQuarterNonZeroBins += 1;
+      }
 
       if (typeof window !== 'undefined' && frameCount % 15 === 1) {
         const meanNorm = props.barCount > 0 ? sumNorm / props.barCount : 0;
@@ -304,6 +326,9 @@ export function NveSpectrumCanvas({
           canvasWidth: width,
           canvasHeight: height,
           baseRadiusPx: ringGeom.baseRadiusPx,
+          renderedBarCount: horizLayout?.renderBars ?? props.barCount,
+          lastBarRightEdgePx: horizLayout ? Number(horizLayout.lastBarRightEdgePx.toFixed(2)) : width,
+          rightQuarterNonZeroBins,
         };
       }
 
@@ -311,10 +336,6 @@ export function NveSpectrumCanvas({
       ctx.clearRect(0, 0, width, height);
 
       if (!props.spectrumEnabled || props.pureAudioRequested || props.reducedMotion) {
-        smoothed.fill(0);
-        fluidSmoothed.fill(0);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, width, height);
         return;
       }
       if (!sample.available && !hasResidual) {
@@ -349,26 +370,32 @@ export function NveSpectrumCanvas({
       if (variant === 'orbital-horizontal') {
         const axisY = props.centerY > 0 ? props.centerY : height * 0.43;
         const maxExtend = Math.min(Math.round(height * 0.17), 136) * clampedIntensity;
-        const gap = 1.6;
-        const barWidth = Math.max(1.4, (width - gap * (props.barCount - 1)) / props.barCount);
+        const { renderBars, barWidth, gap } = horizLayout!;
 
-        // Crisp, distinct mirrored vertical energy bars around the vinyl centerline
-        for (let i = 0; i < props.barCount; i += 1) {
-          const mag = smoothed[i] ?? 0;
+        // Crisp, distinct mirrored vertical energy bars spanning full width symmetrically
+        for (let i = 0; i < renderBars; i += 1) {
+          const exactIdx = (i / Math.max(1, renderBars - 1)) * (props.barCount - 1);
+          const lo = Math.floor(exactIdx);
+          const hi = Math.min(props.barCount - 1, lo + 1);
+          const frac = exactIdx - lo;
+          const mag = (smoothed[lo] ?? 0) * (1 - frac) + (smoothed[hi] ?? 0) * frac;
           const halfH = Math.max(1.5, mag * maxExtend);
           const x = i * (barWidth + gap);
           ctx.globalAlpha = 0.28 + mag * 0.66;
           ctx.fillRect(x, axisY - halfH, barWidth, halfH * 2);
         }
       } else if (variant === 'horizontal') {
-        const gap = 1.5;
-        const barWidth = Math.max(2, (width - gap * (props.barCount - 1)) / props.barCount);
+        const { renderBars, barWidth, gap } = horizLayout!;
         const maxBarH = Math.max(12, height - 4);
 
         if (drawBars) {
           const barAlphaScale = props.styleMode === 'hybrid' ? 0.55 : 1;
-          for (let i = 0; i < props.barCount; i += 1) {
-            const mag = smoothed[i] ?? 0;
+          for (let i = 0; i < renderBars; i += 1) {
+            const exactIdx = (i / Math.max(1, renderBars - 1)) * (props.barCount - 1);
+            const lo = Math.floor(exactIdx);
+            const hi = Math.min(props.barCount - 1, lo + 1);
+            const frac = exactIdx - lo;
+            const mag = (smoothed[lo] ?? 0) * (1 - frac) + (smoothed[hi] ?? 0) * frac;
             const barH = Math.max(3, mag * maxBarH);
             const x = i * (barWidth + gap);
             const y = height - barH;
@@ -482,18 +509,25 @@ export function NveSpectrumCanvas({
       ctx.restore();
     };
 
-    rafId = requestAnimationFrame(drawFrame);
+    drawFrame();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (!active) return;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(drawFrame);
+      });
+      resizeObserver.observe(canvas);
+    }
 
     return () => {
       active = false;
+      resizeObserver?.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
-      const cleanupCtx = canvas.getContext('2d');
-      if (cleanupCtx) {
-        cleanupCtx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-      session.dispose();
+      release();
     };
-  }, [visible, variant, styleMode, barCount, isPlaying, isHidden, spectrumEnabled, pureAudioRequested, reducedMotion]);
+  }, [trackId, stopped, visible, variant, styleMode, barCount, isPlaying, isHidden, spectrumEnabled, pureAudioRequested, reducedMotion]);
 
   if (!visible) {
     return null;

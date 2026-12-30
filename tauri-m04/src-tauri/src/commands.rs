@@ -14,6 +14,13 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::isolation::{IsolatedProfilePaths, assert_path_isolated};
 
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExperimentalGatesState {
+    pub moments_mvp: bool,
+    pub adaptive_library_mvp: bool,
+}
+
 pub struct AppRuntimeState {
     pub selected_audio_paths: Mutex<HashSet<PathBuf>>,
     pub pending_external_files: Mutex<Vec<String>>,
@@ -35,6 +42,7 @@ pub struct AppRuntimeState {
     pub m02_fixtures_dir: PathBuf,
     pub connect_host: Arc<crate::m05::ConnectHostManager>,
     pub startup_url_query: Option<String>,
+    pub experimental_gates: Mutex<ExperimentalGatesState>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -501,4 +509,81 @@ pub fn audio_get_waveform(path: String, bins: Option<usize>, state: State<'_, Ap
 pub fn security_probe_isolation_guard(candidate_path: String) -> Result<String, String> {
     assert_path_isolated(Path::new(&candidate_path))?;
     Ok("ALLOWED_ISOLATED".into())
+}
+
+#[tauri::command]
+pub fn get_experimental_gates(state: State<'_, AppRuntimeState>) -> ExperimentalGatesState {
+    state.experimental_gates.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn set_experimental_gates(
+    moments_mvp: Option<bool>,
+    adaptive_library_mvp: Option<bool>,
+    state: State<'_, AppRuntimeState>,
+) -> ExperimentalGatesState {
+    let mut guard = state.experimental_gates.lock().unwrap();
+    if let Some(m) = moments_mvp {
+        guard.moments_mvp = m;
+    }
+    if let Some(a) = adaptive_library_mvp {
+        guard.adaptive_library_mvp = a;
+    }
+    guard.clone()
+}
+
+#[tauri::command]
+pub fn moments_list(
+    track_id: Option<String>,
+    state: State<'_, AppRuntimeState>,
+) -> Result<Vec<not_storage::repositories::TrackMomentDto>, String> {
+    if !state.experimental_gates.lock().unwrap().moments_mvp {
+        return Err("FEATURE_DISABLED: momentsMvp".into());
+    }
+    not_storage::repositories::list_moments(&state.storage, track_id.as_deref(), false)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn moments_create(
+    input: not_storage::repositories::TrackMomentInput,
+    state: State<'_, AppRuntimeState>,
+) -> Result<not_storage::repositories::TrackMomentDto, String> {
+    if !state.experimental_gates.lock().unwrap().moments_mvp {
+        return Err("FEATURE_DISABLED: momentsMvp".into());
+    }
+    not_storage::repositories::create_moment(&state.storage, input).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn moments_update(
+    id: String,
+    label: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<bool, String> {
+    if !state.experimental_gates.lock().unwrap().moments_mvp {
+        return Err("FEATURE_DISABLED: momentsMvp".into());
+    }
+    not_storage::repositories::update_moment(&state.storage, &id, &label)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn moments_delete(id: String, state: State<'_, AppRuntimeState>) -> Result<bool, String> {
+    if !state.experimental_gates.lock().unwrap().moments_mvp {
+        return Err("FEATURE_DISABLED: momentsMvp".into());
+    }
+    not_storage::repositories::delete_moment(&state.storage, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn resolve_track_content_hash(
+    track_id: String,
+    state: State<'_, AppRuntimeState>,
+) -> Result<Option<String>, String> {
+    if !state.experimental_gates.lock().unwrap().adaptive_library_mvp {
+        return Err("FEATURE_DISABLED: adaptiveLibraryMvp".into());
+    }
+    not_storage::repositories::compute_or_get_content_sha256(&state.storage, &track_id)
+        .map_err(|e| e.to_string())
 }

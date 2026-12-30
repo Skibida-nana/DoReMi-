@@ -1130,11 +1130,11 @@ export const VinylTurntable = memo(function VinylTurntable({
                       'radial-gradient(circle at 30% 24%, rgba(255,255,255,0.2) 0%, transparent 52%, rgba(0,0,0,0.3) 100%)',
                   }}
                 />
-                {/* Layer 6: Center Spindle Hole & Machined Pin (60% diameter of original 15% -> 9%) */}
+                {/* Layer 6: Center Spindle Hole & Machined Pin (shrunk from 9% -> 5%) */}
                 <div
                   data-testid="vinyl-center-spindle"
-                  data-spindle-diameter-pct="9"
-                  className="pointer-events-none absolute top-1/2 left-1/2 flex h-[9%] w-[9%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/45 bg-[#12141A] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]"
+                  data-spindle-diameter-pct="5"
+                  className="pointer-events-none absolute top-1/2 left-1/2 flex h-[5%] w-[5%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/45 bg-[#12141A] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]"
                 >
                   <div
                     data-testid="vinyl-center-pin"

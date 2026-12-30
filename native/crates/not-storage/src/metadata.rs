@@ -70,6 +70,21 @@ fn clean_opt(s: Option<&str>) -> Option<String> {
         .map(ToString::to_string)
 }
 
+pub fn extract_embedded_lyrics_only(path: &Path) -> Option<String> {
+    let tagged = Probe::open(path).ok()?.read().ok()?;
+    if let Some(tag) = tagged.primary_tag()
+        && let Some(lyr) = clean_opt(tag.get_string(&ItemKey::Lyrics))
+    {
+        return Some(lyr);
+    }
+    for tag in tagged.tags() {
+        if let Some(lyr) = clean_opt(tag.get_string(&ItemKey::Lyrics)) {
+            return Some(lyr);
+        }
+    }
+    None
+}
+
 fn codec_name(c: Codec) -> &'static str {
     match c {
         Codec::Flac => "FLAC",

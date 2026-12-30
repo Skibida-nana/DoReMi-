@@ -89,6 +89,23 @@ pub struct RequestAuditEntry {
     pub device_id: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostMomentRecord {
+    pub id: String,
+    pub track_id: String,
+    pub recording_identity: String,
+    pub edition_signature: Option<String>,
+    pub timestamp_ms: i64,
+    pub track_duration_ms: i64,
+    pub label: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub revision: i64,
+    pub deleted_at: Option<String>,
+    pub source_device_id: Option<String>,
+}
+
 pub struct HostInner {
     pub identity_path: PathBuf,
     pub identity: HostIdentity,
@@ -105,6 +122,8 @@ pub struct HostInner {
     pub catalog: Arc<dyn CatalogProvider>,
     pub streams: ActiveStreamRegistry,
     pub audit: Vec<RequestAuditEntry>,
+    pub moments_mvp_enabled: bool,
+    pub moments: std::collections::HashMap<String, HostMomentRecord>,
 }
 
 impl HostInner {
@@ -263,6 +282,8 @@ impl ConnectHostServer {
             catalog,
             streams: ActiveStreamRegistry::default(),
             audit: Vec::new(),
+            moments_mvp_enabled: std::env::var("NOT_ENABLE_MOMENTS_MVP").is_ok_and(|v| v == "1"),
+            moments: std::collections::HashMap::new(),
         }));
 
         let app = build_router(inner.clone());
@@ -691,6 +712,8 @@ fn build_router(state: Arc<RwLock<HostInner>>) -> Router {
         .route("/api/v1/playback/shuffle", post(handle_playback_shuffle))
         .route("/api/v1/playback/recommendations", post(handle_playback_shuffle))
         .route("/api/v1/playback/session", post(handle_playback_session))
+        .route("/api/v1/moments", get(handle_list_moments))
+        .route("/api/v1/moments/sync", post(handle_sync_moments))
         .route("/api/v1/stream/{track_id}", get(handle_stream).head(handle_stream))
         .fallback(handle_not_found)
         .layer(middleware::from_fn(lan_only_middleware))
@@ -1163,6 +1186,7 @@ async fn handle_track_artwork(
             if inm.is_some_and(|v| v == quoted_etag || v.trim_matches('"') == etag) {
                 return Response::builder()
                     .status(StatusCode::NOT_MODIFIED)
+                    .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                     .header(header::ETAG, &quoted_etag)
                     .header(header::CACHE_CONTROL, "private, max-age=86400")
                     .body(Body::empty())
@@ -1171,6 +1195,7 @@ async fn handle_track_artwork(
             Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, mime)
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
                 .header(header::ETAG, &quoted_etag)
                 .header(header::CACHE_CONTROL, "private, max-age=86400")
                 .header("x-not-artwork-size", if is_thumb { "thumb" } else { "full" })
@@ -1206,6 +1231,7 @@ async fn handle_track_lyrics(
             "format": lyrics.format,
             "content": lyrics.content,
             "lyrics": lyrics.content,
+            "rawContent": lyrics.content,
         })),
         None => json_error(StatusCode::NOT_FOUND, "LYRICS_NOT_FOUND", "No lyrics available"),
     }
@@ -1349,6 +1375,100 @@ async fn handle_stream(
         return json_error(StatusCode::NOT_FOUND, "TRACK_NOT_FOUND", "Track not found");
     };
     stream_file_response(&method, &headers, &track.file_path, cancel_rx).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MomentsQueryParams {
+    track_id: Option<String>,
+    since_revision: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MomentsSyncPayload {
+    items: Vec<HostMomentRecord>,
+}
+
+async fn handle_list_moments(
+    State(state): State<Arc<RwLock<HostInner>>>,
+    headers: HeaderMap,
+    Query(params): Query<MomentsQueryParams>,
+) -> Response {
+    let mut guard = state.write().unwrap();
+    let auth = match authenticate_bearer(&headers, &mut guard.identity) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if !guard.moments_mvp_enabled {
+        guard.record_audit("GET", "/api/v1/moments", 403, Some(auth.device_id));
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "FEATURE_DISABLED",
+            "NỐT Moments MVP is disabled on this Host.",
+        );
+    }
+    let min_rev = params.since_revision.unwrap_or(0);
+    let mut items: Vec<HostMomentRecord> = guard
+        .moments
+        .values()
+        .filter(|m| {
+            m.revision >= min_rev
+                && params
+                    .track_id
+                    .as_deref()
+                    .is_none_or(|tid| m.track_id == tid)
+        })
+        .cloned()
+        .collect();
+    items.sort_by_key(|m| m.timestamp_ms);
+    guard.record_audit("GET", "/api/v1/moments", 200, Some(auth.device_id));
+    json_ok(serde_json::json!({ "items": items }))
+}
+
+async fn handle_sync_moments(
+    State(state): State<Arc<RwLock<HostInner>>>,
+    headers: HeaderMap,
+    Json(payload): Json<MomentsSyncPayload>,
+) -> Response {
+    let mut guard = state.write().unwrap();
+    let auth = match authenticate_bearer(&headers, &mut guard.identity) {
+        Ok(a) => a,
+        Err(resp) => return resp,
+    };
+    if !guard.moments_mvp_enabled {
+        guard.record_audit("POST", "/api/v1/moments/sync", 403, Some(auth.device_id));
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "FEATURE_DISABLED",
+            "NỐT Moments MVP is disabled on this Host.",
+        );
+    }
+    for item in payload.items {
+        if item.id.trim().is_empty() || item.recording_identity.trim().is_empty() || item.timestamp_ms < 0 {
+            continue;
+        }
+        match guard.moments.get(&item.id) {
+            None => {
+                guard.moments.insert(item.id.clone(), item);
+            }
+            Some(cur) => {
+                if cur.deleted_at.is_some() && item.deleted_at.is_none() && item.revision <= cur.revision {
+                    continue;
+                }
+                let wins = item.revision > cur.revision
+                    || (item.revision == cur.revision && item.deleted_at.is_some() && cur.deleted_at.is_none())
+                    || (item.revision == cur.revision && item.updated_at > cur.updated_at);
+                if wins {
+                    guard.moments.insert(item.id.clone(), item);
+                }
+            }
+        }
+    }
+    let mut all: Vec<HostMomentRecord> = guard.moments.values().cloned().collect();
+    all.sort_by_key(|m| m.timestamp_ms);
+    guard.record_audit("POST", "/api/v1/moments/sync", 200, Some(auth.device_id));
+    json_ok(serde_json::json!({ "items": all }))
 }
 
 async fn handle_not_found() -> Response {
