@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicU64, Ordering::SeqCst},
 };
 
@@ -329,6 +329,8 @@ pub struct DspSettings {
     revision: u64,
     spectrum: bool,
     bus: Arc<Bus>,
+    smoothed_mags_32: Mutex<[f64; FFT_SPECTRUM_BARS_32]>,
+    smoothed_mags_64: Mutex<[f64; FFT_SPECTRUM_BARS_64]>,
 }
 
 struct Bus {
@@ -348,6 +350,8 @@ impl Default for DspSettings {
                 meter: Mailbox::new(),
                 rendered: AtomicU64::new(1),
             }),
+            smoothed_mags_32: Mutex::new([0.0; FFT_SPECTRUM_BARS_32]),
+            smoothed_mags_64: Mutex::new([0.0; FFT_SPECTRUM_BARS_64]),
         }
     }
 }
@@ -463,6 +467,12 @@ impl DspSettings {
     }
 
     pub fn render(&mut self, format: PcmFormat, anchor: u64, end: Option<u64>) -> RenderDsp {
+        if let Ok(mut m32) = self.smoothed_mags_32.lock() {
+            m32.fill(0.0);
+        }
+        if let Ok(mut m64) = self.smoothed_mags_64.lock() {
+            m64.fill(0.0);
+        }
         let bus = Arc::new(Bus {
             plan: Mailbox::new(),
             meter: Mailbox::new(),
@@ -526,9 +536,18 @@ impl DspSettings {
         }
 
         // 2. Real 1024-point Hann-windowed radix-2 FFT magnitudes (bins 0..=512)
+        // Calibrated to v1.2.0 WebAudio AnalyserNode ([-88..-8 dBFS], linear smoothing)
         let fft_mags = radix2_fft_magnitudes(&time_samples);
-        let spectrum = map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_32);
-        let spectrum_64 = map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_64);
+        let spectrum = if let Ok(mut prev32) = self.smoothed_mags_32.lock() {
+            map_fft_to_bands_smoothed(&fft_mags, rate, FFT_SPECTRUM_BARS_32, &mut *prev32)
+        } else {
+            map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_32)
+        };
+        let spectrum_64 = if let Ok(mut prev64) = self.smoothed_mags_64.lock() {
+            map_fft_to_bands_smoothed(&fft_mags, rate, FFT_SPECTRUM_BARS_64, &mut *prev64)
+        } else {
+            map_fft_to_bands(&fft_mags, rate, FFT_SPECTRUM_BARS_64)
+        };
 
         let peak = f64::from_bits(words[1]);
         let rms = f64::from_bits(words[2]);
@@ -546,13 +565,23 @@ impl DspSettings {
 }
 
 fn map_fft_to_bands(fft_mags: &[f64], rate: u32, band_count: usize) -> Vec<f64> {
+    let mut fresh = vec![0.0; band_count];
+    map_fft_to_bands_smoothed(fft_mags, rate, band_count, &mut fresh)
+}
+
+fn map_fft_to_bands_smoothed(
+    fft_mags: &[f64],
+    rate: u32,
+    band_count: usize,
+    prev_mags: &mut [f64],
+) -> Vec<f64> {
     if fft_mags.len() < 2 || band_count == 0 {
         return vec![0.0; band_count];
     }
     let max_bin = fft_mags.len() - 1;
     let nyquist = (f64::from(rate).max(8_000.0)) * 0.5;
-    let min_hz = 28.0_f64.max(nyquist / (max_bin as f64 * 1.5));
-    let max_hz = nyquist.min(18_000.0).max(min_hz * 2.0);
+    let min_hz = 36.0_f64.max(nyquist / (max_bin as f64 * 1.5));
+    let max_hz = nyquist.min(16_000.0).max(min_hz * 2.0);
     let bin_hz = nyquist / max_bin as f64;
 
     let mut out = Vec::with_capacity(band_count);
@@ -563,7 +592,7 @@ fn map_fft_to_bands(fft_mags: &[f64], rate: u32, band_count: usize) -> Vec<f64> 
         let f1 = min_hz * (max_hz / min_hz).powf(t1);
         let exact0 = (f0 / bin_hz).clamp(0.5, max_bin as f64);
         let exact1 = (f1 / bin_hz).clamp(exact0, max_bin as f64);
-        let mag = if exact1 - exact0 < 1.0 {
+        let mag = if exact1 - exact0 < 1.5 {
             let center = (exact0 + exact1) * 0.5;
             let lo = (center.floor() as usize).clamp(1, max_bin);
             let hi = (lo + 1).min(max_bin);
@@ -573,24 +602,35 @@ fn map_fft_to_bands(fft_mags: &[f64], rate: u32, band_count: usize) -> Vec<f64> 
             let k0 = (exact0.floor() as usize).clamp(1, max_bin);
             let k1 = (exact1.ceil() as usize).clamp(k0, max_bin);
             let mut peak = 0.0f64;
-            let mut sq_sum = 0.0f64;
+            let mut sum = 0.0f64;
             let count = (k1 - k0 + 1) as f64;
             for &v in &fft_mags[k0..=k1] {
                 if v > peak {
                     peak = v;
                 }
-                sq_sum += v * v;
+                sum += v;
             }
-            let rms = (sq_sum / count).sqrt();
-            0.55 * peak + 0.45 * rms
+            let avg = sum / count;
+            0.62 * peak + 0.38 * avg
         };
-        // Zero-floor silence (< -84 dBFS) and perceptual dBFS mapping [-68..-4 dBFS] preserving crest contrast
-        let val = if mag <= 6.31e-5 {
+        // Scale from Hann 2/N to W3C 1/N and apply linear-domain attack/release before [-88..-8 dBFS]
+        let w3c_mag = mag * 0.5;
+        let prev = prev_mags.get(b).copied().unwrap_or(0.0);
+        let smoothed = if w3c_mag <= 1e-6 && prev <= 1e-6 {
+            0.0
+        } else if w3c_mag > prev {
+            prev * 0.35 + w3c_mag * 0.65
+        } else {
+            prev * 0.62 + w3c_mag * 0.38
+        };
+        if let Some(slot) = prev_mags.get_mut(b) {
+            *slot = if smoothed < 1e-7 { 0.0 } else { smoothed };
+        }
+        let val = if smoothed <= 3.98e-5 {
             0.0
         } else {
-            let db = 20.0 * mag.log10();
-            let norm = ((db + 68.0) / 64.0).clamp(0.0, 1.0);
-            norm.powf(1.18)
+            let db = 20.0 * smoothed.log10();
+            ((db + 88.0) / 80.0).clamp(0.0, 1.0)
         };
         out.push(val);
     }
@@ -727,13 +767,13 @@ mod tests {
         assert!(sil_bands.iter().all(|&v| v == 0.0));
 
         let mut tone = vec![0.0f64; 513];
-        tone[4] = 0.25; // ~ -12 dBFS bass/low-mid peak
-        tone[120] = 0.015; // ~ -36 dBFS upper-mid harmonic
+        tone[4] = 0.30; // w3c=0.15, smoothed=0.0975 (-20.2 dBFS)
+        tone[120] = 0.015; // w3c=0.0075, smoothed=0.004875 (-46.2 dBFS)
         let bands = map_fft_to_bands(&tone, 48_000, 64);
         let peak_band = bands.iter().copied().fold(0.0f64, f64::max);
         let min_band = bands.iter().copied().fold(1.0f64, f64::min);
-        assert!(peak_band > 0.65 && peak_band < 0.98, "expected non-saturated peak band, got {peak_band}");
+        assert!(peak_band > 0.72 && peak_band < 0.98, "expected non-saturated peak band, got {peak_band}");
         assert!(min_band == 0.0, "expected silent bands at 0.0, got {min_band}");
-        assert!(bands.iter().any(|&v| v > 0.15 && v < 0.65), "expected mid-level harmonic contrast");
+        assert!(bands.iter().any(|&v| v > 0.30 && v < 0.70), "expected mid-level harmonic contrast");
     }
 }

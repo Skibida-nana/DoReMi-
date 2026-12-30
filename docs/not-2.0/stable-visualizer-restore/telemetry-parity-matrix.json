@@ -1,0 +1,42 @@
+[
+  {
+    "scenario": "Silence",
+    "v120Max": 0,
+    "restoredMax": 0,
+    "restoredMin": 0,
+    "dynamicSpan": 0,
+    "fluidWaveMax": 0
+  },
+  {
+    "scenario": "Quiet Acoustic (-52..-64 dBFS)",
+    "v120Max": 0.599,
+    "restoredMax": 0.511,
+    "restoredMin": 0.391,
+    "dynamicSpan": 0.12,
+    "fluidWaveMax": 0.504
+  },
+  {
+    "scenario": "Heavy Bass (-16 dBFS sub, -48 dBFS high)",
+    "v120Max": 1,
+    "restoredMax": 0.872,
+    "restoredMin": 0.565,
+    "dynamicSpan": 0.307,
+    "fluidWaveMax": 0.861
+  },
+  {
+    "scenario": "Fast Beat / Climax (-14..-24 dBFS)",
+    "v120Max": 1,
+    "restoredMax": 0.898,
+    "restoredMin": 0.766,
+    "dynamicSpan": 0.132,
+    "fluidWaveMax": 0.897
+  },
+  {
+    "scenario": "Quiet-to-Climax Swell (-54 dBFS -> -15 dBFS)",
+    "v120Max": 1,
+    "restoredMax": 0.855,
+    "restoredMin": 0.696,
+    "dynamicSpan": 0.16,
+    "fluidWaveMax": 0.854
+  }
+]

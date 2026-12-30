@@ -1,0 +1,149 @@
+{
+  "capturedAt": "2026-12-30T15:00:47.630Z",
+  "beforeExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-minibar-stable-restore\\unpacked\\not-2-minibar-stable-restore.exe",
+  "afterExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-stable-visualizer-restore\\windows\\unpacked\\not-2-stable-visualizer-restore.exe",
+  "isolationGuardExit": 91,
+  "smokeExit": 0,
+  "before": {
+    "coldStartMs": 2235,
+    "warmStartMs": 2246,
+    "perfFocusPlayback": null,
+    "perfOrbitalPlayback": null,
+    "results": [
+      {
+        "name": "01-focus-vinyl-dark-1440x900",
+        "readyMs": 2235,
+        "dims": "1456 x 939",
+        "bytes": 2382240,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "focus",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "02-orbital-dark-1440x900",
+        "readyMs": 2246,
+        "dims": "1456 x 939",
+        "bytes": 2005058,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "orbital",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      }
+    ]
+  },
+  "after": {
+    "coldStartMs": 2243,
+    "warmStartMs": 2245,
+    "perfFocusPlayback": {
+      "processCount": 7,
+      "mainWorkingSetMB": 45.45,
+      "mainPrivateMB": 14.43,
+      "treeWorkingSetMB": 591.28,
+      "treePrivateMB": 667.35,
+      "cpuSeconds": 9.297
+    },
+    "perfOrbitalPlayback": {
+      "processCount": 7,
+      "mainWorkingSetMB": 45.34,
+      "mainPrivateMB": 13.19,
+      "treeWorkingSetMB": 596.61,
+      "treePrivateMB": 532.39,
+      "cpuSeconds": 9.094
+    },
+    "results": [
+      {
+        "name": "01-focus-vinyl-dark-1440x900",
+        "readyMs": 2243,
+        "dims": "1456 x 939",
+        "bytes": 2388933,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "focus",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "02-orbital-dark-1440x900",
+        "readyMs": 2245,
+        "dims": "1456 x 939",
+        "bytes": 2029673,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "orbital",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "03-orbital-light-1440x900",
+        "readyMs": 2242,
+        "dims": "1456 x 939",
+        "bytes": 1899954,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "orbital",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "light"
+        }
+      },
+      {
+        "name": "04-now-playing-standard-dark-1440x900",
+        "readyMs": 2244,
+        "dims": "1456 x 939",
+        "bytes": 1561745,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "05-focus-vinyl-fullscreen-1920x1080",
+        "readyMs": 2250,
+        "dims": "1920 x 1080",
+        "bytes": 4011994,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "focus",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "06-minibar-library-dark-1440x900",
+        "readyMs": 2243,
+        "dims": "1456 x 939",
+        "bytes": 330314,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "orbital",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "dark"
+        }
+      }
+    ]
+  }
+}

@@ -1,5 +1,27 @@
 # NEXT_TASK.md — Bộ nhớ tiếp nối công việc
 
+- **NỐT 2.0 — STABLE AUDIO VISUALIZATION RESTORE & DISC CENTER REFINEMENT (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ PRODUCT OWNER NGHIỆM THU):**
+  1. Product Owner cài/chạy bản mới tại [`qa/packaged/not-2.0-stable-visualizer-restore/`](../qa/packaged/not-2.0-stable-visualizer-restore/SHA256SUMS.txt):
+     - Windows Setup: [`NOT-2.0.0-m05.ecosystem-stable-visualizer-restore-setup.exe`](../qa/packaged/not-2.0-stable-visualizer-restore/windows/NOT-2.0.0-m05.ecosystem-stable-visualizer-restore-setup.exe) (hoặc Portable / Unpacked).
+     - Android (**Honor X9e Pro**): [`not-android-stable-visualizer-restore-debug.apk`](../qa/packaged/not-2.0-stable-visualizer-restore/android/not-android-stable-visualizer-restore-debug.apk).
+  2. Thực hiện checklist nghiệm thu trong [`NOT_STABLE_VISUALIZER_RESTORE_REPORT.md`](../docs/not-2.0/stable-visualizer-restore/NOT_STABLE_VISUALIZER_RESTORE_REPORT.md) (Sound Wave vs Sound Fluid trên nhiều thể loại nhạc, tâm đĩa 60% ở Portrait/Landscape/Fullscreen, bảo toàn MiniBar v1.2.0).
+  3. Không tự động commit/push/merge, không chuyển sang **M07**, không đụng `release/v1.2.0/`.
+
+- **NỐT 2.0 — RESTORE v1.2.0 STABLE MINIBAR WAVEFORM & PROGRESS (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ PRODUCT OWNER NGHIỆM THU):**
+  1. Product Owner chạy thử bản đóng gói mới tại [`qa/packaged/not-2.0-minibar-stable-restore/`](../qa/packaged/not-2.0-minibar-stable-restore/SHA256SUMS.txt):
+     - Setup EXE: [`NOT-2.0.0-m05.ecosystem-minibar-stable-restore-setup.exe`](../qa/packaged/not-2.0-minibar-stable-restore/NOT-2.0.0-m05.ecosystem-minibar-stable-restore-setup.exe)
+     - Portable EXE: [`NOT-2.0.0-m05.ecosystem-minibar-stable-restore-portable.exe`](../qa/packaged/not-2.0-minibar-stable-restore/NOT-2.0.0-m05.ecosystem-minibar-stable-restore-portable.exe)
+     - Unpacked EXE: [`not-2-minibar-stable-restore.exe`](../qa/packaged/not-2.0-minibar-stable-restore/unpacked/not-2-minibar-stable-restore.exe)
+  2. Đối chiếu trực tiếp với `release/v1.2.0/win-unpacked/NOT.exe` và xem ảnh so sánh tại [`compare-01-minibar-library-dark-1440x900.png`](../qa/packaged/not-2.0-minibar-stable-restore/comparison/compare-01-minibar-library-dark-1440x900.png) cùng báo cáo [`NOT_MINIBAR_STABLE_RESTORE_REPORT.md`](../docs/not-2.0/minibar-stable-restore/NOT_MINIBAR_STABLE_RESTORE_REPORT.md).
+  3. Không tự động commit/push/merge, không đụng `release/v1.2.0/`.
+
+- **NỐT 2.0 M05–M06 FINAL CROSS-PLATFORM UI/UX & AUDIO VISUALIZATION HOTFIX (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ OWNER UAT TRƯỚC M07):**
+  1. Product Owner cài/chạy bộ đóng gói mới tại [`qa/packaged/not-2.0-m05-m06-final-ui-hotfix/`](../qa/packaged/not-2.0-m05-m06-final-ui-hotfix/SHA256SUMS.txt):
+     - Windows: [`NOT-2.0.0-m05.ecosystem-final-ui-hotfix-setup.exe`](../qa/packaged/not-2.0-m05-m06-final-ui-hotfix/windows/NOT-2.0.0-m05.ecosystem-final-ui-hotfix-setup.exe) (hoặc Portable/Unpacked).
+     - Android (**Honor X9e Pro**): [`not-android-final-ui-hotfix-debug.apk`](../qa/packaged/not-2.0-m05-m06-final-ui-hotfix/android/not-android-final-ui-hotfix-debug.apk).
+  2. Thực hiện checklist 12 mục tại [`docs/not-2.0/m05-m06-final-ui-hotfix/NOT_FINAL_UI_OWNER_UAT.md`](../docs/not-2.0/m05-m06-final-ui-hotfix/NOT_FINAL_UI_OWNER_UAT.md) và đối chiếu [`NOT_FINAL_UI_HOTFIX_FINAL_REPORT.md`](../docs/not-2.0/m05-m06-final-ui-hotfix/NOT_FINAL_UI_HOTFIX_FINAL_REPORT.md).
+  3. Không tự động commit/push/merge, không đụng `release/v1.2.0/`, không chuyển sang **M07** trước khi Product Owner nghiệm thu Gate I.
+
 - **NỐT 2.0 M05–M06 WINDOWS UI/UX REMEDIATION (`TECHNICAL_PASS_OWNER_PHYSICAL_UAT_REQUIRED` · DỪNG CHỜ OWNER UAT TRƯỚC M07):**
   1. Product Owner cài/chạy bản đóng gói mới tại [`qa/packaged/not-2.0-m05-m06-win-ui-remediation/`](../qa/packaged/not-2.0-m05-m06-win-ui-remediation/SHA256SUMS.txt): [`NOT-2.0.0-m05.ecosystem-win-ui-remediation-setup.exe`](../qa/packaged/not-2.0-m05-m06-win-ui-remediation/NOT-2.0.0-m05.ecosystem-win-ui-remediation-setup.exe) hoặc Portable ZIP/EXE (`--data-dir` cô lập qua `Launch-NOT-Portable.cmd`).
   2. Thực hiện checklist UAT tại [`docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_UAT.md`](../docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_UAT.md) và đối chiếu [`NOT_WIN_UI_REMEDIATION_FINAL_REPORT.md`](../docs/not-2.0/windows-ui-remediation/NOT_WIN_UI_REMEDIATION_FINAL_REPORT.md).

@@ -105,14 +105,15 @@ test('WIN-UI-05: Mode display preferences migrate safely and remain strictly iso
   assert.equal(afterStandardChange.orbital?.horizontalVisualizerVisible, false);
 });
 
-test('WIN-UI-02: Adaptive waveform bar count and peak-preserving resampling behave deterministically', () => {
-  const heroSmall = computeAdaptiveWaveformBarCount(420, { compact: false, dpr: 1 });
-  const heroLarge = computeAdaptiveWaveformBarCount(1440, { compact: false, dpr: 2 });
-  const compactBar = computeAdaptiveWaveformBarCount(280, { compact: true, dpr: 1 });
+test('WIN-UI-02: Adaptive waveform bar count (v1.2.0 restored) and peak-preserving resampling behave deterministically', () => {
+  const barSmall = computeAdaptiveWaveformBarCount(240);
+  const barMid = computeAdaptiveWaveformBarCount(450);
+  const barLarge = computeAdaptiveWaveformBarCount(1440);
 
-  assert.ok(heroSmall >= 160 && heroSmall <= 440);
-  assert.ok(heroLarge >= heroSmall && heroLarge <= 440);
-  assert.ok(compactBar >= 72 && compactBar <= 180);
+  assert.equal(barSmall, 53);
+  assert.equal(barMid, 100);
+  assert.equal(barLarge, 132);
+  assert.equal(computeAdaptiveWaveformBarCount(0), 84);
 
   const raw = new Array(360).fill(0.1);
   raw[180] = 0.96;

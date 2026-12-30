@@ -1,0 +1,35 @@
+{
+  "capturedAt": "2026-12-29T14:55:36.218Z",
+  "device": "NOT_Phone_QA (emulator-5554)",
+  "setupInfo": {
+    "trackCount": 52,
+    "targetTitle": "Dynamic_24bit_96k",
+    "targetDurationMs": 0,
+    "waveformProbe": {
+      "ok": true,
+      "len": 360,
+      "reason": null
+    },
+    "miniTitle": "Dynamic_24bit_96k",
+    "bottomInset": "197px"
+  },
+  "standardModeOk": true,
+  "focusClicked": true,
+  "focusHasWaveform": "false",
+  "audioLabCheck": {
+    "backOk": true,
+    "profileOk": true,
+    "settingsOk": true,
+    "audioNavOk": true,
+    "audioLabBtnOk": true,
+    "pageMounted": true,
+    "signalPath": "Signal Path:Local Track · WAV → Bypass → AudioTrack (Device)",
+    "badge": "",
+    "bottomInset": "197px",
+    "hasWindowsSharedMixer": false
+  },
+  "lightAudioLabMounted": true,
+  "albumCardFound": true,
+  "meminfoTotal": "TOTAL   133454    76420    16152        0   299400    43879    30030     8987",
+  "fatalCrashes": "NONE"
+}

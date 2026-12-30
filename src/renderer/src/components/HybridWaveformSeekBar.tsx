@@ -1,6 +1,7 @@
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,17 +16,9 @@ import {
   computeSeekTimeFromPointer,
   decodeTrackWaveformViaWebAudio,
   downsampleWaveformBins,
-  normalizeWaveformPeaks,
-  resampleWaveformPeakPreserving,
+  normalizeNativeWaveformPeaksV120,
   sharedWaveformCache,
 } from '../utils/waveform-seek';
-
-export interface WaveformSeekPreview {
-  timeSec: number;
-  ratio: number;
-  deltaRatio: number;
-  active: boolean;
-}
 
 export interface HybridWaveformSeekBarProps {
   trackId: string;
@@ -41,16 +34,13 @@ export interface HybridWaveformSeekBarProps {
   reducedMotion: boolean;
   isLight: boolean;
   onSeek: (timeSec: number) => void;
-  onSeekPreview?: (preview: WaveformSeekPreview | null) => void;
   /** Optional precomputed normalized bars & external time for standalone BrowserWindow (DesktopMiniPlayerApp) */
   precomputedBars?: number[] | null;
   externalCurrentTimeSec?: number;
-  compact?: boolean;
-  variant?: 'hero' | 'compact';
   className?: string;
 }
 
-const SOURCE_ANALYSIS_BINS = 360;
+const SOURCE_ANALYSIS_BINS = 256;
 
 const inflightNativeWaveforms = new Map<string, Promise<number[] | null>>();
 
@@ -64,34 +54,23 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
   accentColor,
   isLight,
   onSeek,
-  onSeekPreview,
   precomputedBars,
   externalCurrentTimeSec,
-  compact = false,
-  variant,
   className = '',
 }: HybridWaveformSeekBarProps) {
-  const isCompact = variant ? variant === 'compact' : compact;
   const storeTime = usePlaybackTimeSeconds();
   const rawTime = externalCurrentTimeSec !== undefined ? externalCurrentTimeSec : storeTime;
   const currentTime = hasTrack ? rawTime : 0;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dragStartRatioRef = useRef<number | null>(null);
-  const isDraggingRef = useRef(false);
-  const onSeekPreviewRef = useRef(onSeekPreview);
-  onSeekPreviewRef.current = onSeekPreview;
   const [widthPx, setWidthPx] = useState(360);
   const [dragTimeSec, setDragTimeSec] = useState<number | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{ ratio: number; timeSec: number } | null>(null);
   const [wholeTrackState, setWholeTrackState] = useState<{ key: string; bars: number[] } | null>(null);
 
   useEffect(() => {
-    dragStartRatioRef.current = null;
-    isDraggingRef.current = false;
     setDragTimeSec(null);
-    onSeekPreviewRef.current?.(null);
   }, [trackId, duration]);
 
   const cacheKey = useMemo(
@@ -164,7 +143,7 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
             .getTrackWaveformPeaks(trackId, SOURCE_ANALYSIS_BINS)
             .then(async (peaks) => {
               if (Array.isArray(peaks) && peaks.length > 0) {
-                return normalizeWaveformPeaks(peaks, SOURCE_ANALYSIS_BINS);
+                return normalizeNativeWaveformPeaksV120(peaks);
               }
               return decodeTrackWaveformViaWebAudio(trackId, fileSizeBytes);
             })
@@ -197,7 +176,7 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
       } else {
         void decodeTrackWaveformViaWebAudio(trackId, fileSizeBytes).then(applyBars);
       }
-    }, 20);
+    }, 40);
 
     return () => {
       cancelled = true;
@@ -205,23 +184,25 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
     };
   }, [hasTrack, trackId, cacheKey, isRemoteTrack, precomputedBars, fileSizeBytes]);
 
-  const dpr = typeof window !== 'undefined' ? Math.min(2.5, window.devicePixelRatio || 1) : 1;
-  const barCount = useMemo(
-    () => computeAdaptiveWaveformBarCount(widthPx, { compact: isCompact, dpr }),
-    [widthPx, isCompact, dpr],
-  );
+  const barCount = useMemo(() => computeAdaptiveWaveformBarCount(widthPx), [widthPx]);
 
   const displayBars = useMemo(() => {
     if (!wholeTrackRaw || wholeTrackRaw.length === 0) return null;
-    return resampleWaveformPeakPreserving(wholeTrackRaw, barCount);
+    const out = new Array<number>(barCount);
+    const ratio = wholeTrackRaw.length / barCount;
+    for (let i = 0; i < barCount; i += 1) {
+      const idx = Math.min(wholeTrackRaw.length - 1, Math.floor(i * ratio));
+      out[i] = wholeTrackRaw[idx] ?? 0.2;
+    }
+    return out;
   }, [wholeTrackRaw, barCount]);
 
   const effectiveTime = dragTimeSec ?? currentTime;
   const effectiveRatio =
     duration > 0 ? Math.max(0, Math.min(1, effectiveTime / duration)) : 0;
 
-  // Static Track Waveform Canvas Render: repaints cleanly ONLY on geometry/progress/hover/theme updates (zero rAF loop)
-  useEffect(() => {
+  // Static Track Waveform Canvas Render: repaints synchronously before paint ONLY on geometry/progress/hover/theme updates (zero rAF loop)
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -229,8 +210,8 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
 
     const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width));
-    const h = Math.max(1, Math.round(rect.height));
+    const w = Math.max(1, Math.round(rect.width || widthPx));
+    const h = Math.max(1, Math.round(rect.height || 22));
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -242,56 +223,23 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
     ctx.clearRect(0, 0, w, h);
 
     const n = barCount;
-    const gap = isCompact ? 0.55 : 0.65;
-    const pitch = w / n;
-    const barW = Math.max(0.9, pitch - gap);
+    const gap = 1.5;
+    const barW = Math.max(1.5, (w - gap * (n - 1)) / n);
+    const maxBarH = Math.max(8, h - 2);
     const hoverRatio = hoverInfo?.ratio ?? null;
     const unplayedColor = isLight
       ? 'rgba(18, 21, 32, 0.22)'
-      : 'rgba(255, 255, 255, 0.26)';
+      : 'rgba(255, 255, 255, 0.24)';
     const previewColor = isLight
-      ? 'rgba(18, 21, 32, 0.44)'
-      : 'rgba(255, 255, 255, 0.48)';
-
-    if (!displayBars || displayBars.length === 0) {
-      // Honest continuous progress track while full-track waveform peaks load asynchronously
-      const trackH = isCompact ? 2.5 : 3.5;
-      const trackY = Math.round((h - trackH) * 0.5);
-      ctx.fillStyle = unplayedColor;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(0, trackY, w, trackH, trackH * 0.5);
-      } else {
-        ctx.rect(0, trackY, w, trackH);
-      }
-      ctx.fill();
-      if (hasTrack && effectiveRatio > 0) {
-        const fillW = Math.max(4, Math.min(w, effectiveRatio * w));
-        ctx.fillStyle = accentColor;
-        ctx.beginPath();
-        if (typeof ctx.roundRect === 'function') {
-          ctx.roundRect(0, trackY, fillW, trackH, trackH * 0.5);
-        } else {
-          ctx.rect(0, trackY, fillW, trackH);
-        }
-        ctx.fill();
-      }
-      return;
-    }
-
-    // SoundCloud two-tier mirrored static waveform geometry:
-    // Upper primary tier (~64% height) above crisp 1px horizon; lower reflection (~52% of upper) darker.
-    const horizonY = Math.round(h * 0.64);
-    const upperMaxH = Math.max(4, horizonY - 2);
-    const lowerRatio = 0.52;
-    const lowerMaxH = Math.max(2, Math.round(upperMaxH * lowerRatio));
+      ? 'rgba(18, 21, 32, 0.42)'
+      : 'rgba(255, 255, 255, 0.44)';
 
     for (let i = 0; i < n; i += 1) {
       const barRatio = n > 1 ? i / (n - 1) : 0;
-      const heightNorm = Math.max(0.06, Math.min(1, displayBars[i] ?? 0.14));
-      const upperH = Math.max(1.5, Math.round(heightNorm * upperMaxH));
-      const lowerH = Math.max(1, Math.round(upperH * lowerRatio));
-      const x = i * pitch;
+      const heightNorm = displayBars ? (displayBars[i] ?? 0.2) : 0.22;
+      const barH = Math.max(2, Math.round(heightNorm * maxBarH));
+      const x = i * (barW + gap);
+      const y = Math.round((h - barH) * 0.5);
 
       const isPlayed = hasTrack && barRatio <= effectiveRatio;
       const isPreviewed =
@@ -301,21 +249,18 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
         barRatio <= hoverRatio;
 
       ctx.fillStyle = isPlayed ? accentColor : isPreviewed ? previewColor : unplayedColor;
-      ctx.globalAlpha = isPlayed ? 0.96 : 0.88;
-      ctx.fillRect(x, horizonY - upperH, barW, upperH);
-
-      ctx.globalAlpha = isPlayed ? 0.42 : 0.34;
-      ctx.fillRect(x, horizonY + 1, barW, Math.min(lowerMaxH, lowerH));
+      ctx.globalAlpha = isPlayed ? 0.96 : 1;
+      ctx.fillRect(x, y, barW, barH);
     }
 
-    // Crisp vertical playhead hairline
+    // Crisp thin vertical playhead marker
     if (hasTrack) {
       const playheadX = Math.max(1, Math.min(w - 2, Math.round(effectiveRatio * w)));
       ctx.globalAlpha = 1;
       ctx.fillStyle = accentColor;
-      ctx.fillRect(playheadX - 0.75, 1, 1.5, h - 2);
+      ctx.fillRect(playheadX - 1, 0, 2, h);
     }
-  }, [barCount, isCompact, effectiveRatio, hoverInfo, accentColor, displayBars, hasTrack, isLight]);
+  }, [barCount, widthPx, effectiveRatio, hoverInfo, accentColor, displayBars, hasTrack, isLight]);
 
   const computeFromEvent = (clientX: number) => {
     const el = containerRef.current;
@@ -328,48 +273,30 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!hasTrack || duration <= 0) return;
-    e.stopPropagation();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // Ignore synthetic capture errors
     }
     const { timeSec, ratio } = computeFromEvent(e.clientX);
-    dragStartRatioRef.current = ratio;
-    isDraggingRef.current = true;
     setDragTimeSec(timeSec);
     setHoverInfo({ ratio, timeSec });
-    onSeekPreviewRef.current?.({ timeSec, ratio, deltaRatio: 0, active: true });
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!hasTrack || duration <= 0) return;
     const { timeSec, ratio } = computeFromEvent(e.clientX);
     setHoverInfo({ ratio, timeSec });
-    if (isDraggingRef.current || dragTimeSec !== null) {
-      e.stopPropagation();
+    if (dragTimeSec !== null) {
       setDragTimeSec(timeSec);
-      const startRatio = dragStartRatioRef.current ?? ratio;
-      onSeekPreviewRef.current?.({ timeSec, ratio, deltaRatio: ratio - startRatio, active: true });
     }
   };
 
   const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current && dragTimeSec === null) return;
-    e.stopPropagation();
+    if (dragTimeSec === null) return;
     const { timeSec } = computeFromEvent(e.clientX);
-    dragStartRatioRef.current = null;
-    isDraggingRef.current = false;
     setDragTimeSec(null);
-    onSeekPreviewRef.current?.(null);
     onSeek(timeSec);
-  };
-
-  const handlePointerCancel = () => {
-    dragStartRatioRef.current = null;
-    isDraggingRef.current = false;
-    setDragTimeSec(null);
-    onSeekPreviewRef.current?.(null);
   };
 
   const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -405,16 +332,16 @@ export const HybridWaveformSeekBar = memo(function HybridWaveformSeekBar({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerCancel}
+      onPointerCancel={() => setDragTimeSec(null)}
       onPointerLeave={() => {
         if (dragTimeSec === null) setHoverInfo(null);
       }}
       onKeyDown={handleKeyDown}
-      className={`relative flex ${isCompact ? 'h-5' : 'h-8'} w-full touch-none select-none items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 ${
+      className={`relative flex h-6 w-full touch-none select-none items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 ${
         hasTrack ? 'cursor-pointer' : 'cursor-default opacity-60'
-      } ${className || (isCompact ? '' : 'mt-1')}`}
+      } ${className || 'mt-1'}`}
     >
-      <canvas ref={canvasRef} className={`pointer-events-none ${isCompact ? 'h-[18px]' : 'h-[30px]'} w-full`} />
+      <canvas ref={canvasRef} className="pointer-events-none h-[22px] w-full" />
       {hasTrack && (hoverInfo || dragTimeSec !== null) && (
         <span
           aria-hidden="true"

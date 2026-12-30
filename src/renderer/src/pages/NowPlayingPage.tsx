@@ -60,7 +60,6 @@ import { NowPlayingLyricsPanel } from '../components/NowPlayingLyricsPanel';
 import { OrbitalMinimalLyrics } from '../components/OrbitalMinimalLyrics';
 import { NveSharedControls } from '../components/NveSharedControls';
 import { NveSpectrumCanvas } from '../components/NveSpectrumCanvas';
-import { HybridWaveformSeekBar, type WaveformSeekPreview } from '../components/HybridWaveformSeekBar';
 import { AnchoredPopover, OverlayPortal } from '../components/OverlayLayer';
 import { PlaybackErrorBanner } from '../components/PlaybackErrorBanner';
 import { ShuffleButton } from '../components/PlaybackModeControls';
@@ -174,19 +173,14 @@ const LiveVinylTurntable = memo(function LiveVinylTurntable({
 const LiveNowPlayingProgressBar = memo(function LiveNowPlayingProgressBar({
   variant,
   hasTrack,
-  trackId,
-  modifiedAtMs,
-  fileSizeBytes,
-  isRemoteTrack,
   durationSec,
   accentColor,
   isLight,
-  isFocusMode: _isFocusMode,
+  isFocusMode,
   shouldSnapResume,
   currentTimeTextColor,
   mutedTextColor,
   marginTopPx,
-  onSeekPreview,
 }: {
   variant: 'focus' | 'standard';
   hasTrack: boolean;
@@ -202,10 +196,10 @@ const LiveNowPlayingProgressBar = memo(function LiveNowPlayingProgressBar({
   currentTimeTextColor?: string;
   mutedTextColor?: string;
   marginTopPx?: number;
-  onSeekPreview?: (preview: WaveformSeekPreview | null) => void;
 }) {
   const rawTime = usePlaybackTimeSeconds();
   const currentTimeSec = hasTrack ? rawTime : 0;
+  const progressPct = durationSec > 0 ? Math.min(100, (currentTimeSec / durationSec) * 100) : 0;
 
   if (variant === 'focus') {
     return (
@@ -220,23 +214,33 @@ const LiveNowPlayingProgressBar = memo(function LiveNowPlayingProgressBar({
         >
           {formatDurationSeconds(currentTimeSec)}
         </span>
-        <div className="min-w-0 flex-1">
-          <HybridWaveformSeekBar
-            trackId={trackId ?? ''}
-            modifiedAtMs={modifiedAtMs}
-            fileSizeBytes={fileSizeBytes}
-            isRemoteTrack={Boolean(isRemoteTrack)}
-            hasTrack={hasTrack}
-            duration={durationSec}
-            accentColor={accentColor}
-            isPlaying={false}
-            spectrumEnabled={false}
-            pureAudioRequested={false}
-            reducedMotion={shouldSnapResume}
-            isLight={isLight}
-            compact={false}
-            onSeek={(sec) => uiStore.seek(sec)}
-            onSeekPreview={onSeekPreview}
+        <div className="relative flex h-4 flex-1 items-center">
+          <div
+            className="pointer-events-none h-[3px] w-full overflow-hidden rounded-full"
+            style={{
+              backgroundColor: isLight
+                ? 'rgba(18, 20, 27, 0.18)'
+                : 'rgba(255, 255, 255, 0.20)',
+            }}
+          >
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${progressPct}%`,
+                backgroundColor: accentColor,
+              }}
+            />
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(1, durationSec)}
+            step={0.5}
+            tabIndex={isFocusMode ? 0 : -1}
+            value={Math.min(currentTimeSec, Math.max(1, durationSec))}
+            onChange={(e) => uiStore.seek(Number(e.target.value))}
+            aria-label="Thanh tua bài hát Focus Vinyl"
+            className="lp-slider absolute inset-0 h-4 w-full"
           />
         </div>
         <span
@@ -257,23 +261,27 @@ const LiveNowPlayingProgressBar = memo(function LiveNowPlayingProgressBar({
       >
         {formatDurationSeconds(currentTimeSec)}
       </span>
-      <div className="min-w-0 flex-1">
-        <HybridWaveformSeekBar
-          trackId={trackId ?? ''}
-          modifiedAtMs={modifiedAtMs}
-          fileSizeBytes={fileSizeBytes}
-          isRemoteTrack={Boolean(isRemoteTrack)}
-          hasTrack={hasTrack}
-          duration={durationSec}
-          accentColor={accentColor}
-          isPlaying={false}
-          spectrumEnabled={false}
-          pureAudioRequested={false}
-          reducedMotion={shouldSnapResume}
-          isLight={isLight}
-          compact={false}
-          onSeek={(sec) => uiStore.seek(sec)}
-          onSeekPreview={onSeekPreview}
+      <div className="relative flex h-3.5 flex-1 items-center">
+        <div className="pointer-events-none h-[3px] w-full overflow-hidden rounded-full bg-[var(--np-ring-track)]">
+          <div
+            className={`h-full rounded-full ${
+              shouldSnapResume ? '' : 'transition-[width] duration-150'
+            }`}
+            style={{
+              width: `${progressPct}%`,
+              backgroundColor: accentColor,
+            }}
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={Math.max(1, durationSec)}
+          step={0.5}
+          value={Math.min(currentTimeSec, Math.max(1, durationSec))}
+          onChange={(e) => uiStore.seek(Number(e.target.value))}
+          aria-label="Thanh tua bài hát"
+          className="lp-slider absolute inset-0 h-3.5 w-full"
         />
       </div>
       <span className="font-mono-tabular w-9 shrink-0 text-[11px] text-[var(--np-text-secondary)]">
@@ -324,10 +332,6 @@ export function NowPlayingPage() {
   const activeVinylSpinAllowed =
     policy.vinylSpinAllowed &&
     (isFocusMode ? focusPrefs.vinylRotation : isOrbitalMode ? orbitalPrefs.discRotation : true);
-  const [seekPreview, setSeekPreview] = useState<WaveformSeekPreview | null>(null);
-  const handleWaveformSeekPreview = useCallback((preview: WaveformSeekPreview | null) => {
-    setSeekPreview(preview);
-  }, []);
   const audioLabSettings = uiStore.getAudioLabSettings();
   const spectrumEnabled = audioLabSettings.spectrumEnabled !== false;
   const pureAudioRequested = spectrumEnabled && playerActions.getAnalyserBinCount() === 0;
@@ -2386,16 +2390,6 @@ export function NowPlayingPage() {
                 src={activeCoverUrl}
                 alt={activeTitle}
                 data-testid="now-playing-hero-artwork"
-                style={{
-                  transform:
-                    seekPreview?.active && !policy.reducedMotionEffective
-                      ? `translate3d(${Math.round(seekPreview.deltaRatio * 22)}px, 0, 0) scale(1.12)`
-                      : 'translate3d(0, 0, 0) scale(1)',
-                  transition: seekPreview?.active
-                    ? 'transform 60ms linear'
-                    : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-                  willChange: 'transform',
-                }}
                 onError={(e) => {
                   const img = e.currentTarget;
                   if (img.dataset.fallbackApplied !== '1') {
@@ -2642,7 +2636,6 @@ export function NowPlayingPage() {
               currentTimeTextColor={'var(--text-secondary)'}
               mutedTextColor={'var(--text-muted)'}
               marginTopPx={focusRadial.groupBPlaybackInteraction.controlsToProgressGapPx}
-              onSeekPreview={handleWaveformSeekPreview}
             />
           )}
         </div>
@@ -2925,7 +2918,6 @@ export function NowPlayingPage() {
                       shouldSnapResume={shouldSnapResume}
                       currentTimeTextColor={'var(--text-secondary)'}
                       mutedTextColor={'var(--text-muted)'}
-                      onSeekPreview={handleWaveformSeekPreview}
                     />
                   </div>
                 )}
@@ -3078,7 +3070,6 @@ export function NowPlayingPage() {
                 isLight={isLight}
                 isFocusMode={isFocusMode}
                 shouldSnapResume={shouldSnapResume}
-                onSeekPreview={handleWaveformSeekPreview}
               />
             )}
           </div>

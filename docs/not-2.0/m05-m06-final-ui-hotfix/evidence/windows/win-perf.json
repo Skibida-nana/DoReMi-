@@ -1,0 +1,172 @@
+{
+  "capturedAt": "2026-12-29T14:28:45.686Z",
+  "exe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-final-ui-hotfix\\windows\\unpacked\\not-2-m05-m06-final-ui-hotfix.exe",
+  "coldStartMs": 2649,
+  "warmStartMs": 2457,
+  "perfMiniBarPlayback": {
+    "processCount": 7,
+    "mainWorkingSetMB": 46.08,
+    "mainPrivateMB": 13.44,
+    "treeWorkingSetMB": 525.57,
+    "treePrivateMB": 386.67,
+    "cpuSeconds": 8.375
+  },
+  "perfNowPlayingPlayback": {
+    "processCount": 7,
+    "mainWorkingSetMB": 45.45,
+    "mainPrivateMB": 13.22,
+    "treeWorkingSetMB": 545.07,
+    "treePrivateMB": 475.2,
+    "cpuSeconds": 9.359
+  },
+  "perfAudioLabActive": {
+    "processCount": 7,
+    "mainWorkingSetMB": 45.05,
+    "mainPrivateMB": 14.42,
+    "treeWorkingSetMB": 523.07,
+    "treePrivateMB": 430.69,
+    "cpuSeconds": 7.063
+  },
+  "results": [
+    {
+      "name": "01-minibar-library-dark-1440x900",
+      "readyMs": 2649,
+      "dims": "1456 x 939",
+      "bytes": 325978,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "library",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "02-minibar-library-light-1440x900",
+      "readyMs": 2457,
+      "dims": "1456 x 939",
+      "bytes": 348262,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "library",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "03-minibar-library-dark-1280x720",
+      "readyMs": 2435,
+      "dims": "1296 x 759",
+      "bytes": 1141612,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "library",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "04-now-playing-standard-dark",
+      "readyMs": 2245,
+      "dims": "1456 x 939",
+      "bytes": 1560422,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "05-now-playing-standard-light",
+      "readyMs": 2254,
+      "dims": "1456 x 939",
+      "bytes": 1647044,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "standard",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "06-focus-vinyl-dark",
+      "readyMs": 2245,
+      "dims": "1456 x 939",
+      "bytes": 2415937,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "07-orbital-dark",
+      "readyMs": 2443,
+      "dims": "1456 x 939",
+      "bytes": 1999211,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "08-audio-lab-dark",
+      "readyMs": 2450,
+      "dims": "1456 x 939",
+      "bytes": 281852,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "audio-lab",
+        "themeMode": "dark"
+      }
+    },
+    {
+      "name": "09-audio-lab-light",
+      "readyMs": 2438,
+      "dims": "1456 x 939",
+      "bytes": 297185,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "orbital",
+        "playlists": 5,
+        "route": "audio-lab",
+        "themeMode": "light"
+      }
+    },
+    {
+      "name": "10-fullscreen-1920x1080",
+      "readyMs": 2252,
+      "dims": "1920 x 1080",
+      "bytes": 3911388,
+      "renderJson": {
+        "electronPresent": false,
+        "libraryTracks": 500,
+        "nowPlayingMode": "focus",
+        "playlists": 5,
+        "route": "now-playing",
+        "themeMode": "dark"
+      }
+    }
+  ]
+}

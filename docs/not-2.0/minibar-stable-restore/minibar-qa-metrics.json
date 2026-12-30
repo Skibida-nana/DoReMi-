@@ -1,0 +1,204 @@
+{
+  "capturedAt": "2026-12-30T14:39:35.207Z",
+  "beforeExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-m05-m06-final-ui-hotfix\\windows\\unpacked\\not-2-m05-m06-final-ui-hotfix.exe",
+  "stableExe": "G:\\Source code DoReMi\\release\\v1.2.0\\win-unpacked\\NOT.exe",
+  "afterExe": "G:\\Source code DoReMi\\qa\\packaged\\not-2.0-minibar-stable-restore\\unpacked\\not-2-minibar-stable-restore.exe",
+  "isolationGuardExit": 91,
+  "smokeExit": 0,
+  "before": {
+    "coldStartMs": 2231,
+    "warmStartMs": 2246,
+    "perfMiniBarPlayback": null,
+    "perfNowPlayingPlayback": null,
+    "results": [
+      {
+        "name": "01-minibar-library-dark-1440x900",
+        "readyMs": 2231,
+        "dims": "1456 x 939",
+        "bytes": 328533,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "02-minibar-library-light-1440x900",
+        "readyMs": 2246,
+        "dims": "1456 x 939",
+        "bytes": 347353,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "light"
+        }
+      },
+      {
+        "name": "03-minibar-library-dark-1280x720",
+        "readyMs": 2246,
+        "dims": "1296 x 759",
+        "bytes": 250645,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "dark"
+        }
+      }
+    ]
+  },
+  "stable": [
+    {
+      "name": "01-minibar-library-dark-1440x900",
+      "dims": "1440 x 900",
+      "bytes": 345849
+    },
+    {
+      "name": "03-minibar-library-dark-1280x720",
+      "dims": "1280 x 720",
+      "bytes": 273229
+    }
+  ],
+  "after": {
+    "coldStartMs": 2250,
+    "warmStartMs": 2242,
+    "perfMiniBarPlayback": {
+      "processCount": 7,
+      "mainWorkingSetMB": 46.35,
+      "mainPrivateMB": 14.21,
+      "treeWorkingSetMB": 536.77,
+      "treePrivateMB": 358.54,
+      "cpuSeconds": 9.734
+    },
+    "perfNowPlayingPlayback": {
+      "processCount": 7,
+      "mainWorkingSetMB": 44.9,
+      "mainPrivateMB": 12.38,
+      "treeWorkingSetMB": 540.27,
+      "treePrivateMB": 523.27,
+      "cpuSeconds": 5.719
+    },
+    "results": [
+      {
+        "name": "01-minibar-library-dark-1440x900",
+        "readyMs": 2250,
+        "dims": "1456 x 939",
+        "bytes": 330306,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "02-minibar-library-light-1440x900",
+        "readyMs": 2242,
+        "dims": "1456 x 939",
+        "bytes": 354695,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "light"
+        }
+      },
+      {
+        "name": "03-minibar-library-dark-1280x720",
+        "readyMs": 2243,
+        "dims": "1296 x 759",
+        "bytes": 252454,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "library",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "04-now-playing-standard-dark",
+        "readyMs": 2241,
+        "dims": "1456 x 939",
+        "bytes": 1560329,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "05-focus-vinyl-dark",
+        "readyMs": 2243,
+        "dims": "1456 x 939",
+        "bytes": 2473823,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "focus",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "06-orbital-dark",
+        "readyMs": 2243,
+        "dims": "1456 x 939",
+        "bytes": 2005111,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "orbital",
+          "playlists": 5,
+          "route": "now-playing",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "07-audio-lab-dark",
+        "readyMs": 2239,
+        "dims": "1456 x 939",
+        "bytes": 284755,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "audio-lab",
+          "themeMode": "dark"
+        }
+      },
+      {
+        "name": "08-home-dark",
+        "readyMs": 2239,
+        "dims": "1456 x 939",
+        "bytes": 466742,
+        "renderJson": {
+          "electronPresent": false,
+          "libraryTracks": 500,
+          "nowPlayingMode": "standard",
+          "playlists": 5,
+          "route": "home",
+          "themeMode": "dark"
+        }
+      }
+    ]
+  }
+}

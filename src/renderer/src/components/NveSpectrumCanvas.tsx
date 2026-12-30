@@ -3,6 +3,7 @@ import type { NveSpectrumStyle, UiQualityPreset } from '../../../shared/types/st
 import { playerActions } from '../stores/player-store';
 import {
   BoundedAudioTelemetrySession,
+  computeFluidWaveContour,
   computeMirroredSpectrumNormRange,
   computeSpectrumRingGeometry,
   sampleInterpolatedSpectrumBar,
@@ -45,6 +46,8 @@ export interface NveSpectrumRuntimeDiagnostics {
   lastAvgVal: number;
   lastMinNorm: number;
   lastMaxNorm: number;
+  lastFluidMaxNorm: number;
+  lastVariance: number;
   saturatedBins: number;
   lastReason: string | null;
   canvasWidth: number;
@@ -55,8 +58,8 @@ export interface NveSpectrumRuntimeDiagnostics {
 /**
  * Bounded, read-only Canvas spectrum visualizer supporting 3 styles ('bars', 'fluid', 'hybrid')
  * across Mode A (horizontal), Mode B (continuous outer Focus arc), and Mode C (complete 360° Orbital ring).
- * Uses symmetric circular frequency folding in Orbital mode to eliminate 12 o'clock seams
- * without fabricating frequency data.
+ * Sound Wave ('bars') and Sound Fluid ('fluid') maintain independent temporal & spatial motion
+ * characteristics calibrated to NỐT v1.2.0 Stable.
  */
 export function NveSpectrumCanvas({
   variant,
@@ -79,16 +82,17 @@ export function NveSpectrumCanvas({
 }: NveSpectrumCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothedRef = useRef<Float32Array>(new Float32Array(128));
+  const fluidSmoothedRef = useRef<Float32Array>(new Float32Array(128));
 
   const barCount =
     variant === 'horizontal'
       ? qualityPreset === 'power-saver'
-        ? 88
-        : 180
+        ? 72
+        : 160
       : variant === 'orbital-horizontal'
         ? qualityPreset === 'power-saver'
-          ? 160
-          : 320
+          ? 180
+          : 360
         : variant === 'arc'
           ? qualityPreset === 'power-saver'
             ? 136
@@ -138,6 +142,9 @@ export function NveSpectrumCanvas({
     if (smoothedRef.current.length !== barCount) {
       smoothedRef.current = new Float32Array(barCount);
     }
+    if (fluidSmoothedRef.current.length !== barCount) {
+      fluidSmoothedRef.current = new Float32Array(barCount);
+    }
 
     let rafId = 0;
     let active = true;
@@ -173,12 +180,16 @@ export function NveSpectrumCanvas({
       const raw = session.getBuffer();
       const clampedIntensity = Math.max(0.15, Math.min(1, props.intensity));
       const smoothed = smoothedRef.current;
+      const fluidSmoothed = fluidSmoothedRef.current;
       let hasResidual = false;
       let nonZeroBins = 0;
       let maxVal = 0;
       let sumVal = 0;
       let minNorm = 1;
       let maxNorm = 0;
+      let fluidMaxNorm = 0;
+      let sumSqNorm = 0;
+      let sumNorm = 0;
       let saturatedBins = 0;
 
       for (let i = 0; i < props.barCount; i += 1) {
@@ -214,12 +225,20 @@ export function NveSpectrumCanvas({
           if (sampled.rawPeak > 0) nonZeroBins += 1;
           if (sampled.rawPeak > maxVal) maxVal = sampled.rawPeak;
           sumVal += sampled.rawPeak;
-          targetVal = sampled.normalized;
+          targetVal =
+            variant === 'orbital-horizontal'
+              ? Math.min(1, sampled.normalized * (1 + t0 * 0.42))
+              : variant === 'arc'
+                ? sampled.normalized < 0.025
+                  ? 0
+                  : Math.min(1, Math.pow(sampled.normalized, 0.80))
+                : sampled.normalized;
           if (targetVal < minNorm) minNorm = targetVal;
           if (targetVal > maxNorm) maxNorm = targetVal;
           if (targetVal >= 0.96) saturatedBins += 1;
         }
 
+        // Sound Wave (bars): crisp rhythmic v1.2.0 attack/release
         const prev = smoothed[i] ?? 0;
         const coeff =
           variant === 'orbital' || variant === 'orbital-horizontal'
@@ -235,7 +254,24 @@ export function NveSpectrumCanvas({
                 : 0.18;
         const next = prev + (targetVal - prev) * coeff;
         smoothed[i] = next < 0.004 ? 0 : next;
-        if (smoothed[i] > 0) hasResidual = true;
+        sumNorm += smoothed[i];
+        sumSqNorm += smoothed[i] * smoothed[i];
+
+        // Sound Fluid (fluid): organic, continuous temporal envelope
+        const prevFluid = fluidSmoothed[i] ?? 0;
+        const fluidCoeff =
+          variant === 'horizontal'
+            ? targetVal > prevFluid
+              ? 0.34
+              : 0.12
+            : targetVal > prevFluid
+              ? 0.38
+              : 0.13;
+        const nextFluid = prevFluid + (targetVal - prevFluid) * fluidCoeff;
+        fluidSmoothed[i] = nextFluid < 0.004 ? 0 : nextFluid;
+        if (fluidSmoothed[i] > fluidMaxNorm) fluidMaxNorm = fluidSmoothed[i];
+
+        if (smoothed[i] > 0 || fluidSmoothed[i] > 0) hasResidual = true;
       }
 
       const ringGeom = computeSpectrumRingGeometry(variant, props.radiusPx);
@@ -243,6 +279,9 @@ export function NveSpectrumCanvas({
       if (sample.available) readOkCount += 1;
 
       if (typeof window !== 'undefined' && frameCount % 15 === 1) {
+        const meanNorm = props.barCount > 0 ? sumNorm / props.barCount : 0;
+        const variance =
+          props.barCount > 0 ? Math.max(0, sumSqNorm / props.barCount - meanNorm * meanNorm) : 0;
         const diagMap = ((window as unknown as Record<string, unknown>).__NVE_SPECTRUM_DIAG__ ??=
           {}) as Record<string, NveSpectrumRuntimeDiagnostics>;
         diagMap[variant] = {
@@ -258,6 +297,8 @@ export function NveSpectrumCanvas({
           lastAvgVal: props.barCount > 0 ? Math.round(sumVal / props.barCount) : 0,
           lastMinNorm: Number((nonZeroBins > 0 ? minNorm : 0).toFixed(3)),
           lastMaxNorm: Number(maxNorm.toFixed(3)),
+          lastFluidMaxNorm: Number(fluidMaxNorm.toFixed(3)),
+          lastVariance: Number(variance.toFixed(4)),
           saturatedBins,
           lastReason: sample.reason,
           canvasWidth: width,
@@ -271,6 +312,7 @@ export function NveSpectrumCanvas({
 
       if (!props.spectrumEnabled || props.pureAudioRequested || props.reducedMotion) {
         smoothed.fill(0);
+        fluidSmoothed.fill(0);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, width, height);
         return;
@@ -310,7 +352,7 @@ export function NveSpectrumCanvas({
         const gap = 1.6;
         const barWidth = Math.max(1.4, (width - gap * (props.barCount - 1)) / props.barCount);
 
-        // Crisp, distinct mirrored vertical energy bars around the vinyl centerline (no solid-block envelope)
+        // Crisp, distinct mirrored vertical energy bars around the vinyl centerline
         for (let i = 0; i < props.barCount; i += 1) {
           const mag = smoothed[i] ?? 0;
           const halfH = Math.max(1.5, mag * maxExtend);
@@ -335,16 +377,18 @@ export function NveSpectrumCanvas({
           }
         }
         if (drawFluid) {
+          const knots = computeFluidWaveContour(fluidSmoothed, 48, false);
           ctx.beginPath();
-          for (let i = 0; i < props.barCount; i += 1) {
-            const mag = smoothed[i] ?? 0;
-            const x = i * (barWidth + gap) + barWidth * 0.5;
+          for (let i = 0; i < knots.length; i += 1) {
+            const mag = knots[i] ?? 0;
+            const t = i / Math.max(1, knots.length - 1);
+            const x = t * width;
             const y = height - Math.max(3, mag * maxBarH);
             if (i === 0) {
               ctx.moveTo(x, y);
             } else {
-              const prevMag = smoothed[i - 1] ?? 0;
-              const prevX = (i - 1) * (barWidth + gap) + barWidth * 0.5;
+              const prevMag = knots[i - 1] ?? 0;
+              const prevX = ((i - 1) / Math.max(1, knots.length - 1)) * width;
               const prevY = height - Math.max(3, prevMag * maxBarH);
               const mx = (prevX + x) * 0.5;
               const my = (prevY + y) * 0.5;
@@ -389,11 +433,18 @@ export function NveSpectrumCanvas({
         }
 
         if (drawFluid) {
+          const fluidKnots = computeFluidWaveContour(
+            fluidSmoothed,
+            isOrbital ? 64 : 48,
+            isOrbital,
+          );
           const pts: Array<{ x: number; y: number }> = [];
-          for (let i = 0; i < props.barCount; i += 1) {
-            const t = isOrbital ? i / props.barCount : i / Math.max(1, props.barCount - 1);
+          for (let i = 0; i < fluidKnots.length; i += 1) {
+            const t = isOrbital
+              ? i / fluidKnots.length
+              : i / Math.max(1, fluidKnots.length - 1);
             const angle = ringGeom.startAngle + t * (ringGeom.endAngle - ringGeom.startAngle);
-            const mag = smoothed[i] ?? 0;
+            const mag = fluidKnots[i] ?? 0;
             const r = baseR + 4 + mag * maxExtend;
             pts.push({
               x: props.centerX + Math.cos(angle) * r,
@@ -442,7 +493,7 @@ export function NveSpectrumCanvas({
       }
       session.dispose();
     };
-  }, [visible, variant, styleMode, barCount, isPlaying, isHidden, spectrumEnabled, pureAudioRequested, reducedMotion, centerX, centerY, radiusPx]);
+  }, [visible, variant, styleMode, barCount, isPlaying, isHidden, spectrumEnabled, pureAudioRequested, reducedMotion]);
 
   if (!visible) {
     return null;

@@ -151,18 +151,16 @@ export async function decodeTrackWaveformViaWebAudio(
   return task;
 }
 
-export function computeAdaptiveWaveformBarCount(
-  widthPx: number,
-  options?: { compact?: boolean; dpr?: number },
-): number {
-  if (!Number.isFinite(widthPx) || widthPx <= 0) {
-    return options?.compact ? 96 : 220;
-  }
-  const compact = Boolean(options?.compact);
-  const dpr = Math.max(1, Math.min(3, options?.dpr ?? 1));
-  const pitchPx = compact ? 2.4 : dpr >= 1.5 ? 2.0 : 2.3;
-  const raw = Math.floor(widthPx / pitchPx);
-  return compact ? Math.max(72, Math.min(180, raw)) : Math.max(160, Math.min(440, raw));
+export function computeAdaptiveWaveformBarCount(widthPx: number): number {
+  if (!Number.isFinite(widthPx) || widthPx <= 0) return 84;
+  return Math.max(48, Math.min(132, Math.floor(widthPx / 4.5)));
+}
+
+export function normalizeNativeWaveformPeaksV120(peaks: readonly number[]): number[] {
+  if (!Array.isArray(peaks) || peaks.length === 0) return [];
+  return peaks.map((v) =>
+    Math.max(0.12, Math.min(1, Number.isFinite(v) ? v : 0.12)),
+  );
 }
 
 export function resampleWaveformPeakPreserving(

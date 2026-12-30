@@ -740,7 +740,7 @@ export class AudioEngine implements AudioEngineController {
         return false;
       }
       const now = this.nowMs();
-      if (now - this.lastNativeVizPollMs >= 28) {
+      if (now - this.lastNativeVizPollMs >= 24) {
         this.lastNativeVizPollMs = now;
         void this.nativeAdapter.queryVisualization();
       }

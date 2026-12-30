@@ -159,43 +159,39 @@ export function AudioLabPage() {
   return (
     <div
       data-testid="audio-lab-page"
-      className="mx-auto w-full max-w-[1240px] space-y-5 pb-36 pt-2"
+      className="mx-auto w-full max-w-[1240px] space-y-3.5 pb-36 pt-1"
     >
-      {/* Top Studio Header */}
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      {/* Top Studio Header (Compact Single-Row Priority) */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-            Audio DSP Instrument
-          </p>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-            <h1 className="font-display text-[30px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="font-display text-[26px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               Audio Lab
             </h1>
             <span
               data-testid="audio-lab-active-preset-label"
-              className="text-[13px] font-medium text-[var(--text-secondary)]"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-glass-light)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)]"
             >
-              Preset: <strong className="font-semibold text-[var(--text-primary)]">{activePreset ? activePreset.name : 'Tùy chỉnh'}</strong>
-              {' · '}Slot {audioLab.activeSlot}
+              {activePreset ? activePreset.name : 'Tùy chỉnh'} · Slot {audioLab.activeSlot}
             </span>
           </div>
           <p
             data-testid="audio-lab-runtime-status"
-            className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]"
+            className="mt-1 truncate text-[12px] text-[var(--text-secondary)]"
           >
             {runtimeStatusText}
           </p>
         </div>
 
         {/* Master EQ Enable Switch */}
-        <div className="lp-glass-panel flex shrink-0 items-center gap-4 rounded-2xl px-4 py-3">
+        <div className="lp-glass-panel flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2">
           <div className="text-right">
-            <span className="block text-[13px] font-semibold text-[var(--text-primary)]">
+            <span className="block text-[12.5px] font-semibold text-[var(--text-primary)]">
               Equalizer DSP
             </span>
             <span
               data-testid="audio-lab-enabled-text"
-              className="block text-[11.5px] font-medium"
+              className="block text-[11px] font-medium"
               style={{
                 color: audioLab.enabled ? userAccent.activeHex : 'var(--text-muted)',
               }}
@@ -388,6 +384,32 @@ export function AudioLabPage() {
         onParametricBandReset={(idx) => uiStore.resetParametricBand(idx)}
       />
 
+      {/* Active EQ Editor directly below Frequency Response Graph */}
+      {activeSlot.mode === 'graphic' ? (
+        <GraphicEqPanel
+          gainsDb={activeSlot.graphicGainsDb}
+          eqEnabled={audioLab.enabled}
+          accentHex={userAccent.activeHex}
+          accentGlowRgb={userAccent.glowRgb}
+          onBandChange={(idx, gainDb) => uiStore.setGraphicBandGain(idx, gainDb)}
+          onBandReset={(idx) => uiStore.setGraphicBandGain(idx, 0)}
+          onResetAll={() => uiStore.resetGraphicBands()}
+        />
+      ) : (
+        <ParametricEqPanel
+          bands={activeSlot.parametricBands}
+          sampleRate={effectiveSampleRate}
+          eqEnabled={audioLab.enabled}
+          accentHex={userAccent.activeHex}
+          accentGlowRgb={userAccent.glowRgb}
+          selectedIndex={selectedParametricIndex}
+          onSelectIndex={setSelectedParametricIndex}
+          onBandChange={(idx, patch) => uiStore.updateParametricBand(idx, patch)}
+          onBandReset={(idx) => uiStore.resetParametricBand(idx)}
+          onResetAll={() => uiStore.resetParametricBands()}
+        />
+      )}
+
       {/* Preamp, Auto Headroom, Clipping Guard & ReplayGain Control Deck */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
         {/* Preamp & Headroom Safety */}
@@ -562,32 +584,6 @@ export function AudioLabPage() {
           </div>
         </section>
       </div>
-
-      {/* Active EQ Editor (Graphic 10-Band OR Parametric 8-Band) */}
-      {activeSlot.mode === 'graphic' ? (
-        <GraphicEqPanel
-          gainsDb={activeSlot.graphicGainsDb}
-          eqEnabled={audioLab.enabled}
-          accentHex={userAccent.activeHex}
-          accentGlowRgb={userAccent.glowRgb}
-          onBandChange={(idx, gainDb) => uiStore.setGraphicBandGain(idx, gainDb)}
-          onBandReset={(idx) => uiStore.setGraphicBandGain(idx, 0)}
-          onResetAll={() => uiStore.resetGraphicBands()}
-        />
-      ) : (
-        <ParametricEqPanel
-          bands={activeSlot.parametricBands}
-          sampleRate={effectiveSampleRate}
-          eqEnabled={audioLab.enabled}
-          accentHex={userAccent.activeHex}
-          accentGlowRgb={userAccent.glowRgb}
-          selectedIndex={selectedParametricIndex}
-          onSelectIndex={setSelectedParametricIndex}
-          onBandChange={(idx, patch) => uiStore.updateParametricBand(idx, patch)}
-          onBandReset={(idx) => uiStore.resetParametricBand(idx)}
-          onResetAll={() => uiStore.resetParametricBands()}
-        />
-      )}
 
       {/* System & Custom Preset Manager */}
       <AudioLabPresetManager

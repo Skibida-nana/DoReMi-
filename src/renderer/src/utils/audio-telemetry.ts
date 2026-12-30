@@ -265,7 +265,7 @@ export function sampleInterpolatedSpectrumBar(
   let sampledByte: number;
   let rawPeak: number;
 
-  if (binCount <= 128) {
+  if (binCount <= 64) {
     // Input is already logarithmically mapped (e.g. Rust 64-band perceptual spectrum).
     // Sample linearly in band-index space with Catmull-Rom interpolation — NO double-log warp!
     const exactIdx = tCenter * Math.max(0, binCount - 1);
@@ -325,12 +325,74 @@ export function sampleInterpolatedSpectrumBar(
   }
 
   const clampedIntensity = Math.max(0.15, Math.min(1, intensity));
-  const hfBalance = 1 + tCenter * 0.14;
-  const linearUnit = Math.min(1.25, (sampledByte / 255) * hfBalance);
-  // Soft-knee curve preserves dynamic crest factor without flat clipping saturation
-  const softKnee = Math.tanh(linearUnit * 1.15) / Math.tanh(1.15);
-  const normalized = Math.max(0, Math.min(1, softKnee * clampedIntensity));
+  if (sampledByte < 6) {
+    return { normalized: 0, rawPeak };
+  }
+  const hfBalance = 1 + tCenter * 0.26;
+  const scaled = Math.min(255, sampledByte * hfBalance);
+  // v1.2.0 concave perceptual curve with smooth crest-preserving knee above 0.84
+  const rawLift = Math.pow(scaled / 255, 0.82) * clampedIntensity * 1.24;
+  const normalized =
+    rawLift <= 0.84
+      ? Math.max(0, rawLift)
+      : Math.min(0.99, 0.84 + 0.15 * Math.tanh((rawLift - 0.84) / 0.22));
   return { normalized, rawPeak };
+}
+
+/**
+ * Computes an organic, spatially continuous contour for Sound Fluid from real spectrum energy,
+ * using 3 passes of 3-tap binomial smoothing and resampling to `knotCount` spline knots
+ * without fabricating energy on silence or creating a 12 o'clock seam in circular mode.
+ */
+export function computeFluidWaveContour(
+  values: Float32Array | readonly number[],
+  knotCount: number,
+  circular: boolean,
+): number[] {
+  const n = values.length;
+  const safeKnots = Math.max(4, Math.floor(knotCount));
+  if (n === 0) return new Array<number>(safeKnots).fill(0);
+
+  let buf = new Float32Array(n);
+  let hasSignal = false;
+  for (let i = 0; i < n; i += 1) {
+    const v = Number.isFinite(values[i]) ? Math.max(0, Math.min(1, values[i])) : 0;
+    buf[i] = v;
+    if (v > 0) hasSignal = true;
+  }
+  if (!hasSignal) return new Array<number>(safeKnots).fill(0);
+
+  let next = new Float32Array(n);
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const prevIdx = i === 0 ? (circular ? n - 1 : 0) : i - 1;
+      const nextIdx = i === n - 1 ? (circular ? 0 : n - 1) : i + 1;
+      next[i] = 0.25 * buf[prevIdx] + 0.5 * buf[i] + 0.25 * buf[nextIdx];
+    }
+    const tmp = buf;
+    buf = next;
+    next = tmp;
+  }
+
+  const out = new Array<number>(safeKnots);
+  const step = n / safeKnots;
+  for (let k = 0; k < safeKnots; k += 1) {
+    const center = k * step;
+    const radius = Math.max(1, Math.floor(step * 0.65));
+    let sum = 0;
+    let weightSum = 0;
+    for (let d = -radius; d <= radius; d += 1) {
+      const rawIdx = Math.round(center) + d;
+      const idx = circular
+        ? ((rawIdx % n) + n) % n
+        : Math.max(0, Math.min(n - 1, rawIdx));
+      const w = radius + 1 - Math.abs(d);
+      sum += buf[idx] * w;
+      weightSum += w;
+    }
+    out[k] = weightSum > 0 ? sum / weightSum : 0;
+  }
+  return out;
 }
 
 /**

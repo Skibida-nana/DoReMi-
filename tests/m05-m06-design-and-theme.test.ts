@@ -75,16 +75,22 @@ test('M06 R11: vivid cover produces saturated non-monochrome palette', () => {
   assert.equal(neutralPalette.dominant, neutralPalette.dominant.toUpperCase());
 });
 
-test('M06 R05: Windows HybridWaveformSeekBar & Standard NowPlaying use Static Waveform without RAF animation', () => {
+test('Section 3 Contract: Windows MiniPlayer uses Static Waveform without RAF; NowPlaying uses original progress bar', () => {
   const seekBar = fs.readFileSync(
     path.join(process.cwd(), 'src/renderer/src/components/HybridWaveformSeekBar.tsx'),
     'utf8',
   );
   assert.match(seekBar, /getTrackWaveformPeaks/);
   assert.doesNotMatch(seekBar, /requestAnimationFrame/);
+  const mini = fs.readFileSync(
+    path.join(process.cwd(), 'src/renderer/src/components/MiniPlayer.tsx'),
+    'utf8',
+  );
+  assert.match(mini, /<HybridWaveformSeekBar/);
   const np = fs.readFileSync(
     path.join(process.cwd(), 'src/renderer/src/pages/NowPlayingPage.tsx'),
     'utf8',
   );
-  assert.match(np, /<HybridWaveformSeekBar/);
+  assert.doesNotMatch(np, /<HybridWaveformSeekBar/);
+  assert.match(np, /lp-slider/);
 });

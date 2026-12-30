@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useState, type CSSProperties } from 'react';
 import {
   Disc3,
   Heart,
@@ -40,7 +40,10 @@ const MiniPlayerTimeReadout = memo(function MiniPlayerTimeReadout({
 }) {
   const currentTime = usePlaybackTimeSeconds();
   return (
-    <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-muted)]">
+    <span
+      data-testid="mini-player-time-readout"
+      className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-muted)]"
+    >
       {formatDurationSeconds(hasTrack ? currentTime : 0)} / {formatDurationSeconds(duration)}
     </span>
   );
@@ -55,6 +58,10 @@ export function MiniPlayer() {
   const [isVolumeHovered, setIsVolumeHovered] = useState(false);
   const [isVolumeDragging, setIsVolumeDragging] = useState(false);
   const [isVolumeFocused, setIsVolumeFocused] = useState(false);
+
+  const handleWaveformSeek = useCallback((timeSec: number) => {
+    uiStore.seek(timeSec);
+  }, []);
 
   useEffect(() => {
     if (!isVolumeDragging) {
@@ -132,6 +139,7 @@ export function MiniPlayer() {
       <div
         role="region"
         aria-label="Trình phát thu gọn"
+        data-testid="windows-minibar-root"
         className="lp-floating-player pointer-events-auto relative flex h-[78px] w-full max-w-[clamp(560px,72vw,1200px)] items-center justify-between gap-3 rounded-full px-4 sm:gap-4 sm:px-5"
       >
         {/* Left: Layout Sample 2 — strictly 5 transport controls: Shuffle | Previous | Play/Pause | Next | Playback Options */}
@@ -285,7 +293,7 @@ export function MiniPlayer() {
               pureAudioRequested={pureAudioRequested}
               reducedMotion={policy.reducedMotionEffective}
               isLight={isLight}
-              onSeek={(timeSec) => uiStore.seek(timeSec)}
+              onSeek={handleWaveformSeek}
               className="mt-1"
             />
           </div>
@@ -301,6 +309,7 @@ export function MiniPlayer() {
             }}
             title={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
             aria-label={isFavorite ? 'Bỏ yêu thích' : 'Yêu thích'}
+            data-testid="mini-player-favorite-btn"
             className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
             <Heart

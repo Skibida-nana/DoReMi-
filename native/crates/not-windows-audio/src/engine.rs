@@ -1042,7 +1042,7 @@ impl Controller {
                             self.handle_track_eof();
                         } else if self.telemetry_enabled
                             && !self.pure_audio
-                            && last_telemetry.elapsed() >= Duration::from_millis(66)
+                            && last_telemetry.elapsed() >= Duration::from_millis(33)
                         {
                             last_telemetry = Instant::now();
                             self.emit_telemetry();

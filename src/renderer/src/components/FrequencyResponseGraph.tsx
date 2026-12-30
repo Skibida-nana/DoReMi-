@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -28,6 +29,7 @@ import {
 } from '../../../shared/utils/audio-dsp';
 import { playerActions } from '../stores/player-store';
 import { useForegroundResumeState } from '../utils/animation-policy';
+import { sampleInterpolatedSpectrumBar } from '../utils/audio-telemetry';
 
 export interface FrequencyResponseGraphProps {
   slot: EqSlotConfig;
@@ -89,6 +91,110 @@ function yToDb(y: number): number {
   return MAX_DB - norm * (MAX_DB - MIN_DB);
 }
 
+const AudioLabSpectrumCanvas = memo(function AudioLabSpectrumCanvas({
+  spectrumEnabled,
+  spectrumActive,
+  reducedMotion,
+  appHidden,
+  accentGlowRgb,
+}: {
+  spectrumEnabled: boolean;
+  spectrumActive: boolean;
+  reducedMotion: boolean;
+  appHidden: boolean;
+  accentGlowRgb: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const smoothedRef = useRef<Float32Array>(new Float32Array(96));
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const clearCanvas = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+
+    if (!spectrumEnabled || !spectrumActive || reducedMotion || appHidden) {
+      smoothedRef.current.fill(0);
+      clearCanvas();
+      return;
+    }
+
+    const binCount = playerActions.getAnalyserBinCount();
+    if (binCount <= 0) {
+      clearCanvas();
+      return;
+    }
+
+    const freqData = new Uint8Array(binCount);
+    const barCount = 96;
+    let rafId = 0;
+    let lastDrawMs = 0;
+
+    const draw = (nowMs: number) => {
+      rafId = window.requestAnimationFrame(draw);
+      if (document.hidden || nowMs - lastDrawMs < 16) {
+        return;
+      }
+      lastDrawMs = nowMs;
+
+      const ok = playerActions.readSpectrumData(freqData);
+      clearCanvas();
+      if (!ok) return;
+
+      const scaleX = canvas.width / VIEW_W;
+      const scaleY = canvas.height / VIEW_H;
+      const plotLeft = PAD_L * scaleX;
+      const plotTop = PAD_T * scaleY;
+      const plotWidth = PLOT_W * scaleX;
+      const plotHeight = PLOT_H * scaleY;
+      const gap = 1.5 * scaleX;
+      const barWidth = Math.max(1.5, (plotWidth - gap * (barCount - 1)) / barCount);
+
+      ctx.fillStyle = `rgba(${accentGlowRgb}, 0.24)`;
+
+      for (let i = 0; i < barCount; i += 1) {
+        const sampled = sampleInterpolatedSpectrumBar(
+          freqData,
+          binCount,
+          i / barCount,
+          (i + 1) / barCount,
+          1.0,
+        );
+        const target = sampled.normalized;
+        const prev = smoothedRef.current[i] ?? 0;
+        const next = prev + (target - prev) * (target > prev ? 0.72 : 0.24);
+        smoothedRef.current[i] = next < 0.004 ? 0 : next;
+        if (smoothedRef.current[i] <= 0) continue;
+        const barH = Math.max(1.5, smoothedRef.current[i] * plotHeight * 0.88);
+        const x = plotLeft + i * (barWidth + gap);
+        const y = plotTop + plotHeight - barH;
+        ctx.fillRect(x, y, barWidth, barH);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(draw);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      clearCanvas();
+    };
+  }, [spectrumEnabled, spectrumActive, reducedMotion, appHidden, accentGlowRgb]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={VIEW_W}
+      height={VIEW_H}
+      aria-hidden="true"
+      data-testid="audio-lab-spectrum-canvas"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    />
+  );
+});
+
 export function FrequencyResponseGraph({
   slot,
   eqEnabled,
@@ -106,7 +212,6 @@ export function FrequencyResponseGraph({
   onParametricBandReset,
 }: FrequencyResponseGraphProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<{
     mode: 'graphic' | 'parametric';
     index: number;
@@ -148,92 +253,6 @@ export function FrequencyResponseGraph({
   const hasPreampOffset = Math.abs(activeResponse.headroom.effectivePreampDb) >= 0.05;
 
   const appHidden = useForegroundResumeState().isHidden;
-  // Live FFT Spectrum Canvas Overlay (strictly guarded: desktop DSP active + visible + !reducedMotion)
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      return;
-    }
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      return;
-    }
-
-    const clearCanvas = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    };
-
-    if (!spectrumEnabled || !spectrumActive || reducedMotion || appHidden) {
-      clearCanvas();
-      return;
-    }
-
-    const binCount = playerActions.getAnalyserBinCount();
-    if (binCount <= 0) {
-      clearCanvas();
-      return;
-    }
-
-    const freqData = new Uint8Array(binCount);
-    const nyquist = Math.max(8000, sampleRate / 2);
-    let rafId = 0;
-    let lastDrawMs = 0;
-    const barCount = 56;
-
-    const draw = (nowMs: number) => {
-      rafId = window.requestAnimationFrame(draw);
-      if (document.hidden || nowMs - lastDrawMs < 33) {
-        return;
-      }
-      lastDrawMs = nowMs;
-
-      const ok = playerActions.readSpectrumData(freqData);
-      clearCanvas();
-      if (!ok) {
-        return;
-      }
-
-      const scaleX = canvas.width / VIEW_W;
-      const scaleY = canvas.height / VIEW_H;
-      const plotLeft = PAD_L * scaleX;
-      const plotTop = PAD_T * scaleY;
-      const plotWidth = PLOT_W * scaleX;
-      const plotHeight = PLOT_H * scaleY;
-      const barWidth = Math.max(2, plotWidth / barCount - 2);
-
-      ctx.fillStyle = `rgba(${accentGlowRgb}, 0.19)`;
-
-      for (let i = 0; i < barCount; i += 1) {
-        const t0 = i / barCount;
-        const t1 = (i + 1) / barCount;
-        const f0 = Math.pow(10, LOG_MIN + t0 * (LOG_MAX - LOG_MIN));
-        const f1 = Math.pow(10, LOG_MIN + t1 * (LOG_MAX - LOG_MIN));
-        const b0 = Math.max(0, Math.min(binCount - 1, Math.floor((f0 / nyquist) * binCount)));
-        const b1 = Math.max(b0, Math.min(binCount - 1, Math.ceil((f1 / nyquist) * binCount)));
-
-        let peak = 0;
-        for (let b = b0; b <= b1; b += 1) {
-          if (freqData[b] > peak) {
-            peak = freqData[b];
-          }
-        }
-        const norm = peak / 255;
-        if (norm <= 0.01) {
-          continue;
-        }
-        const barH = norm * plotHeight * 0.84;
-        const x = plotLeft + t0 * plotWidth + 1;
-        const y = plotTop + plotHeight - barH;
-        ctx.fillRect(x, y, barWidth, barH);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(draw);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      clearCanvas();
-    };
-  }, [spectrumEnabled, spectrumActive, reducedMotion, appHidden, sampleRate, accentGlowRgb]);
 
   const clientToSvgCoords = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;
@@ -355,12 +374,12 @@ export function FrequencyResponseGraph({
 
       {/* Layered Spectrum Canvas + Interactive SVG Bode Plot */}
       <div className="relative aspect-[860/264] w-full select-none">
-        <canvas
-          ref={canvasRef}
-          width={VIEW_W}
-          height={VIEW_H}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
+        <AudioLabSpectrumCanvas
+          spectrumEnabled={spectrumEnabled}
+          spectrumActive={spectrumActive}
+          reducedMotion={reducedMotion}
+          appHidden={appHidden}
+          accentGlowRgb={accentGlowRgb}
         />
 
         <svg
